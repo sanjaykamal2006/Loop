@@ -28,9 +28,14 @@ BEGIN
 END $$;
 
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated, service_role;
+-- Least-privilege defaults (security fix): future tables get row-level DML for
+-- authenticated only (still gated by RLS), full access for service_role, and
+-- nothing for anon. The previous GRANT ALL defaults also handed out
+-- TRUNCATE/REFERENCES/TRIGGER, which RLS does not govern.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
 
 CREATE SCHEMA IF NOT EXISTS auth;
 
@@ -49,20 +54,38 @@ CREATE TABLE IF NOT EXISTS auth.identities (
   created_at timestamptz DEFAULT now()
 );
 
-CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid
-LANGUAGE sql STABLE
-AS $$
-  SELECT coalesce(
-    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
-    '00000000-0000-0000-0000-000000000000'::uuid
-  );
-$$;
-
-CREATE OR REPLACE FUNCTION auth.role() RETURNS text
-LANGUAGE sql STABLE
-AS $$
-  SELECT coalesce(current_setting('request.jwt.claim.role', true), 'authenticated');
-$$;
+-- Stub platform functions ONLY when missing, so running this baseline against
+-- a real Supabase project can never overwrite the platform's auth.uid()/role().
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'auth' AND p.proname = 'uid' AND p.pronargs = 0
+  ) THEN
+    EXECUTE $fn$
+      CREATE FUNCTION auth.uid() RETURNS uuid
+      LANGUAGE sql STABLE
+      AS $body$
+        SELECT coalesce(
+          nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
+          '00000000-0000-0000-0000-000000000000'::uuid
+        );
+      $body$;
+    $fn$;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'auth' AND p.proname = 'role' AND p.pronargs = 0
+  ) THEN
+    EXECUTE $fn$
+      CREATE FUNCTION auth.role() RETURNS text
+      LANGUAGE sql STABLE
+      AS $body$
+        SELECT coalesce(current_setting('request.jwt.claim.role', true), 'authenticated');
+      $body$;
+    $fn$;
+  END IF;
+END $$;
 
 -- 3. Setup Supabase Storage Environment
 CREATE SCHEMA IF NOT EXISTS storage;
@@ -71,7 +94,8 @@ CREATE TABLE IF NOT EXISTS storage.buckets (
   id text PRIMARY KEY,
   name text,
   allowed_mime_types text[],
-  file_size_limit bigint
+  file_size_limit bigint,
+  public boolean NOT NULL DEFAULT false
 );
 
 INSERT INTO storage.buckets (id, name, allowed_mime_types)
@@ -86,20 +110,40 @@ CREATE TABLE IF NOT EXISTS storage.objects (
   created_at timestamptz DEFAULT now()
 );
 
-CREATE OR REPLACE FUNCTION storage.extension(name text) RETURNS text
-LANGUAGE sql IMMUTABLE
-AS $$
-  SELECT split_part(name, '.', array_length(string_to_array(name, '.'), 1));
-$$;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'storage' AND p.proname = 'extension'
+  ) THEN
+    EXECUTE $fn$
+      CREATE FUNCTION storage.extension(name text) RETURNS text
+      LANGUAGE sql IMMUTABLE
+      AS $body$
+        SELECT split_part(name, '.', array_length(string_to_array(name, '.'), 1));
+      $body$;
+    $fn$;
+  END IF;
+END $$;
 
 -- 4. Setup pg_cron Stubs for Local / CI Compatibility
 CREATE SCHEMA IF NOT EXISTS cron;
 
-CREATE OR REPLACE FUNCTION cron.schedule(job_name text, schedule text, command text)
-RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint; $$;
-
-CREATE OR REPLACE FUNCTION cron.unschedule(job_name text)
-RETURNS void LANGUAGE sql AS $$ SELECT; $$;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'cron' AND p.proname = 'schedule'
+  ) THEN
+    EXECUTE 'CREATE FUNCTION cron.schedule(job_name text, schedule text, command text) RETURNS bigint LANGUAGE sql AS $body$ SELECT 1::bigint; $body$';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'cron' AND p.proname = 'unschedule'
+  ) THEN
+    EXECUTE 'CREATE FUNCTION cron.unschedule(job_name text) RETURNS void LANGUAGE sql AS $body$ SELECT; $body$';
+  END IF;
+END $$;
 
 -- 5. Baseline Core Application Tables
 CREATE TABLE IF NOT EXISTS public.profiles (
@@ -192,9 +236,12 @@ ALTER TABLE public.expected_fares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.trusted_vehicles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
-GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
+-- Least privilege (see default-privileges note above): no table grants for
+-- anon, DML-only for authenticated (RLS still applies), full for service_role.
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
 
 -- Maintenance function declarations
 CREATE OR REPLACE FUNCTION public.purge_old_data() RETURNS void LANGUAGE sql AS $$ SELECT; $$;

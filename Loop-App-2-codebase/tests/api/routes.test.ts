@@ -135,6 +135,27 @@ describe("API Routes Test Suite", () => {
       expect(body.status).toBe("error");
       expect(body.message).toBe("Keep-alive service error");
     });
+
+    it("fails fast with 503 when the upstream ping hangs", async () => {
+      vi.useFakeTimers();
+      try {
+        const { supabase } = await import("@/lib/supabase");
+        vi.mocked(supabase.rpc).mockReturnValueOnce(
+          new Promise(() => {}) as any
+        );
+
+        const { GET } = await import("@/app/api/keep-alive/route");
+        const pending = GET(new NextRequest("http://localhost/api/keep-alive"));
+        await vi.advanceTimersByTimeAsync(3001);
+        const res = await pending;
+        const body = await res.json();
+
+        expect(res.status).toBe(503);
+        expect(body.status).toBe("unhealthy");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe("GET /api/admin/stats", () => {
@@ -347,6 +368,20 @@ describe("API Routes Test Suite", () => {
       expect(res.status).toBe(400);
       const body = await res.json();
       expect(body.allowed).toBe(false);
+    });
+
+    it("rejects non-string email with 400 (not 500)", async () => {
+      const { POST } = await import("@/app/api/auth/validate-email/route");
+      for (const email of [123, null, { a: 1 }, ["a@vitapstudent.ac.in"]]) {
+        const req = new NextRequest("http://localhost/api/auth/validate-email", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        const res = await POST(req);
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body.allowed).toBe(false);
+      }
     });
 
     it("rejects plus-addressing emails with 400", async () => {

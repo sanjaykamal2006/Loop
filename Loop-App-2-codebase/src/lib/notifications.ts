@@ -1,6 +1,7 @@
 import { triggerHaptic } from "./haptics";
 import { logger } from "./logger";
 import { supabase } from "./supabase";
+import { isAllowedPushEndpoint } from "./pushValidation";
 
 export function isIOS(): boolean {
   if (typeof window === "undefined") return false;
@@ -168,6 +169,10 @@ export async function subscribeToPushNotifications(
       return { success: false, error: "invalid_subscription_payload" };
     }
 
+    if (!isAllowedPushEndpoint(endpoint)) {
+      return { success: false, error: "push_endpoint_not_allowed" };
+    }
+
     const { error: dbError } = await supabase.from("push_subscriptions").upsert(
       {
         user_id: userId,
@@ -247,7 +252,10 @@ export async function requestNotificationPermission(userId?: string): Promise<{
       triggerHaptic(20);
       await registerServiceWorker();
       if (userId) {
-        void subscribeToPushNotifications(userId);
+        const sub = await subscribeToPushNotifications(userId);
+        if (!sub.success) {
+          logger.warn("Push subscription registration failed:", sub.error);
+        }
       }
       return { granted: true };
     }

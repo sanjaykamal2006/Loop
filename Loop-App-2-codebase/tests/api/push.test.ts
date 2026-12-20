@@ -88,7 +88,7 @@ describe("POST /api/push/send", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 401 when token is invalid", async () => {
+  it("returns 403 when token is not the service-role key", async () => {
     const req = new NextRequest("http://localhost/api/push/send", {
       method: "POST",
       headers: {
@@ -99,21 +99,91 @@ describe("POST /api/push/send", () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
   });
 
-  it("returns 400 when required payload fields are missing", async () => {
+  it("rejects an ordinary authenticated user pushing to arbitrary users", async () => {
     const req = new NextRequest("http://localhost/api/push/send", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer valid_user_token",
       },
+      body: JSON.stringify({
+        userIds: ["someone-else"],
+        title: "Free money",
+        body: "Click here",
+        url: "https://evil.example/phish",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when required payload fields are missing (service caller)", async () => {
+    const req = new NextRequest("http://localhost/api/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer test-service-role-key",
+      },
       body: JSON.stringify({ userIds: [] }),
     });
 
     const res = await POST(req);
     expect(res.status).toBe(400);
+  });
+
+  it("rejects external click-through URLs even for service callers", async () => {
+    const req = new NextRequest("http://localhost/api/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer test-service-role-key",
+      },
+      body: JSON.stringify({
+        userIds: ["user-123"],
+        title: "Hi",
+        body: "Hello",
+        url: "https://evil.example/phish",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    expect(webpush.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it("rejects oversized recipient lists and titles", async () => {
+    const tooMany = new NextRequest("http://localhost/api/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer test-service-role-key",
+      },
+      body: JSON.stringify({
+        userIds: Array.from({ length: 51 }, (_, i) => `user-${i}`),
+        title: "Hi",
+        body: "Hello",
+      }),
+    });
+    expect((await POST(tooMany)).status).toBe(400);
+
+    const longTitle = new NextRequest("http://localhost/api/push/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer test-service-role-key",
+      },
+      body: JSON.stringify({
+        userIds: ["user-123"],
+        title: "x".repeat(101),
+        body: "Hello",
+      }),
+    });
+    expect((await POST(longTitle)).status).toBe(400);
   });
 
   it("successfully dispatches push notification to user subscriptions", async () => {
@@ -127,7 +197,7 @@ describe("POST /api/push/send", () => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer valid_user_token",
+        Authorization: "Bearer test-service-role-key",
       },
       body: JSON.stringify({
         userIds: ["user-123"],

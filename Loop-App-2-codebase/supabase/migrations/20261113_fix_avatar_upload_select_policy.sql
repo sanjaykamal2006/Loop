@@ -11,22 +11,36 @@
 --      and slash (/) path separators for full compatibility with account deletion.
 -- ==============================================================================
 
--- 1. Ensure avatars bucket exists and has correct MIME types and size limit
-UPDATE storage.buckets
-SET 
-  public = true,
-  file_size_limit = 5242880, -- 5 MB
-  allowed_mime_types = ARRAY[
-    'image/jpeg',
-    'image/jpg',
-    'image/png',
-    'image/webp',
-    'image/gif',
-    'image/heic',
-    'image/heif',
-    'image/avif'
-  ]
-WHERE id = 'avatars';
+-- 1. Ensure avatars bucket exists and has correct MIME types and size limit.
+-- Guarded: on plain-Postgres/CI rebuilds the stub storage.buckets may lack
+-- the `public` column (older baseline), so only set it when it exists. On
+-- real Supabase the column always exists and behaviour is unchanged.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'storage' AND table_name = 'buckets' AND column_name = 'public'
+  ) THEN
+    UPDATE storage.buckets
+    SET
+      public = true,
+      file_size_limit = 5242880, -- 5 MB
+      allowed_mime_types = ARRAY[
+        'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+        'image/gif', 'image/heic', 'image/heif', 'image/avif'
+      ]
+    WHERE id = 'avatars';
+  ELSE
+    UPDATE storage.buckets
+    SET
+      file_size_limit = 5242880,
+      allowed_mime_types = ARRAY[
+        'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+        'image/gif', 'image/heic', 'image/heif', 'image/avif'
+      ]
+    WHERE id = 'avatars';
+  END IF;
+END $$;
 
 -- 2. Drop existing policies to cleanly recreate them
 DROP POLICY IF EXISTS "Users can view own avatars" ON storage.objects;

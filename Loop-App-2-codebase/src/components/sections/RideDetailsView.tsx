@@ -42,24 +42,33 @@ export default function RideDetailsView() {
     setShowTermsModal,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, mutedText } = theme;
+  const currentUserId = session?.user?.id;
 
   const getOfflineFallbackMembers = useCallback((loopId?: string): LoopMember[] => {
     if (!loopId) return [];
     const fromMem = membersCache.get(loopId);
     if (fromMem && fromMem.length > 0) return fromMem;
-    if (typeof window !== "undefined") {
+    if (typeof window !== "undefined" && currentUserId) {
       try {
-        const stored = localStorage.getItem(`loop_members_${loopId}`);
+        // Per-user scoped key: a shared device must never serve one
+        // account's cached roster to the next account.
+        const stored = localStorage.getItem(`loop_members_${currentUserId}_${loopId}`);
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            // Strip phone numbers defensively (legacy entries cached them).
+            return parsed.map((m: LoopMember) => ({
+              ...m,
+              profiles: m.profiles ? { ...m.profiles, phone_number: "" } : m.profiles,
+            }));
+          }
         }
       } catch (err) { logger.error("src/components/sections/RideDetailsView.tsx: swallowed non-fatal error", err); }
     }
-    if (selectedLoop && (selectedLoop.creator_id === session?.user?.id || userLoops.includes(loopId))) {
+    if (selectedLoop && (selectedLoop.creator_id === currentUserId || userLoops.includes(loopId))) {
       return [
         {
-          user_id: session?.user?.id || selectedLoop.creator_id || "creator",
+          user_id: currentUserId || selectedLoop.creator_id || "creator",
           profiles: {
             display_name: profile.display_name || selectedLoop.creator?.display_name || "You",
             avatar_url: profile.avatar_url || selectedLoop.creator?.avatar_url,
@@ -73,7 +82,7 @@ export default function RideDetailsView() {
       ];
     }
     return [];
-  }, [selectedLoop, session?.user?.id, userLoops, profile]);
+  }, [selectedLoop, currentUserId, userLoops, profile]);
 
   const [loopMembers, setLoopMembers] = useState<LoopMember[]>(() =>
     getOfflineFallbackMembers(selectedLoop?.id)
@@ -170,9 +179,20 @@ export default function RideDetailsView() {
 
         membersCache.set(loopId, mems);
         setLoopMembers(mems);
-        if (typeof window !== "undefined") {
+        if (typeof window !== "undefined" && session?.user?.id) {
           try {
-            localStorage.setItem(`loop_members_${loopId}`, JSON.stringify(mems));
+            // Never persist phone numbers to localStorage; cache the roster
+            // shape only, scoped to the signed-in user.
+            const cacheable = mems.map((m) => ({
+              ...m,
+              profiles: m.profiles ? { ...m.profiles, phone_number: "" } : m.profiles,
+            }));
+            localStorage.setItem(
+              `loop_members_${session.user.id}_${loopId}`,
+              JSON.stringify(cacheable)
+            );
+            // Remove any legacy unscoped entry that may contain phone numbers.
+            localStorage.removeItem(`loop_members_${loopId}`);
           } catch (err) { logger.error("src/components/sections/RideDetailsView.tsx: swallowed non-fatal error", err); }
         }
       }

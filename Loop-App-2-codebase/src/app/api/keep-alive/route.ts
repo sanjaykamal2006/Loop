@@ -5,6 +5,25 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
+// A health endpoint must fail fast: if Supabase is unreachable, return 503
+// within seconds instead of hanging until the monitor gives up.
+const UPSTREAM_TIMEOUT_MS = 3000;
+const TIMEOUT = Symbol('upstream-timeout');
+
+async function withUpstreamTimeout<T>(query: PromiseLike<T>): Promise<T | typeof TIMEOUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(query),
+      new Promise<typeof TIMEOUT>((resolve) => {
+        timer = setTimeout(() => resolve(TIMEOUT), UPSTREAM_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function GET(request: NextRequest) {
   const start = Date.now();
 
@@ -21,7 +40,14 @@ export async function GET(request: NextRequest) {
   try {
     // 1. Least-privilege check: public.health_check() RPC
     // Tests database connectivity without querying sensitive user/ride tables
-    const { data: rpcData, error: rpcError } = await supabase.rpc('health_check');
+    const rpcResult = await withUpstreamTimeout(supabase.rpc('health_check'));
+    if (rpcResult === TIMEOUT) {
+      return NextResponse.json(
+        { status: 'unhealthy', message: 'Database health check timed out' },
+        { status: 503 }
+      );
+    }
+    const { data: rpcData, error: rpcError } = rpcResult;
 
     const isHealthy = Boolean(
       typeof rpcData === 'object' &&
@@ -41,10 +67,16 @@ export async function GET(request: NextRequest) {
     }
 
     // 2. Fallback: Ping public loops table using standard client (least privilege, no service role key)
-    const { error: pingError } = await supabase
-      .from('loops')
-      .select('id')
-      .limit(1);
+    const pingResult = await withUpstreamTimeout(
+      supabase.from('loops').select('id').limit(1)
+    );
+    if (pingResult === TIMEOUT) {
+      return NextResponse.json(
+        { status: 'unhealthy', message: 'Database health check timed out' },
+        { status: 503 }
+      );
+    }
+    const { error: pingError } = pingResult;
 
     if (!pingError) {
       const duration = Date.now() - start;

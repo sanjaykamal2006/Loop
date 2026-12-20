@@ -321,7 +321,7 @@ export default function VehiclePreferencesCard({
           </div>
           <div>
             <span className="text-xs sm:text-[13px] font-black tracking-tight uppercase">Female Only</span>
-            <p className={`text-[10px] font-bold ${mutedText}`}>Visible to women only</p>
+            <p className={`text-[10px] font-bold ${mutedText}`}>Visible to self-reported female members only</p>
             {isFemaleOnly && (
               <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1 animate-fade-in">
                 Based on self-reported gender at signup. Not independently verified.

@@ -2,6 +2,7 @@ import { setVapidDetails, sendNotification } from "web-push";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "./logger";
 import type { Database } from "./database.types";
+import { isAllowedPushEndpoint } from "./pushValidation";
 
 export interface PushPayload {
   title: string;
@@ -94,33 +95,47 @@ export async function sendWebPushNotification({
     tag: payload.tag,
   });
 
+  // Defence in depth: never POST to a stored endpoint that is not a known
+  // push service (legacy rows predate the DB allowlist constraint).
+  const deliverable = subscriptions.filter((sub) => {
+    if (isAllowedPushEndpoint(sub.endpoint)) return true;
+    result.failed++;
+    logger.warn(`Skipping push subscription with disallowed endpoint for user ${sub.user_id}`);
+    return false;
+  });
+
   const endpointsToPrune: string[] = [];
 
-  await Promise.allSettled(
-    subscriptions.map(async (sub) => {
-      const pushSubscription = {
-        endpoint: sub.endpoint,
-        keys: {
-          p256dh: sub.p256dh,
-          auth: sub.auth,
-        },
-      };
+  // Bounded fan-out: at most 10 concurrent deliveries, so a large recipient
+  // batch cannot open unbounded outbound connections.
+  const CONCURRENCY = 10;
+  for (let i = 0; i < deliverable.length; i += CONCURRENCY) {
+    await Promise.allSettled(
+      deliverable.slice(i, i + CONCURRENCY).map(async (sub) => {
+        const pushSubscription = {
+          endpoint: sub.endpoint,
+          keys: {
+            p256dh: sub.p256dh,
+            auth: sub.auth,
+          },
+        };
 
-      try {
-        await sendNotification(pushSubscription, stringPayload);
-        result.sent++;
-      } catch (pushErr: unknown) {
-        result.failed++;
-        const statusCode = (pushErr as { statusCode?: number })?.statusCode;
-        // 404 or 410 Gone means the subscription has expired or was revoked by the user/browser
-        if (statusCode === 404 || statusCode === 410) {
-          endpointsToPrune.push(sub.endpoint);
-        } else {
-          logger.warn(`Push delivery failed for user ${sub.user_id}:`, pushErr);
+        try {
+          await sendNotification(pushSubscription, stringPayload);
+          result.sent++;
+        } catch (pushErr: unknown) {
+          result.failed++;
+          const statusCode = (pushErr as { statusCode?: number })?.statusCode;
+          // 404 or 410 Gone means the subscription has expired or was revoked by the user/browser
+          if (statusCode === 404 || statusCode === 410) {
+            endpointsToPrune.push(sub.endpoint);
+          } else {
+            logger.warn(`Push delivery failed for user ${sub.user_id}:`, pushErr);
+          }
         }
-      }
-    })
-  );
+      })
+    );
+  }
 
   // Prune dead subscriptions in batch
   if (endpointsToPrune.length > 0) {
