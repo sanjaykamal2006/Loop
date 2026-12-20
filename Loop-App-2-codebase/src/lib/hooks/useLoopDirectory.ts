@@ -215,8 +215,9 @@ export function useLoopDirectory({
     fetchLoops,
   });
 
-  // Fetch joined rides by id (any status, last 7 days) so the chat list
-  // does not depend on the home feed's page/departure window.
+  // Fetch joined rides by id (active statuses only, last 7 days) so the
+  // chat list does not depend on the home feed's page/departure window.
+  // Cancelled/ended rides stay in Past Loops, not Chats.
   const joinedIdsKey = userJoinedLoops.join(",");
   useEffect(() => {
     const ids = joinedIdsKey ? joinedIdsKey.split(",") : [];
@@ -231,6 +232,7 @@ export function useLoopDirectory({
         .from("loops")
         .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
         .in("id", ids)
+        .in("status", ["open", "started", "active", "in_progress"])
         .gte("expires_at", sevenDaysAgo)
         .order("departure_time", { ascending: true });
       if (cancelled || error || !data) return;

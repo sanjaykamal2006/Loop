@@ -31,4 +31,15 @@ describe("feed pagination", () => {
     const chats = mergeChatLoops(feed, joinedFetched, ["joined-in-feed", "joined-old"]);
     expect(chats.map((l) => l.id)).toEqual(["joined-old", "joined-in-feed"]);
   });
+
+  it("hides cancelled/ended joined rides from Chats (they stay in Past Loops)", () => {
+    const joinedFetched = [
+      loop("live", "2026-12-21T10:00:00Z", { status: "open" }),
+      loop("started", "2026-12-21T09:00:00Z", { status: "in_progress" }),
+      loop("cancelled", "2026-12-21T08:00:00Z", { status: "cancelled" }),
+      loop("ended", "2026-12-21T07:00:00Z", { status: "ended" }),
+    ];
+    const chats = mergeChatLoops([], joinedFetched, ["live", "started", "cancelled", "ended"]);
+    expect(chats.map((l) => l.id)).toEqual(["started", "live"]);
+  });
 });

@@ -23,15 +23,23 @@ export function mergeLoopPages(existing: Loop[], page: Loop[]): Loop[] {
   );
 }
 
+/** Statuses that belong in Chats. Cancelled/ended rides live in Past Loops. */
+export const ACTIVE_CHAT_STATUSES = ["open", "started", "active", "in_progress"] as const;
+
+export function isActiveChatLoop(loop: Loop): boolean {
+  // Rows without a status (legacy/cache) are kept; only known-dead
+  // statuses are hidden from Chats.
+  return !loop.status || (ACTIVE_CHAT_STATUSES as readonly string[]).includes(loop.status);
+}
+
 /**
  * Chat-list source: joined rides must not vanish just because they fell
  * outside the home feed's first page or departed >2h ago. Union the feed's
- * joined rides with the separately fetched joined-ride rows.
+ * joined rides with the separately fetched joined-ride rows. Cancelled and
+ * ended rides are excluded — they belong in Past Loops, not Chats.
  */
 export function mergeChatLoops(feedLoops: Loop[], joinedLoops: Loop[], joinedIds: string[]): Loop[] {
   const joined = new Set(joinedIds);
-  return mergeLoopPages(
-    feedLoops.filter((l) => joined.has(l.id)),
-    joinedLoops.filter((l) => joined.has(l.id))
-  );
+  const inChats = (l: Loop) => joined.has(l.id) && isActiveChatLoop(l);
+  return mergeLoopPages(feedLoops.filter(inChats), joinedLoops.filter(inChats));
 }
