@@ -11,6 +11,7 @@ import { preloadAvatars } from "@/lib/imageOptimization";
 import { parseStudentEmail } from "@/lib/studentParser";
 import { toast } from "@/components/ui/NativeToast";
 import { clearUserStorage } from "@/lib/storage";
+import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 
 interface UseAuthSessionOptions {
   session: Session;
@@ -276,6 +277,14 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
   }, [updateProfile]);
 
   const handleSignOut = useCallback(async () => {
+    // Unsubscribe this device from push for the signing-out account first
+    // (needs the live session to delete the subscription row), so a shared
+    // device does not keep receiving the previous user's notifications.
+    try {
+      await unsubscribeFromPushNotifications(session.user.id);
+    } catch (err) {
+      logger.error("Push unsubscribe on sign-out failed (continuing):", err);
+    }
     // Remove every app-owned cache (profile, messages, members, emergency
     // contacts, legacy offline session, …) so a shared device cannot leak the
     // signed-out user's data to the next account that logs in.
@@ -283,7 +292,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     await supabase.auth.signOut({ scope: "global" });
     // Force reload as fallback — some desktop browsers don't fire the auth state change
     window.location.reload();
-  }, []);
+  }, [session.user.id]);
 
   return {
     profile,

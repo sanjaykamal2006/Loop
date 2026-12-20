@@ -556,6 +556,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_profiles_bio_len", table_name: "profiles" },
       { conname: "check_profiles_display_name_len", table_name: "profiles" },
       { conname: "check_profiles_gender_valid", table_name: "profiles" },
+      { conname: "check_push_endpoint_allowlist", table_name: "push_subscriptions" },
       { conname: "rate_limits_count_check", table_name: "rate_limits" },
       { conname: "check_driver_name_len", table_name: "trusted_vehicles" },
       { conname: "check_phone_number_len", table_name: "trusted_vehicles" },
@@ -581,6 +582,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
 
     const expectedUniques = [
       { conname: "loop_participants_loop_id_user_id_key", table_name: "loop_participants" },
+      { conname: "push_subscriptions_endpoint_key", table_name: "push_subscriptions" },
       { conname: "ride_intents_user_dest_date_key", table_name: "ride_intents" },
     ];
 
@@ -608,15 +610,21 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     const expectedTriggers = [
       { trigger_name: "trg_check_emergency_contacts_limit", table_name: "emergency_contacts", function_name: "check_emergency_contacts_limit" },
       { trigger_name: "trg_check_loop_capacity", table_name: "loop_members", function_name: "check_loop_capacity" },
+      { trigger_name: "trg_force_server_timestamp", table_name: "loop_members", function_name: "force_server_timestamp" },
       { trigger_name: "trg_join_rate_cap", table_name: "loop_members", function_name: "enforce_join_rate_cap" },
       { trigger_name: "trg_auto_add_creator_to_loop_members", table_name: "loops", function_name: "auto_add_creator_to_loop_members" },
       { trigger_name: "trg_check_active_loops_quota", table_name: "loops", function_name: "check_active_loops_quota" },
       { trigger_name: "trg_loop_rate_cap", table_name: "loops", function_name: "enforce_loop_rate_cap" },
+      { trigger_name: "trg_force_server_timestamp", table_name: "loops", function_name: "force_server_timestamp" },
+      { trigger_name: "trg_guard_female_only_flip", table_name: "loops", function_name: "guard_female_only_flip" },
       { trigger_name: "trg_protect_message_updates", table_name: "messages", function_name: "protect_message_updates" },
       { trigger_name: "trg_message_rate_cap", table_name: "messages", function_name: "enforce_message_rate_cap" },
+      { trigger_name: "trg_force_server_timestamp", table_name: "messages", function_name: "force_server_timestamp" },
       { trigger_name: "trg_delete_user_avatars", table_name: "profiles", function_name: "delete_user_avatars" },
       { trigger_name: "trg_protect_profile_updates", table_name: "profiles", function_name: "protect_profile_updates" },
       { trigger_name: "trg_scrub_user_message_content", table_name: "profiles", function_name: "scrub_user_message_content" },
+      { trigger_name: "trg_push_subscription_cap", table_name: "push_subscriptions", function_name: "enforce_push_subscription_cap" },
+      { trigger_name: "trg_force_server_timestamp", table_name: "ride_intents", function_name: "force_server_timestamp" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -658,6 +666,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "messages", indexname: "idx_messages_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "messages", indexname: "messages_pkey", isUnique: true, columns: ["id"] },
       { tablename: "profile_contacts", indexname: "profile_contacts_pkey", isUnique: true, columns: ["user_id"] },
+      { tablename: "push_subscriptions", indexname: "push_subscriptions_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "push_subscriptions", indexname: "push_subscriptions_endpoint_key", isUnique: true, columns: ["endpoint"] },
+      { tablename: "push_subscriptions", indexname: "push_subscriptions_user_idx", isUnique: false, columns: ["user_id"] },
       { tablename: "profiles", indexname: "profiles_pkey", isUnique: true, columns: ["id"] },
       { tablename: "rate_limits", indexname: "rate_limits_pkey", isUnique: true, columns: ["key"] },
       { tablename: "rate_limits", indexname: "rate_limits_reset_at_idx", isUnique: false, columns: ["reset_at"] },
@@ -718,6 +729,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "profiles", column_name: "is_student_verified", column_default: "false" },
       { table_name: "profiles", column_name: "theme", column_default: "'dark'::text" },
       { table_name: "profiles", column_name: "updated_at", column_default: "now()" },
+      { table_name: "push_subscriptions", column_name: "created_at", column_default: "now()" },
+      { table_name: "push_subscriptions", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "push_subscriptions", column_name: "updated_at", column_default: "now()" },
       { table_name: "rate_limits", column_name: "count", column_default: "0" },
       { table_name: "ride_intents", column_name: "created_at", column_default: "now()" },
       { table_name: "ride_intents", column_name: "id", column_default: "gen_random_uuid()" },
@@ -1275,6 +1289,151 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       await tx`SELECT set_config('request.jwt.claim.sub', ${host}, true)`;
       const moderated = await tx`DELETE FROM public.messages WHERE id = ${msgB} RETURNING id`;
       expect(moderated.length).toBe(1);
+
+      throw new Error("ROLLBACK_FOR_TEST_ISOLATION");
+    }).catch((err) => {
+      if (err.message !== "ROLLBACK_FOR_TEST_ISOLATION") throw err;
+    });
+  }, DB_TIMEOUT_MS);
+
+  it("forces server timestamps: backdated joined_at/created_at inserts are overwritten", async () => {
+    const host = "b1000000-0000-4000-8000-000000000001";
+    const joiner = "b1000000-0000-4000-8000-000000000002";
+    const rideId = "b1000000-0000-4000-8000-000000000011";
+
+    await sql.begin(async (tx) => {
+      for (const [id, email] of [
+        [host, "ts_host@vitapstudent.ac.in"],
+        [joiner, "ts_joiner@vitapstudent.ac.in"],
+      ] as const) {
+        await tx`INSERT INTO auth.users (id, email) VALUES (${id}, ${email}) ON CONFLICT (id) DO NOTHING`;
+        await tx`INSERT INTO public.profiles (id, display_name) VALUES (${id}, 'TS User') ON CONFLICT (id) DO NOTHING`;
+      }
+
+      const [loop] = await tx<{ created_at: Date }[]>`
+        INSERT INTO public.loops (id, creator_id, destination, participants_limit, status, expires_at, created_at)
+        VALUES (${rideId}, ${host}, 'Timestamp Town', 4, 'open', now() + interval '4 hours', '2000-01-01T00:00:00Z')
+        RETURNING created_at
+      `;
+      expect(new Date(loop.created_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+
+      const [member] = await tx<{ joined_at: Date }[]>`
+        INSERT INTO public.loop_members (loop_id, user_id, joined_at)
+        VALUES (${rideId}, ${joiner}, '2000-01-01T00:00:00Z')
+        RETURNING joined_at
+      `;
+      expect(new Date(member.joined_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+
+      const [msg] = await tx<{ created_at: Date }[]>`
+        INSERT INTO public.messages (loop_id, user_id, content, created_at)
+        VALUES (${rideId}, ${joiner}, 'backdated?', '2000-01-01T00:00:00Z')
+        RETURNING created_at
+      `;
+      expect(new Date(msg.created_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+
+      // Updates cannot backdate either.
+      const [updated] = await tx<{ joined_at: Date }[]>`
+        UPDATE public.loop_members SET joined_at = '2000-01-01T00:00:00Z'
+        WHERE loop_id = ${rideId} AND user_id = ${joiner}
+        RETURNING joined_at
+      `;
+      expect(new Date(updated.joined_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
+
+      throw new Error("ROLLBACK_FOR_TEST_ISOLATION");
+    }).catch((err) => {
+      if (err.message !== "ROLLBACK_FOR_TEST_ISOLATION") throw err;
+    });
+  }, DB_TIMEOUT_MS);
+
+  it("blocks flipping a ride to female-only while a non-female member is enrolled", async () => {
+    const host = "b1000000-0000-4000-8000-000000000003";
+    const male = "b1000000-0000-4000-8000-000000000004";
+    const rideId = "b1000000-0000-4000-8000-000000000012";
+
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO auth.users (id, email) VALUES (${host}, 'flip_host@vitapstudent.ac.in') ON CONFLICT (id) DO NOTHING`;
+      await tx`INSERT INTO public.profiles (id, display_name, gender) VALUES (${host}, 'Flip Host', 'female') ON CONFLICT (id) DO NOTHING`;
+      await tx`INSERT INTO auth.users (id, email) VALUES (${male}, 'flip_male@vitapstudent.ac.in') ON CONFLICT (id) DO NOTHING`;
+      await tx`INSERT INTO public.profiles (id, display_name, gender) VALUES (${male}, 'Flip Male', 'male') ON CONFLICT (id) DO NOTHING`;
+
+      await tx`
+        INSERT INTO public.loops (id, creator_id, destination, participants_limit, status, expires_at)
+        VALUES (${rideId}, ${host}, 'Flip Town', 4, 'open', now() + interval '4 hours')
+      `;
+      await tx`INSERT INTO public.loop_members (loop_id, user_id) VALUES (${rideId}, ${male})`;
+
+      let flipErr = "";
+      await tx.savepoint(async (sp) => {
+        try {
+          await sp`UPDATE public.loops SET is_female_only = true WHERE id = ${rideId}`;
+        } catch (err: unknown) {
+          flipErr = (err as Error).message;
+          throw err;
+        }
+      }).catch(() => {});
+      expect(flipErr).toMatch(/female-only while members/i);
+
+      // After removing the non-female member, the flip succeeds.
+      await tx`DELETE FROM public.loop_members WHERE loop_id = ${rideId} AND user_id = ${male}`;
+      const flipped = await tx`
+        UPDATE public.loops SET is_female_only = true WHERE id = ${rideId} RETURNING id
+      `;
+      expect(flipped.length).toBe(1);
+
+      throw new Error("ROLLBACK_FOR_TEST_ISOLATION");
+    }).catch((err) => {
+      if (err.message !== "ROLLBACK_FOR_TEST_ISOLATION") throw err;
+    });
+  }, DB_TIMEOUT_MS);
+
+  it("allowlist-checks push endpoints and caps subscriptions per user at 10", async () => {
+    const user = "b1000000-0000-4000-8000-000000000005";
+
+    await sql.begin(async (tx) => {
+      await tx`INSERT INTO auth.users (id, email) VALUES (${user}, 'push_cap@vitapstudent.ac.in') ON CONFLICT (id) DO NOTHING`;
+      await tx`INSERT INTO public.profiles (id, display_name) VALUES (${user}, 'Push Cap') ON CONFLICT (id) DO NOTHING`;
+
+      let ssrfErr = "";
+      await tx.savepoint(async (sp) => {
+        try {
+          await sp`
+            INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth)
+            VALUES (${user}, 'https://169.254.169.254/latest/meta-data', 'k', 'a')
+          `;
+        } catch (err: unknown) {
+          ssrfErr = (err as Error).message;
+          throw err;
+        }
+      }).catch(() => {});
+      expect(ssrfErr).toMatch(/check_push_endpoint_allowlist/i);
+
+      for (let i = 1; i <= 10; i++) {
+        await tx`
+          INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth)
+          VALUES (${user}, ${"https://fcm.googleapis.com/fcm/send/cap-" + i}, 'k', 'a')
+        `;
+      }
+
+      let capErr = "";
+      await tx.savepoint(async (sp) => {
+        try {
+          await sp`
+            INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth)
+            VALUES (${user}, 'https://fcm.googleapis.com/fcm/send/cap-11', 'k', 'a')
+          `;
+        } catch (err: unknown) {
+          capErr = (err as Error).message;
+          throw err;
+        }
+      }).catch(() => {});
+      expect(capErr).toMatch(/Too many push subscriptions/i);
+
+      // Re-registering an existing endpoint (upsert) still works at the cap.
+      await tx`
+        INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth)
+        VALUES (${user}, 'https://fcm.googleapis.com/fcm/send/cap-1', 'k2', 'a2')
+        ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh
+      `;
 
       throw new Error("ROLLBACK_FOR_TEST_ISOLATION");
     }).catch((err) => {

@@ -153,9 +153,13 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
 
         // Reading the loop clears the badge — even for the ride creator
         // (regression lock: no creator bypass in the RPC).
+        // clock_timestamp(), not now(): message created_at is now forced to
+        // the server wall clock (20261114), and now() inside this long
+        // transaction is the transaction-start time, which predates them.
+        // A real client marks read at wall-clock time.
         await tx`
           INSERT INTO public.chat_read_state (user_id, loop_id, last_read_at)
-          VALUES (${hostB}, ${liveLoop}, now())
+          VALUES (${hostB}, ${liveLoop}, clock_timestamp())
           ON CONFLICT (user_id, loop_id) DO UPDATE SET last_read_at = EXCLUDED.last_read_at
         `;
         const hostReadUp: { loop_id: string }[] = await tx`

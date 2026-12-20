@@ -148,7 +148,11 @@ export default function EditLoopModal({
 
       if (error || !updated) {
         logger.error("Error updating loop:", error);
-        toast.error("Failed to update loop details.");
+        toast.error(
+          error?.message?.includes("female-only")
+            ? error.message
+            : "Failed to update loop details."
+        );
         setIsSaving(false);
         return;
       }
@@ -280,7 +284,7 @@ export default function EditLoopModal({
             <div>
               <h4 className="font-bold text-xs">Female Only Ride</h4>
               <p className={`text-[10px] ${mutedText}`}>
-                Restricts ride to female members
+                Restricts ride to members who self-reported as female
               </p>
               {isFemaleOnly && (
                 <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1 animate-fade-in">

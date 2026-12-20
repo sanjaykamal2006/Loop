@@ -12,6 +12,8 @@ import {
   isNotificationEnabled,
   setNotificationEnabled,
   requestNotificationPermission,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
   sendLocalNotification,
 } from "@/lib/notifications";
 import ProfileHero from "@/components/profile/ProfileHero";
@@ -51,6 +53,11 @@ export default function ProfileView() {
     if (notifEnabled) {
       setNotificationEnabled(false);
       setNotifEnabled(false);
+      // Actually tear down the push subscription, not just the local flag,
+      // so this device stops receiving pushes for this account.
+      if (session?.user?.id) {
+        await unsubscribeFromPushNotifications(session.user.id);
+      }
       return;
     }
 
@@ -58,10 +65,15 @@ export default function ProfileView() {
     if (currentPerm === "granted") {
       setNotificationEnabled(true);
       setNotifEnabled(true);
+      // Permission was granted earlier but the subscription may never have
+      // been registered (or was removed on sign-out): register it now.
+      if (session?.user?.id) {
+        await subscribeToPushNotifications(session.user.id);
+      }
       return;
     }
 
-    const res = await requestNotificationPermission();
+    const res = await requestNotificationPermission(session?.user?.id);
     if (res.granted) {
       setNotifPermission("granted");
       setNotificationEnabled(true);

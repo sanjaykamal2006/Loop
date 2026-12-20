@@ -1,68 +1,82 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import crypto from "crypto";
 import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { sendWebPushNotification } from "@/lib/webPush";
-import type { Database } from "@/lib/database.types";
+import { validatePushSendPayload } from "@/lib/pushValidation";
 
 export const dynamic = "force-dynamic";
 
+function safeCompare(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Internal-only push dispatch.
+ *
+ * Authorization model (2026-12-20 security fix): ONLY server-side callers
+ * holding the service-role key may send pushes. Ordinary authenticated users
+ * are rejected — previously any logged-in student could push arbitrary
+ * title/body/click-URL content to arbitrary user IDs (spam/phishing).
+ * The frontend never called this route, so no client flow breaks; future
+ * user-triggered notifications must go through a server route that derives
+ * recipients and content from a verified event (e.g. "passenger joined
+ * loop X"), never from client-supplied userIds/title/body.
+ */
 export async function POST(req: NextRequest) {
   try {
     const authHeader = req.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Missing or invalid authorization header" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Missing or invalid authorization header" },
+        { status: 401 }
+      );
     }
     const token = authHeader.replace("Bearer ", "").trim();
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+    if (!supabaseServiceKey) {
       logger.error("Push send: server configuration error");
       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
     }
 
-    // 1. Check if token is the service role key (for server/cron/triggers)
-    const isServiceRole = token === supabaseServiceKey;
-    let callerId = "service_role";
-
-    if (!isServiceRole) {
-      // 2. Validate caller session via Supabase Auth
-      const userClient = createClient<Database>(supabaseUrl, supabaseAnonKey);
-      const { data: { user }, error: userError } = await userClient.auth.getUser(token);
-      if (userError || !user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-      callerId = user.id;
+    if (!safeCompare(token, supabaseServiceKey)) {
+      return NextResponse.json(
+        { error: "Forbidden: push dispatch is internal-only" },
+        { status: 403 }
+      );
     }
 
-    // 3. Rate limit caller (max 30 push calls / minute)
-    const rateLimit = await checkRateLimit(`push-send:${callerId}`, 30, 60 * 1000);
+    const rateLimit = await checkRateLimit("push-send:service_role", 30, 60 * 1000);
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "Too many push notification requests. Please wait." },
-        { status: 429, headers: { "Retry-After": String(rateLimit.resetInSeconds) } }
+        {
+          status: 429,
+          headers: { "Retry-After": String(rateLimit.resetInSeconds) },
+        }
       );
     }
 
-    const body = await req.json();
-    const { userIds, title, body: messageBody, url, tag } = body || {};
-
-    if (!Array.isArray(userIds) || userIds.length === 0 || !title || !messageBody) {
-      return NextResponse.json(
-        { error: "Invalid payload: userIds (array), title, and body are required." },
-        { status: 400 }
-      );
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    // Limit batch size to 50 recipients per request to prevent abuse
-    const recipients = userIds.slice(0, 50);
+    const validation = validatePushSendPayload(rawBody);
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: 400 });
+    }
+    const { userIds, title, body, url, tag } = validation.value;
 
     const result = await sendWebPushNotification({
-      userIds: recipients,
-      payload: { title, body: messageBody, url, tag },
+      userIds,
+      payload: { title, body, url, tag },
     });
 
     return NextResponse.json({ success: true, ...result });

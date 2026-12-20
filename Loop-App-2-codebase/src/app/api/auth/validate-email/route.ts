@@ -37,9 +37,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const email = (body?.email || '').toLowerCase().trim();
-    const isLogin = Boolean(body?.isLogin);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { allowed: false, reason: 'Please enter a valid email address.' },
+        { status: 400 }
+      );
+    }
+    const rawEmail =
+      body && typeof body === 'object' ? (body as { email?: unknown }).email : undefined;
+    if (typeof rawEmail !== 'string') {
+      return NextResponse.json(
+        { allowed: false, reason: 'Please enter a valid email address.' },
+        { status: 400 }
+      );
+    }
+    const email = rawEmail.toLowerCase().trim();
+    const isLogin = Boolean((body as { isLogin?: unknown }).isLogin);
 
     if (!email || !email.includes('@')) {
       return NextResponse.json(
