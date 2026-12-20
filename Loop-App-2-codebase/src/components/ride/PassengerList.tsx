@@ -147,7 +147,7 @@ export function PassengerList({
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             aria-label="Message on WhatsApp"
-                            className="w-8 h-8 rounded-full bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#25D366] border border-[#25D366]/30 flex items-center justify-center active:scale-90 transition-transform shadow-sm"
+                            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#25D366] border border-[#25D366]/30 flex items-center justify-center active:scale-90 transition-transform shadow-sm"
                           >
                             <MessageCircle size={15} strokeWidth={2.5} />
                           </a>
@@ -155,7 +155,7 @@ export function PassengerList({
                             href={`tel:+91${phone}`}
                             onClick={(e) => e.stopPropagation()}
                             aria-label="Call passenger"
-                            className="w-8 h-8 rounded-full bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 flex items-center justify-center active:scale-90 transition-transform shadow-sm"
+                            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 flex items-center justify-center active:scale-90 transition-transform shadow-sm"
                           >
                             <Phone size={15} strokeWidth={2.5} />
                           </a>
@@ -168,7 +168,7 @@ export function PassengerList({
                             toast.info("Phone not shared. Coordinate via in-app chat!");
                           }}
                           title="Phone not shared"
-                          className="w-8 h-8 rounded-full bg-white/5 border border-white/10 text-zinc-500 flex items-center justify-center active:scale-90 opacity-60"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/5 border border-white/10 text-zinc-500 flex items-center justify-center active:scale-90 opacity-60"
                         >
                           <Phone size={14} strokeWidth={2} />
                         </button>
@@ -188,7 +188,7 @@ export function PassengerList({
                         onRemoveMember(member.user_id);
                       }}
                       aria-label="Remove member"
-                      className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center active:scale-90 ml-1 transition-colors cursor-pointer"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center active:scale-90 ml-1 transition-colors cursor-pointer"
                     >
                       <UserMinus size={13} strokeWidth={2.5} />
                     </button>

@@ -11,6 +11,7 @@ import { readOwnedCache, writeOwnedCache } from "@/lib/storage";
 import { getProfileDisplayName } from "@/lib/profileNameCache";
 import type { Database } from "@/lib/database.types";
 import { useLoopMemberships } from "./useLoopMemberships";
+import { LOOP_FEED_PAGE_SIZE, feedHasMore, mergeChatLoops, mergeLoopPages } from "@/lib/loopFeed";
 
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
@@ -80,6 +81,58 @@ export function useLoopDirectory({
   // --- Fetch loops (supports advance rides; keeps rides active until 2 hrs after departure) ---
   const lastFetchLoopsTimeRef = useRef<number>(0);
   const isFetchingLoopsRef = useRef<boolean>(false);
+  // Pagination: page size 30, "load more" appends. Refresh re-fetches up to
+  // the already-loaded count so polling never shrinks a paged-in feed.
+  const [hasMoreLoops, setHasMoreLoops] = useState(false);
+  const [isLoadingMoreLoops, setIsLoadingMoreLoops] = useState(false);
+  const loadedFeedCountRef = useRef(0);
+  // Joined rides fetched separately by id so chats don't vanish when a
+  // joined ride falls outside the feed page or departs >2h ago.
+  const [joinedLoopsData, setJoinedLoopsData] = useState<Loop[]>([]);
+
+  const formatLoopRows = useCallback(
+    (rows: LoopQueryResult[]): Loop[] => {
+      const nowDate = new Date();
+      const userGender = profileRef.current.gender;
+      return rows
+        .filter((l) => {
+          const depTime = new Date(l.departure_time || "");
+          if (nowDate.getTime() - depTime.getTime() > 2 * 60 * 60 * 1000) return false;
+          if (l.expires_at && new Date(l.expires_at) < nowDate) return false;
+          if (l.creator_id === session.user.id) return true;
+          if (l.is_female_only && userGender !== "female") return false;
+          return true;
+        })
+        .map(
+          (l) =>
+            ({
+              ...l,
+              creator_id: l.creator_id || "",
+              departure_time: l.departure_time || "",
+              created_at: l.created_at || "",
+              is_female_only: Boolean(l.is_female_only),
+              member_count: l.loop_members?.[0]?.count || 0,
+            } as Loop)
+        );
+    },
+    [session.user.id, profileRef]
+  );
+
+  const fetchLoopsPage = useCallback(
+    async (offset: number, limit: number): Promise<{ loops: Loop[]; returned: number } | null> => {
+      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await supabase
+        .from("loops")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .in("status", ["open", "started", "active", "in_progress"])
+        .gte("departure_time", twoHoursAgo)
+        .order("departure_time", { ascending: true })
+        .range(offset, offset + limit - 1);
+      if (error || !data) return null;
+      return { loops: formatLoopRows(data as unknown as LoopQueryResult[]), returned: data.length };
+    },
+    [formatLoopRows]
+  );
 
   const fetchLoops = useCallback(
     async (force = false) => {
@@ -92,41 +145,15 @@ export function useLoopDirectory({
       lastFetchLoopsTimeRef.current = now;
 
       try {
-        const userGender = profileRef.current.gender;
-        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-
-        const { data, error } = await supabase
-          .from("loops")
-          .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
-          .in("status", ["open", "started", "active", "in_progress"])
-          .gte("departure_time", twoHoursAgo)
-          .order("departure_time", { ascending: true })
-          .limit(30);
-
-        if (!error && data) {
-          const nowDate = new Date();
-          const filtered = (data as unknown as LoopQueryResult[]).filter((l) => {
-            const depTime = new Date(l.departure_time || "");
-            if (nowDate.getTime() - depTime.getTime() > 2 * 60 * 60 * 1000) return false;
-            if (l.expires_at && new Date(l.expires_at) < nowDate) return false;
-            if (l.creator_id === session.user.id) return true;
-            if (l.is_female_only && userGender !== "female") return false;
-            return true;
-          });
-          const formatted: Loop[] = filtered.map(
-            (l) =>
-              ({
-                ...l,
-                creator_id: l.creator_id || "",
-                departure_time: l.departure_time || "",
-                created_at: l.created_at || "",
-                is_female_only: Boolean(l.is_female_only),
-                member_count: l.loop_members?.[0]?.count || 0,
-              } as Loop)
-          );
-          setActiveLoops(formatted);
-          writeOwnedCache("loop_active_loops_cache", formatted, session.user.id);
-          const creatorAvatars = formatted
+        // Refresh at least one page, or everything already paged in.
+        const limit = Math.max(LOOP_FEED_PAGE_SIZE, loadedFeedCountRef.current);
+        const page = await fetchLoopsPage(0, limit);
+        if (page) {
+          loadedFeedCountRef.current = page.returned;
+          setHasMoreLoops(feedHasMore(page.returned, limit));
+          setActiveLoops(page.loops);
+          writeOwnedCache("loop_active_loops_cache", page.loops, session.user.id);
+          const creatorAvatars = page.loops
             .map((l) => l.creator?.avatar_url)
             .filter((url): url is string => Boolean(url));
           if (creatorAvatars.length > 0) {
@@ -139,8 +166,27 @@ export function useLoopDirectory({
         isFetchingLoopsRef.current = false;
       }
     },
-    [session.user.id, profileRef]
+    [session.user.id, fetchLoopsPage]
   );
+
+  const loadMoreLoops = useCallback(async () => {
+    if (isFetchingLoopsRef.current || !hasMoreLoops) return;
+    isFetchingLoopsRef.current = true;
+    setIsLoadingMoreLoops(true);
+    try {
+      const page = await fetchLoopsPage(loadedFeedCountRef.current, LOOP_FEED_PAGE_SIZE);
+      if (page) {
+        loadedFeedCountRef.current += page.returned;
+        setHasMoreLoops(feedHasMore(page.returned));
+        setActiveLoops((prev) => mergeLoopPages(prev, page.loops));
+      }
+    } catch (err) {
+      logger.warn("Error loading more loops:", err);
+    } finally {
+      isFetchingLoopsRef.current = false;
+      setIsLoadingMoreLoops(false);
+    }
+  }, [fetchLoopsPage, hasMoreLoops]);
 
   // Sub-hook: Memberships & Actions (join, leave, delete, cache)
   const {
@@ -168,6 +214,47 @@ export function useLoopDirectory({
     setPendingAction,
     fetchLoops,
   });
+
+  // Fetch joined rides by id (active statuses only, last 7 days) so the
+  // chat list does not depend on the home feed's page/departure window.
+  // Cancelled/ended rides stay in Past Loops, not Chats.
+  const joinedIdsKey = userJoinedLoops.join(",");
+  useEffect(() => {
+    const ids = joinedIdsKey ? joinedIdsKey.split(",") : [];
+    if (ids.length === 0) {
+      setJoinedLoopsData([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await supabase
+        .from("loops")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .in("id", ids)
+        .in("status", ["open", "started", "active", "in_progress"])
+        .gte("expires_at", sevenDaysAgo)
+        .order("departure_time", { ascending: true });
+      if (cancelled || error || !data) return;
+      const formatted = (data as unknown as LoopQueryResult[]).map(
+        (l) =>
+          ({
+            ...l,
+            creator_id: l.creator_id || "",
+            departure_time: l.departure_time || "",
+            created_at: l.created_at || "",
+            is_female_only: Boolean(l.is_female_only),
+            member_count: l.loop_members?.[0]?.count || 0,
+          } as Loop)
+      );
+      setJoinedLoopsData(formatted);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [joinedIdsKey]);
+
+  const chatLoops = mergeChatLoops(activeLoops, joinedLoopsData, userJoinedLoops);
 
   const registerCreatedLoop = useCallback(
     (newLoop: Loop) => {
@@ -486,7 +573,11 @@ export function useLoopDirectory({
 
   return {
     activeLoops,
+    chatLoops,
     fetchLoops,
+    loadMoreLoops,
+    hasMoreLoops,
+    isLoadingMoreLoops,
     userJoinedLoops,
     userLoops,
     fetchUserMemberships,

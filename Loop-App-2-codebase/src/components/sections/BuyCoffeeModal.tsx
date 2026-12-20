@@ -148,7 +148,7 @@ export default function BuyCoffeeModal({
               onClose();
             }}
             aria-label="Close modal"
-            className={`w-8 h-8 rounded-full ${
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
               isDark ? "bg-white/10 hover:bg-white/15 text-zinc-300" : "bg-black/5 hover:bg-black/10 text-zinc-700"
             } flex items-center justify-center active:scale-90 transition-transform cursor-pointer`}
           >

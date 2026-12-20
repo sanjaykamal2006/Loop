@@ -39,7 +39,11 @@ export interface LoopContextValue {
 
   // Loops
   activeLoops: Loop[];
+  chatLoops: Loop[];
   fetchLoops: (force?: boolean) => Promise<void>;
+  loadMoreLoops: () => Promise<void>;
+  hasMoreLoops: boolean;
+  isLoadingMoreLoops: boolean;
   userJoinedLoops: string[];
   userLoops: string[];
   fetchUserMemberships: (force?: boolean) => Promise<void>;
@@ -326,6 +330,10 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   // Loop directory & memberships hook
   const {
     activeLoops,
+    chatLoops,
+    loadMoreLoops,
+    hasMoreLoops,
+    isLoadingMoreLoops,
     userJoinedLoops,
     userLoops,
     isJoining,
@@ -396,7 +404,11 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     updateProfile,
     handleSignOut,
     activeLoops,
+    chatLoops,
     fetchLoops,
+    loadMoreLoops,
+    hasMoreLoops,
+    isLoadingMoreLoops,
     userJoinedLoops,
     userLoops,
     fetchUserMemberships,
@@ -444,7 +456,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   }),
     [
       session, view, setView, selectedLoop, setSelectedLoop, theme, themeTransition, toggleTheme, setTheme,
-      profile, isProfileLoaded, updateProfile, handleSignOut, activeLoops, fetchLoops,
+      profile, isProfileLoaded, updateProfile, handleSignOut, activeLoops, chatLoops, fetchLoops, loadMoreLoops, hasMoreLoops, isLoadingMoreLoops,
       userJoinedLoops, userLoops, fetchUserMemberships, registerCreatedLoop, joinLoop, deleteLoop,
       leaveLoop, isJoining, isDeleting, showGenderSelect, setShowGenderSelect, pendingAction,
       setPendingAction, formatTime, chatSource, setChatSource, unreadLoopIds, markLoopAsRead,

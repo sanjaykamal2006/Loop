@@ -139,7 +139,7 @@ export default function EmergencyContactModal() {
 
   const getTestMessage = () => {
     const senderName = profile?.display_name?.trim() || "A student";
-    return `LOOP Emergency Test: ${senderName} added you as a trusted emergency contact. If they ever trigger an SOS alert during a ride, you will receive live trip and GPS updates here.`;
+    return `LOOP Emergency Test: ${senderName} added you as a trusted emergency contact. If they ever trigger an SOS alert during a ride, they may send you an SOS message with their ride details and a one-time GPS pin from here.`;
   };
 
   const handleSendTestMessage = (contact: EmergencyContact, medium: "whatsapp" | "sms") => {
@@ -193,7 +193,7 @@ export default function EmergencyContactModal() {
               setShowEmergencyContactModal(false);
             }}
             aria-label="Close modal"
-            className={`w-8 h-8 rounded-full border ${border} ${
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${
               isDark ? "bg-white/5 hover:bg-white/10 text-zinc-300" : "bg-black/5 hover:bg-black/10 text-stone-700"
             } flex items-center justify-center cursor-pointer active:scale-90 transition-transform`}
           >
@@ -256,7 +256,7 @@ export default function EmergencyContactModal() {
                         type="button"
                         onClick={() => handleDelete(idx)}
                         aria-label={`Remove ${contact.name}`}
-                        className="w-8 h-8 rounded-xl border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors active:scale-90 cursor-pointer"
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl border border-white/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors active:scale-90 cursor-pointer"
                       >
                         <Trash2 size={13} />
                       </button>

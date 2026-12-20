@@ -62,9 +62,18 @@ const LoopCard = React.memo(function LoopCard({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Ride from ${loop.start_point || "Campus"} to ${loop.destination}, departs ${timeFormatted}, ${currentSeats} of ${maxSeats} seats filled`}
       onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
       style={{ "--stagger-delay": `${Math.min(index, 8) * 45}ms` } as React.CSSProperties}
-      className={`p-3 px-3.5 sm:px-4 flex items-center ${cardBg} rounded-[24px] cursor-pointer active:scale-[0.965] relative transition-all duration-150 animate-card-enter ${
+      className={`p-3 px-3.5 sm:px-4 min-h-[44px] flex items-center ${cardBg} rounded-[24px] cursor-pointer active:scale-[0.965] relative transition-all duration-150 animate-card-enter focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFC554] focus-visible:ring-offset-2 ${
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2.5px_0px_#2A2420] hover:shadow-[3px_3.5px_0px_#2A2420]"
           : `border ${border} shadow-sm hover:border-[#FFC554]/30`
@@ -206,6 +215,9 @@ export default function HomeView() {
     setCreatePrefill,
     fetchLoops,
     fetchUserMemberships,
+    loadMoreLoops,
+    hasMoreLoops,
+    isLoadingMoreLoops,
   } = useLoop();
   const { border, cardBg, mutedText, isDark, isPaper } = theme;
 
@@ -275,7 +287,7 @@ export default function HomeView() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={handleCreateClick}
-              className={`h-10 px-5 rounded-full ${
+              className={`min-h-[44px] px-5 rounded-full ${
                 isPaper
                   ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                   : isDark
@@ -288,7 +300,7 @@ export default function HomeView() {
             <button
               data-testid="wants-board-empty-btn"
               onClick={() => setView("wants")}
-              className={`h-10 px-4 rounded-full ${
+              className={`min-h-[44px] px-4 rounded-full ${
                 isPaper
                   ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                   : `border ${border} ${cardBg}`
@@ -335,7 +347,7 @@ export default function HomeView() {
                       setCreatePrefill({ destination: hub.destination, startPoint: "VIT-AP Campus" });
                       handleCreateClick();
                     }}
-                    className={`px-3 py-1.5 rounded-xl font-black text-[11px] uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer ${
+                    className={`px-3 min-h-[44px] rounded-xl font-black text-[11px] uppercase tracking-wider shrink-0 active:scale-95 transition-all cursor-pointer ${
                       isPaper
                         ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                         : isDark
@@ -358,7 +370,7 @@ export default function HomeView() {
     <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
       <div className="w-full max-w-full overflow-x-hidden space-y-3 pt-1 pb-8">
       {/* Pill Search Bar */}
-      <div className={`relative w-full h-[42px] ${cardBg} rounded-full flex items-center px-3.5 gap-2.5 transition-all ${
+      <div className={`relative w-full min-h-[48px] ${cardBg} rounded-full flex items-center px-3.5 gap-2.5 transition-all ${
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] focus-within:ring-1 focus-within:ring-[#FFC554]"
           : `border ${border} shadow-sm ${
@@ -396,7 +408,7 @@ export default function HomeView() {
                 setSearchQuery("");
               }}
               aria-label="Clear search"
-              className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 active:scale-90 transition-transform"
+              className="min-w-[44px] min-h-[44px] -my-2 rounded-full bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 active:scale-90 transition-transform"
             >
               <X size={12} />
             </button>
@@ -408,7 +420,7 @@ export default function HomeView() {
       <button
         data-testid="wants-board-feed-btn"
         onClick={() => setView("wants")}
-        className={`w-full py-2.5 px-3.5 rounded-2xl flex items-center justify-between text-xs font-bold ${
+        className={`w-full min-h-[44px] py-2.5 px-3.5 rounded-2xl flex items-center justify-between text-xs font-bold ${
           isPaper
             ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[1.5px_1.5px_0px_#2A2420]"
             : `${cardBg} border ${border} shadow-xs`
@@ -434,7 +446,7 @@ export default function HomeView() {
           </div>
           <button
             onClick={() => setSearchQuery("")}
-            className="h-8 px-4 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold tracking-wide active:scale-95 transition-all"
+            className="min-h-[44px] px-4 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold tracking-wide active:scale-95 transition-all"
           >
             Clear Search
           </button>
@@ -460,6 +472,22 @@ export default function HomeView() {
           }}
         />
       ))}
+
+      {hasMoreLoops && !searchQuery && (
+        <button
+          type="button"
+          data-testid="load-more-loops-btn"
+          onClick={() => loadMoreLoops()}
+          disabled={isLoadingMoreLoops}
+          className={`w-full min-h-[44px] rounded-2xl text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${
+            isPaper
+              ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]"
+              : `${cardBg} border ${border} ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`
+          }`}
+        >
+          {isLoadingMoreLoops ? "Loading more rides…" : "Load more rides"}
+        </button>
+      )}
       </div>
     </PullToRefresh>
   );

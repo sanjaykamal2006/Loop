@@ -36,9 +36,15 @@ describe("syncWhitelistToDatabase", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
 
     const upsertSpy = vi.fn(() => Promise.resolve({ error: null }));
+    const deleteChain = {
+      eq: vi.fn(() => deleteChain),
+      not: vi.fn(() => deleteChain),
+      select: vi.fn(() => Promise.resolve({ data: [{ email: "revoked@example.com" }], error: null })),
+    };
     vi.mocked(createClient).mockReturnValueOnce({
       from: vi.fn(() => ({
         upsert: upsertSpy,
+        delete: vi.fn(() => deleteChain),
       })),
     } as any);
 
@@ -46,6 +52,12 @@ describe("syncWhitelistToDatabase", () => {
     expect(result.success).toBe(true);
     expect(result.syncedEmails.length).toBeGreaterThan(0);
     expect(upsertSpy).toHaveBeenCalled();
+    // Revocation is scoped to previously env-synced rows only.
+    expect(deleteChain.eq).toHaveBeenCalledWith("description", "Synced from authConfig.ts");
+    expect(deleteChain.not).toHaveBeenCalledWith(
+      "email", "in", expect.stringContaining("ops-admin@example.com")
+    );
+    expect(result.revokedEmails).toEqual(["revoked@example.com"]);
   });
 
   it("handles database upsert errors gracefully", async () => {

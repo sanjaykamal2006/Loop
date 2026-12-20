@@ -100,7 +100,7 @@ export default function AppHeader() {
             <button
               onClick={handleRefresh}
               aria-label="Refresh rides"
-              className={`w-9 h-9 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm shrink-0`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm shrink-0`}
             >
               <RotateCw size={15} className={isRefreshing ? `animate-spin ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}` : "opacity-80"} />
             </button>
@@ -108,7 +108,7 @@ export default function AppHeader() {
               <button
                 onClick={handleInstallClick}
                 aria-label="Install LOOP App"
-                className={`h-9 px-3.5 rounded-full ${
+                className={`min-h-[44px] px-3.5 rounded-full ${
                   isPaper
                     ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                     : isDark
@@ -141,7 +141,7 @@ export default function AppHeader() {
                 }
               }}
               aria-label="Go back"
-              className={`w-10 h-10 rounded-full border ${border} flex items-center justify-center ${cardBg} active:scale-90 shadow-sm`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} flex items-center justify-center ${cardBg} active:scale-90 shadow-sm`}
             >
               <ChevronLeft size={20} />
             </button>
@@ -150,7 +150,7 @@ export default function AppHeader() {
             </h1>
           </div>
           {view === "create" && (
-            <button onClick={() => setView("home")} aria-label="Cancel creation" className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-90 ${isDark ? "bg-white/5 text-white" : "bg-black/5 text-black"}`}>
+            <button onClick={() => setView("home")} aria-label="Cancel creation" className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center active:scale-90 ${isDark ? "bg-white/5 text-white" : "bg-black/5 text-black"}`}>
               <Plus size={20} className="rotate-45" />
             </button>
           )}
@@ -158,7 +158,7 @@ export default function AppHeader() {
             <button
               onClick={toggleMessageSearch}
               aria-label="Search messages"
-              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm cursor-pointer`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm cursor-pointer`}
             >
               <Search size={18} className="opacity-80" />
             </button>
@@ -183,7 +183,7 @@ export default function AppHeader() {
               toggleChatSearch();
             }}
             aria-label="Search chats"
-            className={`w-10 h-10 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm`}
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm`}
           >
             <Search size={18} className="opacity-80" />
           </button>
@@ -196,7 +196,7 @@ export default function AppHeader() {
             <button
               onClick={() => setShowSettingsMenu(!showSettingsMenu)}
               aria-label="Open settings menu"
-              className={`w-10 h-10 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm`}
             >
               <Settings size={18} className={`transition-transform duration-300 ${showSettingsMenu ? `${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} rotate-90` : ""}`} />
             </button>

@@ -76,7 +76,7 @@ export default function GenderModal() {
           <h2 className="text-lg font-black tracking-tight uppercase">Complete Profile</h2>
           <p className={`text-[10px] font-bold ${mutedText} uppercase tracking-[0.2em]`}>Required to continue</p>
           <p className="text-xs opacity-60 text-center max-w-[260px] mx-auto leading-relaxed">
-            Gender is used solely for the &apos;Girls Only&apos; ride safety filter.
+            Gender is used solely for the &apos;Female Only&apos; ride filter (based on self-reported gender, not verified).
           </p>
         </div>
 

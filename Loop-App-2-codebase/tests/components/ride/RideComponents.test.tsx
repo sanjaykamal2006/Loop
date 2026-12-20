@@ -92,7 +92,7 @@ describe('Ride Subcomponents', () => {
       );
 
       expect(screen.getByText('₹400')).toBeInTheDocument();
-      expect(screen.getByText('₹100')).toBeInTheDocument();
+      expect(screen.getByText('₹100 each')).toBeInTheDocument();
     });
   });
 

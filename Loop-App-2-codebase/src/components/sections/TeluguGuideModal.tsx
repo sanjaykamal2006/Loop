@@ -294,7 +294,7 @@ export default function TeluguGuideModal({
                   onClose();
                 }}
                 aria-label="Close"
-                className={`w-10 h-10 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform cursor-pointer`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform cursor-pointer`}
               >
                 <X size={18} strokeWidth={2.5} />
               </button>

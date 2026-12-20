@@ -91,6 +91,7 @@ function makeQuery() {
   q.gte = vi.fn(() => q);
   q.order = vi.fn(() => q);
   q.limit = vi.fn(() => q);
+  q.range = vi.fn(() => q);
   q.eq = vi.fn(() => q);
   q.single = vi.fn(() => Promise.resolve(loopsResponse));
   q.maybeSingle = vi.fn(() => Promise.resolve(profilesResponse));

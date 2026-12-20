@@ -6,7 +6,7 @@ This document provides a step-by-step guide to generating an Android App Bundle 
 
 ## 1. Prerequisites
 Ensure you have the following installed on your machine:
-- **Node.js**: v18 or newer
+- **Node.js**: v22.12 or newer (CI uses Node 24)
 - **Java Development Kit (JDK)**: JDK 17 or JDK 21 (Bubblewrap will guide or download automatically if missing)
 - **Android SDK command-line tools**: Bubblewrap handles installation during first run if not already installed.
 
@@ -27,7 +27,7 @@ bubblewrap --version
 ---
 
 ## 3. Prepare Your Production Domain
-Before building the APK/AAB for production, ensure your Next.js app is deployed to your production domain (e.g. `https://loop-vit.vercel.app` or your custom domain).
+Before building the APK/AAB for production, ensure your Next.js app is deployed to your production domain (production is `https://loop-app.runs-on.dev`).
 
 In `bubblewrap.json`, update:
 - `"host"`: `"your-domain.vercel.app"` (without `https://`)

@@ -234,7 +234,7 @@ export default function ReturnTripModal({
         <button
           onClick={handleSkip}
           aria-label="Close"
-          className={`absolute top-4 right-4 w-7 h-7 rounded-full border ${border} ${cardBg} flex items-center justify-center ${mutedText} hover:opacity-100 active:scale-90 transition-transform`}
+          className={`absolute top-4 right-4 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center ${mutedText} hover:opacity-100 active:scale-90 transition-transform`}
         >
           <X size={14} />
         </button>
@@ -263,7 +263,7 @@ export default function ReturnTripModal({
             <p className="text-xs font-black truncate">{primaryLoop.destination}</p>
           </div>
           <div
-            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 ${
               isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
             }`}
           >

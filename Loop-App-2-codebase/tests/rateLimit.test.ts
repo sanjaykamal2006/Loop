@@ -108,7 +108,7 @@ describe("rateLimit", () => {
 
     it("uses the shared Postgres limiter when a service key is configured", async () => {
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-      process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
       const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
         new Response(
           JSON.stringify([{ allowed: true, count: 2, remaining: 8, reset_in_seconds: 60 }]),
@@ -128,7 +128,7 @@ describe("rateLimit", () => {
 
     it("falls back to memory when the shared database call fails", async () => {
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
-      process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
       const fetchSpy = vi
         .spyOn(globalThis, "fetch")
         .mockRejectedValue(new Error("network down"));
