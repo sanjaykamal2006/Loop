@@ -51,7 +51,7 @@ vi.mock("@supabase/supabase-js", () => ({
 
 // Mock syncWhitelist
 vi.mock("@/lib/syncWhitelist", () => ({
-  syncWhitelistToDatabase: vi.fn(() => Promise.resolve({ success: true, syncedEmails: ["sanjaykamal2006@gmail.com"] })),
+  syncWhitelistToDatabase: vi.fn(() => Promise.resolve({ success: true, syncedEmails: ["advisor@example.com"] })),
 }));
 
 // Mock rateLimit
@@ -160,7 +160,7 @@ describe("API Routes Test Suite", () => {
 
   describe("GET /api/admin/stats", () => {
     it("returns 401 when authorization header is missing or invalid", async () => {
-      process.env.ADMIN_STATS_SECRET = "supersecret12345678";
+      process.env.ADMIN_STATS_SECRET = "test-supersecret12345678";
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
 
@@ -221,7 +221,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("rejects POST with 401 on unauthorized token", async () => {
-      process.env.CRON_SECRET = "valid_cron_secret_123456";
+      process.env.CRON_SECRET = "test-valid_cron_secret_123456";
       const { POST } = await import("@/app/api/admin/sync-whitelist/route");
       const req = new NextRequest("http://localhost/api/admin/sync-whitelist", {
         method: "POST",
@@ -233,7 +233,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("executes sync and returns 200 on authorized POST", async () => {
-      const secret = "valid_cron_secret_123456";
+      const secret = "test-valid_cron_secret_123456";
       process.env.CRON_SECRET = secret;
       const { POST } = await import("@/app/api/admin/sync-whitelist/route");
       const req = new NextRequest("http://localhost/api/admin/sync-whitelist", {
@@ -278,7 +278,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("accepts SUPABASE_SERVICE_ROLE_KEY as the documented fallback bearer", async () => {
-      process.env.CLEANUP_CRON_SECRET = "valid_cleanup_secret_123";
+      process.env.CLEANUP_CRON_SECRET = "test-valid_cleanup_secret_123";
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
 
@@ -295,7 +295,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("returns 401 on unauthorized request", async () => {
-      process.env.CLEANUP_CRON_SECRET = "valid_cleanup_secret_123";
+      process.env.CLEANUP_CRON_SECRET = "test-valid_cleanup_secret_123";
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       const { POST } = await import("@/app/api/cleanup/route");
       const req = new NextRequest("http://localhost/api/cleanup", {
@@ -308,7 +308,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("returns 500 when cleanup RPC encounters an error", async () => {
-      const secret = "valid_cleanup_secret_123";
+      const secret = "test-valid_cleanup_secret_123";
       process.env.CLEANUP_CRON_SECRET = secret;
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
@@ -337,7 +337,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("triggers database cleanup functions and returns 200", async () => {
-      const secret = "valid_cleanup_secret_123";
+      const secret = "test-valid_cleanup_secret_123";
       process.env.CLEANUP_CRON_SECRET = secret;
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";

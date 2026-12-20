@@ -81,13 +81,13 @@ export default function PrivacyPolicyPage() {
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Campus Reg. Number & Gender</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Used to verify student status and power the "Female Only" safety filter for comfortable peer rides.
+                Registration number helps co-riders identify you. Gender is self-reported (Loop does not verify it) and powers the optional "Female Only" ride filter, which relies on members reporting honestly.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5 sm:col-span-2">
               <span className="font-semibold text-white">Ride Coordination & Location Data</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                When you share a meeting spot or live GPS coordinates in a ride chat, that location is shared only with confirmed co-passengers within that specific temporary loop. We do not track your location in the background.
+                When you share a meeting spot or a one-time GPS pin in a ride chat or SOS alert, that location is shared only with the people you send it to. Loop does not do live location tracking and does not track your location in the background.
               </p>
             </div>
           </div>

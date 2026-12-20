@@ -198,7 +198,7 @@ export default function EditLoopModal({
         {/* Header */}
         <div className={`flex items-center justify-between pb-3 border-b ${isPaper ? "border-[#2A2420]/15" : "border-white/10"} shrink-0`}>
           <div className="flex items-center gap-2">
-            <div className={`w-8 h-8 rounded-full ${isPaper ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]" : "bg-[#FFC554]/15 border border-[#FFC554]/30 text-[#FFC554]"} flex items-center justify-center`}>
+            <div className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isPaper ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]" : "bg-[#FFC554]/15 border border-[#FFC554]/30 text-[#FFC554]"} flex items-center justify-center`}>
               <Edit3 size={15} strokeWidth={2.5} />
             </div>
             <div>
@@ -214,7 +214,7 @@ export default function EditLoopModal({
             type="button"
             onClick={onClose}
             aria-label="Close edit modal"
-            className={`w-8 h-8 rounded-full ${
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
               isDark ? "bg-white/10" : "bg-black/5"
             } flex items-center justify-center active:scale-90 transition-transform cursor-pointer`}
           >

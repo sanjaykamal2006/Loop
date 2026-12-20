@@ -161,7 +161,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               <button
                 onClick={onClose}
                 aria-label="Close modal"
-                className={`w-8 h-8 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
               >
                 <X size={16} />
               </button>
@@ -280,7 +280,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 <button
                   onClick={() => setViewMode("list")}
                   aria-label="Back to fares list"
-                  className={`w-8 h-8 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
+                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
                 >
                   <ArrowLeft size={16} />
                 </button>
@@ -292,7 +292,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               <button
                 onClick={onClose}
                 aria-label="Close modal"
-                className={`w-8 h-8 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
               >
                 <X size={16} />
               </button>

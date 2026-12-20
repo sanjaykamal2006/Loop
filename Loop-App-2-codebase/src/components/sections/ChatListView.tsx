@@ -114,7 +114,7 @@ export default function ChatListView() {
   const {
     session,
     profile,
-    activeLoops,
+    chatLoops,
     userJoinedLoops,
     setSelectedLoop,
     setView,
@@ -148,7 +148,9 @@ export default function ChatListView() {
     recentMessagesRef.current = recentMessages;
   }, [recentMessages]);
 
-  const joinedLoops = activeLoops.filter((l) => userJoinedLoops.includes(l.id));
+  // chatLoops unions feed rides with separately fetched joined rides, so
+  // chats survive feed pagination and the 2h departure window.
+  const joinedLoops = chatLoops;
 
   const lastFetchRecentTimeRef = React.useRef<number>(0);
   const isFetchingRecentRef = React.useRef<boolean>(false);

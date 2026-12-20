@@ -92,7 +92,7 @@ const baseContext = {
     mutedText: "text-zinc-400",
     text: "text-white",
   },
-  activeLoops: [makeLoop("loop-1", "Vijayawada Station"), makeLoop("loop-2", "Amaravati")],
+  chatLoops: [makeLoop("loop-1", "Vijayawada Station"), makeLoop("loop-2", "Amaravati")],
   userJoinedLoops: ["loop-1", "loop-2"],
   unreadLoopIds: ["loop-1"],
   markLoopAsRead: vi.fn(),
@@ -110,7 +110,7 @@ describe("ChatListView", () => {
   });
 
   it("shows the empty state when the user has no joined rides", () => {
-    mockUseLoop.mockReturnValue({ ...baseContext, userJoinedLoops: [], activeLoops: [] });
+    mockUseLoop.mockReturnValue({ ...baseContext, userJoinedLoops: [], chatLoops: [] });
     render(<ChatListView />);
     expect(screen.getByText(/no active chats/i)).toBeInTheDocument();
   });
@@ -166,7 +166,7 @@ describe("ChatListView", () => {
   });
 
   it("returns home from the empty state via Explore Campus Rides", () => {
-    mockUseLoop.mockReturnValue({ ...baseContext, userJoinedLoops: [], activeLoops: [] });
+    mockUseLoop.mockReturnValue({ ...baseContext, userJoinedLoops: [], chatLoops: [] });
     render(<ChatListView />);
     fireEvent.click(screen.getByText("Explore Campus Rides"));
     expect(baseContext.setView).toHaveBeenCalledWith("home");

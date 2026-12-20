@@ -40,7 +40,7 @@ export default function PrivacyPolicyView({ onBack }: PrivacyPolicyViewProps) {
             <li><strong>Email address</strong> — for account creation and login</li>
             <li><strong>Display name</strong> — so co-passengers can identify you</li>
             <li><strong>Password</strong> — stored securely by Supabase Auth (bcrypt hashed, never in plaintext)</li>
-            <li><strong>Gender (optional)</strong> — used solely to power the "Girls Only" ride safety filter</li>
+            <li><strong>Gender (optional)</strong> — used solely to power the "Female Only" ride filter (based on self-reported gender, not verified)</li>
             <li><strong>Registration number (optional)</strong> — for campus identity verification among co-passengers</li>
             <li><strong>Profile picture (optional)</strong> — for visual identification in ride chats</li>
             <li><strong>Bio (optional)</strong> — short personal description visible to co-passengers</li>

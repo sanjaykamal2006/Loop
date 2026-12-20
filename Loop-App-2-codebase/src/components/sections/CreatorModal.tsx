@@ -119,7 +119,7 @@ export default function CreatorModal({ isOpen, onClose }: { isOpen: boolean; onC
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className={`w-8 h-8 rounded-full ${
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
               isPaper
                 ? "bg-[#FAF8F5] border border-[#2A2420] text-[#2A2420]"
                 : isDark

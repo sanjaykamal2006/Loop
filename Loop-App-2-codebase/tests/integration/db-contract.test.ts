@@ -556,6 +556,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_profiles_bio_len", table_name: "profiles" },
       { conname: "check_profiles_display_name_len", table_name: "profiles" },
       { conname: "check_profiles_gender_valid", table_name: "profiles" },
+      { conname: "check_profiles_avatar_url_https", table_name: "profiles" },
+      { conname: "check_profiles_display_name_nonempty", table_name: "profiles" },
       { conname: "check_push_endpoint_allowlist", table_name: "push_subscriptions" },
       { conname: "rate_limits_count_check", table_name: "rate_limits" },
       { conname: "check_driver_name_len", table_name: "trusted_vehicles" },
@@ -623,6 +625,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_delete_user_avatars", table_name: "profiles", function_name: "delete_user_avatars" },
       { trigger_name: "trg_protect_profile_updates", table_name: "profiles", function_name: "protect_profile_updates" },
       { trigger_name: "trg_scrub_user_message_content", table_name: "profiles", function_name: "scrub_user_message_content" },
+      { trigger_name: "trg_force_profile_phone_null", table_name: "profiles", function_name: "force_profile_phone_null" },
       { trigger_name: "trg_push_subscription_cap", table_name: "push_subscriptions", function_name: "enforce_push_subscription_cap" },
       { trigger_name: "trg_force_server_timestamp", table_name: "ride_intents", function_name: "force_server_timestamp" },
     ];

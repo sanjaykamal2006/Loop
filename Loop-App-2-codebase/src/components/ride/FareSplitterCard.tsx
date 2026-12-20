@@ -4,6 +4,7 @@ import React from "react";
 import { Receipt, Check, X } from "lucide-react";
 import { SteeringWheelIcon } from "@/components/ui/VehicleIcons";
 import type { Loop, ThemeClasses } from "@/lib/types";
+import { splitFareLabel } from "@/lib/fareSplit";
 
 interface FareSplitterCardProps {
   loop: Loop;
@@ -111,14 +112,14 @@ export function FareSplitterCard({
           <button
             type="button"
             onClick={onSaveFare}
-            className="w-10 h-10 bg-green-500/10 text-green-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] bg-green-500/10 text-green-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer"
           >
             <Check size={16} strokeWidth={3} />
           </button>
           <button
             type="button"
             onClick={() => setIsEditingFare(false)}
-            className={`w-10 h-10 ${cardBg} border border-red-500/20 text-red-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer`}
+            className={`min-w-[44px] min-h-[44px] ${cardBg} border border-red-500/20 text-red-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer`}
           >
             <X size={16} strokeWidth={3} />
           </button>
@@ -133,13 +134,18 @@ export function FareSplitterCard({
           </div>
           
           <div className="text-right">
-            <p className={`text-[9px] font-bold ${mutedText} uppercase tracking-wider`}>Split (Per Person)</p>
+            <p className={`text-[9px] font-bold ${mutedText} uppercase tracking-wider`}>Split Estimate (Per Person)</p>
             <h3 className={`font-black text-lg ${isPaper ? "text-[#2A2420]" : "text-[#FFC554]"}`}>
-              {loop.total_fare ? `₹${Math.ceil((loop.total_fare) / Math.max(1, memberCount))}` : "—"}
+              {loop.total_fare ? splitFareLabel(loop.total_fare, memberCount) : "—"}
             </h3>
           </div>
         </div>
       )}
+      {loop.total_fare ? (
+        <p className={`text-[10px] font-semibold ${mutedText}`}>
+          Estimate only — shares add up exactly to the total. Loop doesn&apos;t track payments; settle between yourselves (UPI/cash).
+        </p>
+      ) : null}
     </div>
   );
 }

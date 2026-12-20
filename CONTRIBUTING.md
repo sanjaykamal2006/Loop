@@ -11,17 +11,21 @@ cp .env.example .env.local   # fill in Supabase keys
 npm run dev
 ```
 
-Node.js 20+ and npm 10+ are required.
+Node.js 22.12+ (CI uses Node 24) and npm 10+ are required.
 
 ## Before opening a pull request
 
 Run the same gates CI runs:
 
 ```bash
+npm run verify:deps
+npm run check:secrets
 npm run lint
 npm run typecheck
 npm run test:run
+npm run test:coverage
 npm run build
+npm run test:e2e
 ```
 
 Database changes also need:
@@ -41,7 +45,7 @@ npm run test:db   # requires TEST_DATABASE_URL
 - New public mutation routes need a rate limit and a fail-closed secret check.
 - Preserve keyboard access: dialogs use `useModalA11y`, inputs need labels.
 - Prefer server-side logging via `logger` over empty catch blocks.
-- Update `README.md` test counts only after a full run.
+- The root `README.md` is the canonical doc; update its counts only after a full measured run. Do not resurrect per-directory READMEs with duplicated claims.
 
 ## Commit style
 

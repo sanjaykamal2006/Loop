@@ -92,7 +92,7 @@ describe('SosModal Component', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/live gps pinpoint ready/i)).toBeInTheDocument();
+      expect(screen.getByText(/current gps pin ready/i)).toBeInTheDocument();
     });
   });
 
@@ -112,7 +112,7 @@ describe('SosModal Component', () => {
     render(<SosModal />);
 
     await waitFor(() => {
-      expect(screen.getByText(/live gps pinpoint ready/i)).toBeInTheDocument();
+      expect(screen.getByText(/current gps pin ready/i)).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /alert parent via whatsapp/i }));

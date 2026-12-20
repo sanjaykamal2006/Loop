@@ -35,7 +35,7 @@ export default function TermsModal({ isOpen, onClose }: { isOpen: boolean; onClo
           <button
             onClick={onClose}
             aria-label="Close modal"
-            className={`w-8 h-8 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
           >
             <X size={16} />
           </button>
@@ -46,7 +46,7 @@ export default function TermsModal({ isOpen, onClose }: { isOpen: boolean; onClo
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">1. Platform Nature & Non-Commercial Use</h3>
             <p className={mutedText}>
-              LOOP is a purpose-based, peer-to-peer coordination platform for verified peers, students, and commuters. LOOP does not operate commercial taxi or transportation services, does not own vehicles, and does not employ drivers. All ride-pooling is strictly voluntary, peer-to-peer cost sharing for fuel/tolls, and is non-commercial in compliance with Motor Vehicles Act principles.
+              LOOP is a purpose-based, peer-to-peer coordination platform for students with institutional email accounts. LOOP does not operate commercial taxi or transportation services, does not own vehicles, and does not employ drivers. All ride-pooling is strictly voluntary, peer-to-peer cost sharing for fuel/tolls, and is non-commercial in compliance with Motor Vehicles Act principles.
             </p>
           </section>
 

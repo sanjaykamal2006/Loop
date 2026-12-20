@@ -103,10 +103,10 @@ export default function SosModal() {
     text += `Ride Host: ${host}${hostReg}\n`;
 
     if (location) {
-      text += `My Live GPS Pin: https://maps.google.com/?q=${location.lat},${location.lng}\n`;
+      text += `My current GPS pin (one-time location, not live tracking): https://maps.google.com/?q=${location.lat},${location.lng}\n`;
       text += `GPS Accuracy: ~${location.accuracy}m\n`;
     } else {
-      text += `Live GPS Pin: Unavailable (location permission denied on phone)\n`;
+      text += `GPS pin: Unavailable (location permission denied on phone)\n`;
     }
 
     text += `\nPlease check on me immediately or contact authorities if I do not answer!`;
@@ -173,7 +173,7 @@ export default function SosModal() {
               <div className="flex items-center gap-1.5">
                 <h2 className="text-lg font-black text-red-500 tracking-tight uppercase">Emergency SOS</h2>
               </div>
-              <p className={`text-[11px] font-bold ${mutedText}`}>Instant safety alert dispatch</p>
+              <p className={`text-[11px] font-bold ${mutedText}`}>Compose an SOS message to one contact</p>
             </div>
           </div>
           <button
@@ -182,7 +182,7 @@ export default function SosModal() {
               setShowSosModal(false);
             }}
             aria-label="Close SOS modal"
-            className={`w-8 h-8 rounded-full border ${border} flex items-center justify-center cursor-pointer active:scale-90 transition-transform`}
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} flex items-center justify-center cursor-pointer active:scale-90 transition-transform`}
           >
             <X size={16} />
           </button>
@@ -208,18 +208,18 @@ export default function SosModal() {
               {isLocating
                 ? "Locating your GPS coordinates..."
                 : location
-                ? `Live GPS Pinpoint ready (±${location.accuracy}m)`
+                ? `Current GPS pin ready (±${location.accuracy}m) — one-time, not live tracking`
                 : locError || "GPS Pinpoint unavailable"}
             </span>
           </div>
           {location && (
             <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-300">
-              Live
+              Pin
             </span>
           )}
         </div>
 
-        {/* Live GPS Coordinates Detail & 1-Tap Copy */}
+        {/* Current GPS Coordinates Detail & 1-Tap Copy */}
         {location && (
           <div className="p-2.5 px-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
             <div className="flex flex-col">
@@ -302,7 +302,7 @@ export default function SosModal() {
           <div className="p-3.5 rounded-2xl border border-dashed border-red-500/40 bg-red-500/5 text-center space-y-1.5">
             <p className="text-xs font-black text-red-400">No emergency contact saved yet</p>
             <p className="text-[10px] text-zinc-400 leading-tight">
-              Add at least one trusted contact to enable WhatsApp and SMS SOS dispatches.
+              Add at least one trusted contact so SOS can compose a WhatsApp/SMS alert for them.
             </p>
             <button
               onClick={() => {
@@ -368,7 +368,7 @@ export default function SosModal() {
 
           {/* Honest in-modal explanation note directly under buttons */}
           <p className={`text-[10px] text-center font-bold ${mutedText} pt-1 leading-snug`}>
-            WhatsApp/SMS opens with your alert and live pin ready — hit send there to notify {currentContact ? currentContact.name : "your contact"}.
+            Loop only composes the alert — WhatsApp/SMS opens with it ready and you must hit send there. Only the one selected contact ({currentContact ? currentContact.name : "your contact"}) is alerted, with a one-time GPS pin (not live tracking). WhatsApp needs internet; SMS and calls work without data.
           </p>
         </div>
       </div>

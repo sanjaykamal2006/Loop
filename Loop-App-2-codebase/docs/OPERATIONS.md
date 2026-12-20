@@ -20,7 +20,9 @@ This document covers production operations for `https://loop-app.runs-on.dev` an
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for account deletion, admin routes, and the shared rate limiter |
 | `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup` (the service-role key is accepted as a fallback bearer, matching `/api/admin/sync-whitelist`) |
 | `ADMIN_STATS_SECRET` | Bearer secret for `/api/admin/stats` (falls back to `CLEANUP_CRON_SECRET`) |
-| `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. |
+| `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. Syncing revokes previously env-synced rows removed from this list. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Dispatch is internal-only (`/api/push/send` accepts only the service-role key). |
+| `DATABASE_URL` | Server-only direct Postgres URL for ops scripts/DB tests. Never expose to the browser. |
 | `ASSETLINKS_SHA256` | Optional Android TWA signing fingerprints |
 | `NEXT_PUBLIC_PACKAGE_NAME` | Optional TWA package name |
 
@@ -38,11 +40,8 @@ Do not add Upstash variables. Rate limiting is backed by the `rate_limits` table
    npm run build
    npm run test:e2e
    ```
-3. Sync to the canonical repository:
-   ```bash
-   node scripts/sync-repo.js
-   ```
-4. Review and commit the change in `Loop-Repo/`, then push to `main`.
+3. Commit on a branch and open a pull request; CI (Node 24, Postgres 17) must be green.
+4. Merge to `main`.
 5. Wait for the Vercel production deployment to reach `Ready`.
 6. Run the live checks in section 8.
 
@@ -54,10 +53,10 @@ Every applied migration must be recorded in the production ledger
 `supabase_migrations.schema_migrations` (see section 6a). To apply a new
 migration to production:
 
-1. Run the targeted ledger runner with the new file only (never replay history):
-   `node migrate-with-ledger.cjs <env-file> <migration-filename-fragment>`
-   or paste the file in the Supabase SQL editor and then
-   `insert into supabase_migrations.schema_migrations(version, name, statements, statements_executed, statements_errors) values ('<yyyymmddhhmmss>', '<file>', 1, 1, 0);`
+1. Apply only the new file (never replay history): paste it in the Supabase
+   SQL editor, then record it in the ledger. Ledger `version` is the first
+   14 characters of the filename and `name` is the full filename, e.g.
+   `insert into supabase_migrations.schema_migrations(version, name, statements, statements_executed, statements_errors) values ('20261115_enum', '20261115_enumeration_and_profile_privacy.sql', 1, 1, 0);`
 2. Confirm the expected objects exist:
    ```sql
    select relname, relrowsecurity
@@ -156,7 +155,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (37 rows as of 2026-11-09). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (39 rows after the 2026-12-20 round-1 application; 40 migrations exist in the repo — the newest must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -164,7 +163,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 ```
 
 - `statements_executed = 0` marks historical migrations applied before the ledger existed (verified by the schema-contract suite, not replayed).
-- Apply new migrations to production with a targeted runner (never replay history): pass only the new file(s), e.g. `node migrate-with-ledger.cjs <env-file> 20261024_new_change`.
+- Apply new migrations to production one file at a time via the SQL editor (never replay history), then insert the ledger row as shown in section 4.
 - CI and local verification run the full history against an empty PostgreSQL 17 database with `scripts/run-migrations.js`, so a fresh environment and production converge to the same final schema.
 
 ## 6b. Backup & Restore Drill (monthly, free tier)
@@ -172,7 +171,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 11 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 14 public tables plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all 28 contract tests must pass against the restored data.
@@ -213,7 +212,7 @@ Also verify that HTML script tags carry a nonce matching the response header, an
 ## 9. Rollback
 
 1. In Vercel, promote the last known-good deployment.
-2. Revert the corresponding commit in `Loop-Repo/` if the bad change is already merged.
+2. Revert the corresponding commit if the bad change is already merged.
 3. Do not roll back a database migration destructively. Add a forward migration instead.
 4. Re-run the uptime workflow and the checks in section 8.
 
@@ -222,4 +221,18 @@ Also verify that HTML script tags carry a nonce matching the response header, an
 - Rotate `SUPABASE_SERVICE_ROLE_KEY`, `CLEANUP_CRON_SECRET`, and `ADMIN_STATS_SECRET` immediately if exposed.
 - Update Vercel environment variables and redeploy after rotation.
 - The Supabase publishable/anon key is public by design; RLS still applies to it.
-- Never commit `.env` files or service-role keys. `scripts/sync-repo.js` excludes local env files.
+- Never commit `.env` files or service-role keys. `npm run check:secrets` scans tracked code, Markdown, and `.env.example` (and never prints matched lines).
+
+## 11. Known Constraint Debt
+
+- `push_subscriptions` endpoint-allowlist CHECK and the `profiles`
+  avatar/display-name CHECKs were added `NOT VALID`: they enforce every new
+  write but existing rows were not re-checked. After confirming no legacy
+  rows violate them, validate in a maintenance window:
+  `ALTER TABLE public.push_subscriptions VALIDATE CONSTRAINT <name>;`
+  (same pattern for `check_profiles_avatar_url_https` and
+  `check_profiles_display_name_nonempty`).
+- Duplicate pg_cron job pairs were observed in production
+  (`expire-old-loops-job` vs `loop-expire-rides`, `purge-old-data-job` vs
+  `loop-purge-old`). Keep one of each pair; verify with
+  `select jobname, schedule, active from cron.job;` before disabling.

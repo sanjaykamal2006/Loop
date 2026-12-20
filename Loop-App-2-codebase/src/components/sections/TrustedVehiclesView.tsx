@@ -111,13 +111,13 @@ export default function TrustedVehiclesView() {
           <button 
             onClick={() => setView("profile")} 
             aria-label="Back to profile"
-            className={`w-9 h-9 rounded-full ${cardBg} border ${border} flex items-center justify-center active:scale-90 transition-transform`}
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${cardBg} border ${border} flex items-center justify-center active:scale-90 transition-transform`}
           >
             <ArrowLeft size={16} />
           </button>
           <div>
             <h1 className="text-xl font-black uppercase tracking-tight">Trusted Drivers</h1>
-            <p className={`text-[10px] font-bold ${mutedText}`}>Verified campus driver contacts</p>
+            <p className={`text-[10px] font-bold ${mutedText}`}>Your private driver contacts — not verified by Loop</p>
           </div>
         </div>
 
@@ -126,7 +126,7 @@ export default function TrustedVehiclesView() {
           <button
             onClick={() => setShowFaresModal(true)}
             aria-label="Open expected campus fares"
-            className="h-9 px-3 rounded-full bg-[#FFC554]/15 border border-[#FFC554]/30 text-[#FFC554] font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm hover:bg-[#FFC554]/25 transition-all shrink-0"
+            className="min-h-[44px] px-3 rounded-full bg-[#FFC554]/15 border border-[#FFC554]/30 text-[#FFC554] font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm hover:bg-[#FFC554]/25 transition-all shrink-0"
           >
             <IndianRupee size={12} strokeWidth={2.5} />
             <span>Fares</span>
@@ -135,7 +135,7 @@ export default function TrustedVehiclesView() {
           <button 
             onClick={() => setIsAdding(true)} 
             aria-label="Add trusted driver"
-            className="bg-[#FFC554] text-black w-9 h-9 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform shrink-0"
+            className="bg-[#FFC554] text-black w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform shrink-0"
           >
             <Plus strokeWidth={3} size={20} />
           </button>
@@ -187,7 +187,7 @@ export default function TrustedVehiclesView() {
             <div>
               <p className="text-xs font-black uppercase tracking-[0.2em]">No Trusted Drivers Yet</p>
               <p className={`text-xs font-medium ${mutedText} mt-1 max-w-[240px]`}>
-                Add trusted auto, bike, or cab drivers to help other students on campus.
+                Save auto, bike, or cab drivers you personally trust. This list is private — only you can see it, and Loop does not verify these drivers.
               </p>
             </div>
             <button
@@ -268,7 +268,7 @@ export default function TrustedVehiclesView() {
                   <a
                     href={`tel:+91${phoneDigits}`}
                     aria-label={`Call ${v.driver_name}`}
-                    className="h-9 px-3.5 rounded-full bg-[#FFC554] text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-md hover:brightness-105 transition-all"
+                    className="min-h-[44px] px-3.5 rounded-full bg-[#FFC554] text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-md hover:brightness-105 transition-all"
                   >
                     <Phone size={13} strokeWidth={2.5} />
                     <span>Call</span>
@@ -278,7 +278,7 @@ export default function TrustedVehiclesView() {
                     <button 
                       onClick={() => handleDelete(v.id)}
                       aria-label="Delete trusted vehicle"
-                      className={`w-8 h-8 rounded-full ${isDark ? "bg-white/5" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
+                      className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/5" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
                     >
                       <X size={14} strokeWidth={2.5} />
                     </button>
@@ -299,7 +299,7 @@ export default function TrustedVehiclesView() {
               <button 
                 onClick={() => setIsAdding(false)} 
                 aria-label="Close"
-                className={`w-8 h-8 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
               >
                 <X size={16} strokeWidth={2.5} />
               </button>

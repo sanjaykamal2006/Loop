@@ -2,198 +2,94 @@
 
 <img src="./public/logo.png" width="80" alt="LOOP Logo" style="border-radius: 20px;" />
 
-# LOOP — Coordination Without Friction
-### Real-Time, Purpose-Based Campus Mobility for VIT-AP University
+# LOOP — Campus Ride Coordination for VIT-AP
 
+[![CI](https://github.com/sanjaykamal2006/Loop/actions/workflows/ci.yml/badge.svg)](https://github.com/sanjaykamal2006/Loop/actions/workflows/ci.yml)
 [![Live Web App](https://img.shields.io/badge/Production-loop--app.runs--on.dev-FFC554?style=for-the-badge&logoColor=black)](https://loop-app.runs-on.dev)
-[![Tests Passing](https://img.shields.io/badge/Tests-285%20Passed-emerald?style=for-the-badge)](https://github.com/sanjaykamal2006/Loop)
-[![TypeScript Strict](https://img.shields.io/badge/TypeScript-Strict%200%20Any-blue?style=for-the-badge)](https://www.typescriptlang.org/)
 
-<br/>
-
-A mobile-first, zero-friction ride coordination platform engineered specifically for **VIT-AP University** students to coordinate shared autos, split fares transparently, and travel safely without WhatsApp group clutter.
+A mobile-first web app for **VIT-AP University** students to coordinate shared autos/cabs: post a ride, join one, chat with co-riders, and split the fare estimate — instead of burying requests in WhatsApp groups.
 
 </div>
 
----
-
-## 1. Problem & Architecture
-
-### The Campus Mobility Bottleneck
-VIT-AP University is located in Inavolu, roughly 30 km from Vijayawada Junction and Guntur. During peak weekends, exams, and vacations:
-- Solo auto fares range from **₹400 to ₹600** per journey.
-- Ride requests posted in 1,000+ student WhatsApp groups get buried within seconds.
-- Students face fragmented communication, language friction, and unpredictable travel coordination.
-
-### System Architecture Overview
-
-```mermaid
-flowchart TD
-    Client["Mobile Client (PWA / Web)\nNext.js 16 + React 19 + Tailwind 4"]
-    Edge["Edge & CDN (Vercel)\nHTTP 308 Permanent Redirect\nStrict CSP & HSTS"]
-    API["Serverless API Routes\n/api/account/delete · /api/admin/*\nTiming-Safe Cryptographic Auth"]
-    DB[("Supabase PostgreSQL Engine\n11 Public Tables · 34 RLS Policies\nInitplan (SELECT auth.uid()) Optimized")]
-    RT["Supabase Realtime Broker\nPostgres CDC WebSockets\nLive Chat & Membership Broadcast"]
-    Trig["Database Engine Triggers\n• check_auth_user_email_domain (Domain Firewall)\n• trg_auto_add_creator_to_loop_members (Atomicity)"]
-
-    Client -->|HTTPS / WSS| Edge
-    Edge --> Client
-    Client -->|WebSocket Subscriptions| RT
-    Client -->|PostgREST Client Calls| DB
-    Client -->|Admin / Deletion / Auth APIs| API
-    API -->|Service Role Key| DB
-    DB --- Trig
-    DB --- RT
-```
+> **This README is the single source of truth.** The app code lives in [`Loop-App-2-codebase/`](./Loop-App-2-codebase/); its README is just a pointer back here. Operations detail is in [`Loop-App-2-codebase/docs/OPERATIONS.md`](./Loop-App-2-codebase/docs/OPERATIONS.md), architecture notes in [`Loop-App-2-codebase/ARCHITECTURE.md`](./Loop-App-2-codebase/ARCHITECTURE.md), and the Android TWA build in [`Loop-App-2-codebase/BUILD.md`](./Loop-App-2-codebase/BUILD.md). Environment variables are documented in [`Loop-App-2-codebase/.env.example`](./Loop-App-2-codebase/.env.example) — that file, not this README, is the canonical env list.
 
 ---
 
-## 2. Key Capabilities & Engineering Invariants
+## What it does
 
-- **Atomic Ride Creation:** Built with an engine-level `AFTER INSERT ON loops` trigger (`trg_auto_add_creator_to_loop_members`), ensuring ride creators are enrolled atomically in `loop_members` in a single PostgreSQL transaction with zero client-orchestrated race conditions.
-- **Realtime WebSocket Coordination:** Chat messaging and passenger rosters communicate via Supabase Realtime CDC channels with an adaptive 25-second background fallback poll (~88% query reduction over naive polling).
-- **Domain-Enforced Authentication Firewall:** Protected by a PostgreSQL `BEFORE INSERT ON auth.users` trigger that validates institutional email addresses (`@vitapstudent.ac.in`) and rejects plus-aliasing (`user+1@...`) directly inside the database engine.
-- **Offline SOS Lease Buffer:** Offline fallback system that persists active ride manifests to `localStorage`, allowing passengers to dispatch instant WhatsApp alerts with live GPS coordinates even under poor campus connectivity.
-- **Zero-Secret Client Bundles:** All administrative privileges and destructive operations (`/api/account/delete`, `/api/admin/*`) are isolated to serverless routes authenticated via timing-safe token checks (`crypto.timingSafeEqual`).
-- **WCAG Mobile Accessibility:** Touch targets across all critical action controls (SOS, Spot, Share) are calibrated to $\ge 44\text{px}$ using zero-visual-shift pseudo hit pads (`before:absolute before:-inset-1.5`). Screen reader updates are announced via `aria-live="polite"` and `role="log"` regions.
+- **Rides ("loops"):** create/join/leave/edit shared rides with capacity, departure time, vehicle type, and an optional female-only flag. The home feed paginates (30 per page, "Load more"); joined rides are fetched separately so chats don't disappear when a ride leaves the feed window.
+- **Realtime chat** per ride (Supabase Realtime), with read state synced server-side.
+- **Ride-wants board:** signal demand for a destination; the board shows aggregate counts only (groups of 1 stay hidden — a solo request is not anonymous, so it is not shown).
+- **Fare split estimate:** exact whole-rupee allocation (e.g. ₹100 ÷ 3 = ₹34 + ₹33 + ₹33). It is display math only — Loop does not collect, track, or settle payments.
+- **Emergency contacts + SOS composer:** SOS **composes** a message (ride details + a one-time GPS pin) to **one** selected contact and opens WhatsApp/SMS/the dialer — **you still have to hit send**. There is no live location tracking, no background tracking, and no automatic dispatch. WhatsApp needs internet; SMS and calls work without data.
+- **Trusted drivers:** a private, owner-only list of driver contacts you save yourself. Loop does **not** verify drivers.
+- **Female-only rides** rely on self-reported gender (Loop does not verify it) plus database guards (non-female users can't see/join them; a host can't flip a ride to female-only after others have joined).
+- **Push notifications:** users can enable Web Push in their profile. Dispatch is internal-only: `POST /api/push/send` accepts only the service-role key, so ordinary users cannot send pushes to each other. Requires VAPID env vars (see `.env.example`).
+- **Single campus:** VIT-AP only. A campus-config file exists, but multi-campus is not a shipped feature.
 
----
+## How it works
 
-## 3. Database Schema & RLS Contract
+- **Stack:** Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS 4, Supabase (Postgres + Auth + Realtime + Storage), deployed on Vercel.
+- **Auth:** institutional email domains only (`@vitapstudent.ac.in`, `@vitap.ac.in`), enforced client-side, at `/api/auth/validate-email`, and by a Postgres trigger on `auth.users`. Plus-addressing is rejected. A small external whitelist (`allowed_external_emails`, synced from the `EXTERNAL_EMAIL_WHITELIST` env var — removing an address from the env revokes its synced row) covers approved non-institutional addresses.
+- **Database:** 14 public tables, RLS enabled on all 14, 37 RLS policies, 40 migrations in `Loop-App-2-codebase/supabase/migrations/`. Non-members can only see **live** rides and their rosters; creators/members keep access to their own rides in any state. Co-member profile visibility expires 7 days after a ride ends. Phone numbers live only in `profile_contacts` behind contact gating — the legacy `profiles.phone_number` column is forced NULL.
+- **Rate limiting:** Postgres-backed (`rate_limits` table + service-role-only `check_rate_limit()` RPC), with an in-memory fallback if the DB is unreachable. No Upstash/Redis.
+- **Cleanup:** rides expire to `ended` after their window and are purged after 7 days, via pg_cron in the database and/or the `Daily Ride Cleanup` GitHub Action calling `POST /api/cleanup`.
+- **Security headers:** per-request CSP nonce from `src/proxy.ts`; static HSTS/frame/content-type headers in `next.config.ts`. Admin/cron routes fail closed and compare bearer secrets in constant time.
 
-LOOP enforces Row Level Security (RLS) across all 11 public tables using subquery-wrapped identity checks (`(SELECT auth.uid())`) to enable PostgreSQL query planner **InitPlan caching** and prevent per-row execution overhead:
+### API routes (`Loop-App-2-codebase/src/app/api/`)
 
-| Table | Purpose | RLS Invariants |
-| :--- | :--- | :--- |
-| `loops` | Primary ride records (origin, destination, departure, capacity) | Anyone authenticated can read open loops; only creators can update/delete their own rides. |
-| `loop_members` | Ride passenger roster and host associations | Members can view co-passengers; atomic trigger auto-enrolls creator; members can leave. |
-| `messages` | Realtime group chat records | Restricted strictly to enrolled members of that specific ride loop. |
-| `profiles` | Student profile (display name, reg number, gender, avatar) | Visible only to self, ride co-members, and ride hosts (`can_view_profile()`); update restricted to profile owner. |
-| `allowed_external_emails` | Whitelist for special non-institutional guest users | Admin-only write; authenticated read during auth validation. |
-| `emergency_contacts` | Personal emergency contacts for SOS dispatch | Strictly private to the contact owner. |
-| `trusted_vehicles` | Saved trusted auto / cab drivers | Owner-only: private driver book, never visible to other users. |
-| `expected_fares` | Landmark fare reference database | Rows are owner-only; the community board is served by the `get_expected_fares()` RPC (safe display columns, authenticated only). |
-| `profile_contacts` | Shared contact preferences | Owner-restricted update. |
-| `loop_participants` | Legacy backward-compatibility view | Synced with `loop_members`. |
+| Route | Purpose |
+| :--- | :--- |
+| `GET /api/keep-alive` | Health check with DB round-trip; 503 when the DB is unreachable |
+| `POST /api/auth/validate-email` | Pre-signup email/domain validation |
+| `POST /api/account/delete` | Authenticated account deletion: cancels/detaches rides, scrubs messages and avatar objects, deletes profile + auth user |
+| `GET /api/admin/stats` | Bearer-secret admin metrics |
+| `POST /api/admin/sync-whitelist` | Bearer-secret whitelist sync (upsert + revocation) |
+| `POST /api/cleanup` | Bearer-secret ride expiry/purge |
+| `POST /api/push/send` | **Service-role only** push dispatch |
+| `POST /api/telemetry` | Capped first-party client-error ingest (server logs only) |
 
----
+## Accessibility
 
-## 4. API Reference
+Ride cards are keyboard-operable (focusable, Enter/Space, visible focus ring), and primary touch targets (modal close, header, clear-search, remove-member, load-more) are at least 44px. Axe checks run in e2e on login, signup, and the signed-in home feed. **Loop does not claim full WCAG compliance:** the axe `color-contrast` rule is currently disabled because parts of the palette (dot-matrix canvas, muted text) are known not to meet AA contrast yet.
 
-All server-side API endpoints are located under `src/app/api/`:
+## Development
 
-### `GET /api/keep-alive`
-- **Purpose:** Verifies operational readiness and measures PostgreSQL round-trip latency.
-- **Response:** `200 OK` $\rightarrow$ `{"status":"healthy","message":"Database connection ping successful","durationMs":...}`
+Prerequisites: **Node.js ≥22.12** (CI uses Node 24), npm 10+. A Supabase project (or local Postgres 17 for DB tests).
 
-### `POST /api/auth/validate-email`
-- **Purpose:** Pre-validates student email addresses prior to OTP dispatch.
-- **Payload:** `{"email": "student.reg@vitapstudent.ac.in"}`
-- **Security:** Rejects plus-addressing (`+`), validates domain suffix, and cross-checks `allowed_external_emails`.
-
-### `POST /api/account/delete`
-- **Purpose:** GDPR / DPDP-compliant irrevocable account decommissioning.
-- **Headers:** `Authorization: Bearer <user_session_token>`
-- **Logic:** Decommissions hosted rides, dispatches tombstone notices to active passenger chats, scrubs storage avatars, and deletes auth record via Service Role.
-
-### `GET /api/admin/stats`
-- **Purpose:** Administrative health dashboard metrics.
-- **Headers:** `Authorization: Bearer <ADMIN_STATS_SECRET | CLEANUP_CRON_SECRET>` (route answers 503 when neither is configured)
-- **Security:** Verified with byte-length pre-check and `crypto.timingSafeEqual`.
-
-### `POST /api/admin/sync-whitelist`
-- **Purpose:** Bulk synchronize approved guest email accounts.
-- **Headers:** `Authorization: Bearer <CRON_SECRET | SUPABASE_SERVICE_ROLE_KEY>`
-
-### `POST /api/cleanup`
-- **Purpose:** Automated cron maintenance to expire completed loops and archive past chats.
-- **Headers:** `Authorization: Bearer <CLEANUP_CRON_SECRET>` (route answers 503 when unset; `GET` is rejected with 405)
-
----
-
-## 5. Security & Content Security Policy (CSP)
-
-LOOP generates a fresh CSP nonce for every HTML request in [`src/proxy.ts`](./Loop-App-2-codebase/src/proxy.ts) and passes it to Next.js through the `x-nonce` request header, so framework inline hydration scripts can carry `'nonce-<per-request>'` instead of `'unsafe-inline'`. The effective policy is:
-
-```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-<per-request>' 'sha256-<json-ld>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; ...
-```
-
-Static headers in `next.config.ts`: HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, and CORP. Do not add a static CSP to `next.config.ts`; two policies are intersected by the browser and the static one would block nonce-bearing scripts.
-
-- **Timing-Safe Crypto:** All administrative and webhook bearer tokens are verified using `crypto.timingSafeEqual`.
-- **Zero-Trust Client Bundling:** Service role keys and database connection strings are never exposed to browser bundles.
-
-### Observability & Diagnostics
-- **Server Runtime:** Structured JSON log output for Vercel and Node serverless functions.
-- **Client Runtime:** Local 20-entry circular diagnostic buffer (`getDiagnosticLogs()`) and crash persistence in `sessionStorage["loop_last_crash"]`.
-- **Client Error Aggregation:** Unhandled `error`/`unhandledrejection` events are deduplicated and forwarded to `/api/telemetry` (capped per session), where they are written as structured JSON to server logs — no third-party or paid monitoring service.
-- **Forensic Triage:** Diagnostic history inspectable via `window.__LOOP_DIAGNOSTICS__()` and rendered in the `ErrorReporter` debug panel.
-- **Pluggable Telemetry:** Extensible handler registration via `logger.registerTelemetryHandler()` for external monitoring services.
-
----
-
-## 6. Development & Verification Guide
-
-### Prerequisites
-- Node.js 22.12+ (Node 24 recommended; Vitest 5 requires 22.12 or newer)
-- npm 10+
-- Supabase Project or PostgreSQL 17 instance (production runs PostgreSQL 17.6; CI pins a `postgres:17` container)
-
-### Setup
 ```bash
 git clone https://github.com/sanjaykamal2006/Loop.git
 cd Loop/Loop-App-2-codebase
 npm ci
-npm run verify:deps
-cp .env.example .env
+cp .env.example .env.local   # fill in your own Supabase values
+npm run dev
 ```
 
-### Running the Test Suite
+### Verification (same gates as CI)
+
 ```bash
-# Verify dependency tree integrity (guards against undeclared/phantom peer dependencies)
-npm run verify:deps
-
-# Run 285 unit, component, and API tests (28 database contract tests skip unless TEST_DATABASE_URL is set)
-npm run test:run
-
-# Run full code coverage suite (asserts ratcheted thresholds across statements, branches, functions, lines)
+npm run verify:deps     # dependency tree integrity
+npm run check:secrets   # scans tracked code, Markdown and .env.example; never prints matched lines
+npm run lint
+npm run typecheck       # app + tests
+npm run test:run        # unit/component/API tests (DB integration tests skip without TEST_DATABASE_URL)
 npm run test:coverage
-
-# Run read-only database schema & behavioral RLS contract tests (28 tests) against a live PostgreSQL 17 instance
-$env:TEST_DATABASE_URL="postgresql://..."; npm run test:db
-```
-
-CI (`Loop-Repo/.github/workflows/ci.yml`) boots a `postgres:17` service container, applies every migration with `scripts/run-migrations.js`, and runs the contract suite automatically; local PostgreSQL binaries are not required for it (e.g. the `embedded-postgres` npm package works well for Windows).
-
-All 28 migrations are recorded in the production `supabase_migrations.schema_migrations` ledger.
-
-# Run optimized Next.js 16 Turbopack production build
 npm run build
+npm run test:e2e        # Playwright + axe (mocked Supabase)
 ```
 
-### Environment Variables (Production / Vercel)
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Public anon key (RLS enforced) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only admin key (account deletion) |
-| `CLEANUP_CRON_SECRET` | Yes | Bearer secret for `/api/cleanup` (route answers 503 when unset) |
-| `ADMIN_STATS_SECRET` | Yes | Bearer secret for `/api/admin/stats` (falls back to `CLEANUP_CRON_SECRET`) |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Recommended | Shared rate-limit store across serverless instances (falls back to per-instance memory) |
-| `ASSETLINKS_SHA256` | For Android TWA | Comma-separated signing-certificate SHA-256 fingerprints served at `/.well-known/assetlinks.json` (empty = `[]`) |
-| `NEXT_PUBLIC_PACKAGE_NAME` | For Android TWA | TWA package name (defaults to `app.loop.twa`) |
+Database tests need a scratch Postgres — never point them at production:
 
----
+```bash
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/loop_test node scripts/run-migrations.js
+TEST_DATABASE_URL=postgresql://postgres@localhost:5432/loop_test npm run test:db
+```
 
-## 7. Tech Stack
+Measured on the current tree: 40 migrations apply cleanly to a fresh database; DB suite 41/41; unit suite 515 passed / 41 skipped (the skips are the DB integration tests); e2e 7/7. The CI badge above is the live status — trust it over these numbers if they ever disagree.
 
-- **Framework:** Next.js 16 (App Router, Turbopack)
-- **Runtime:** React 19, TypeScript (Strict 0 `any` types)
-- **Database & Realtime:** Supabase (PostgreSQL 17, RLS, WebSockets)
-- **Styling:** Tailwind CSS 4, Lucide React
-- **Testing:** Vitest, Testing Library, Jest DOM
-- **Deployment:** Vercel Edge Network (`loop-app.runs-on.dev`)
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Security reports: [SECURITY.md](./SECURITY.md).
 
 ---
 
@@ -201,12 +97,7 @@ npm run build
 
 <img src="./public/creator.jpg" width="84" height="84" style="border-radius: 20px; object-fit: cover;" alt="Sanjay Kamal S" />
 
-### Engineered by Sanjay Kamal S
+### Built by Sanjay Kamal S
 *Creator of LOOP • VIT-AP University*
-
-[![GitHub](https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white)](https://openinapp.link/si31z)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://linkedin.openinapp.co/djr8q)
-[![Instagram](https://img.shields.io/badge/Instagram-E4405F?style=flat-square&logo=instagram&logoColor=white)](https://insta.openinapp.co/uekq6)
-[![Email](https://img.shields.io/badge/Email-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:loopdeveloper8@gmail.com)
 
 </div>
