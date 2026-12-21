@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import crypto from 'crypto';
 import type { Database } from '@/lib/database.types';
 import { syncWhitelistToDatabase } from '@/lib/syncWhitelist';
+import { dispatchNotificationOutbox } from '@/lib/notificationOutbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,9 +90,16 @@ export async function POST(request: NextRequest) {
     // revocation silently never happening.
     const whitelist = await syncWhitelistToDatabase();
     const { error: reportsPurgeError } = await supabase.rpc('purge_old_reports');
+    // Tomorrow round (20261134/35): expire stale waitlist offers and
+    // promote the next person, purge old trust data, and drain the
+    // notification push outbox. Waitlist promotion is otherwise
+    // opportunistic (on ride touch), so this sweep bounds the delay.
+    const { error: waitlistError } = await supabase.rpc('expire_waitlist_offers');
+    const { error: trustPurgeError } = await supabase.rpc('purge_trust_data');
+    const outbox = await dispatchNotificationOutbox(supabase, 100);
 
-    if (expireError || purgeError || ridesError || unconfirmedError || reportsPurgeError || !whitelist.success) {
-      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message, reportsPurgeError?.message, whitelist.success ? null : whitelist.error].filter(Boolean).join(' ');
+    if (expireError || purgeError || ridesError || unconfirmedError || reportsPurgeError || waitlistError || trustPurgeError || !whitelist.success) {
+      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message, reportsPurgeError?.message, waitlistError?.message, trustPurgeError?.message, whitelist.success ? null : whitelist.error].filter(Boolean).join(' ');
       logger.error('Cleanup error:', errMsg);
       return NextResponse.json({
         success: false,
@@ -108,6 +116,7 @@ export async function POST(request: NextRequest) {
         banned: whitelist.bannedEmails?.length ?? 0,
         unbanned: whitelist.unbannedEmails?.length ?? 0,
       },
+      notifications: outbox,
       timestamp: new Date().toISOString(),
     });
   } catch (error: unknown) {

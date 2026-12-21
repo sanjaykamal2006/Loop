@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Edit2 } from "lucide-react";
+import { BadgeCheck, Edit2 } from "lucide-react";
 import FastAvatar from "@/components/ui/FastAvatar";
 import type { Profile } from "@/lib/types";
 import { getNameInitials } from "@/lib/nameInitials";
@@ -64,8 +64,12 @@ export default function ProfileHero({
             {profile.display_name || "Not Set"}
           </h2>
           {profile.is_student_verified && (
-            <span className="text-[9px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded-full font-black uppercase tracking-wider shrink-0">
-              Institutional email
+            <span
+              title="College email verified"
+              role="img" aria-label="College email verified"
+              className="shrink-0 text-emerald-500"
+            >
+              <BadgeCheck size={18} strokeWidth={2.5} />
             </span>
           )}
         </div>
@@ -75,7 +79,7 @@ export default function ProfileHero({
             isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#881337]"
           }`}
         >
-          {profile.reg_no || "Reg. No. / Tag"}
+          {profile.reg_no || "Registration number not set"}
         </p>
         <p className={`text-xs font-medium ${mutedText} break-all`}>{email}</p>
 

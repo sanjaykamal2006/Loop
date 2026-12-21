@@ -50,7 +50,7 @@ describe("feed pagination", () => {
     expect(chats.map((l) => l.id)).toEqual(["joined-old", "joined-in-feed"]);
   });
 
-  it("hides cancelled/ended joined rides from Chats (they stay in Past Loops)", () => {
+  it("hides cancelled/ended joined rides from Chats (they stay in My Rides)", () => {
     const joinedFetched = [
       loop("live", "2026-12-21T10:00:00Z", { status: "open" }),
       loop("started", "2026-12-21T09:00:00Z", { status: "in_progress" }),
@@ -125,13 +125,13 @@ describe("liveness filtering for cache and search snapshots", () => {
     const cached = [
       loop("live", "2026-12-21T11:00:00Z", {
         status: "open",
-        creator: { display_name: "Host", reg_no: "23BCE1" },
+        creator: { display_name: "Host", reg_no: "23BCE1" } as never,
       }),
       loop("gone", "2026-12-20T11:00:00Z", { status: "open" }),
     ];
     const filtered = filterCachedLoops(cached, now);
     expect(filtered.map((l) => l.id)).toEqual(["live"]);
-    expect(filtered[0].creator?.reg_no).toBeUndefined();
+    expect((filtered[0].creator as unknown as {reg_no?:string} | undefined)?.reg_no).toBeUndefined();
     expect(filtered[0].creator?.display_name).toBe("Host");
   });
 

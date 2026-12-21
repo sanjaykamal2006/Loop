@@ -204,7 +204,7 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
       if (await completeProfileHeading.isVisible().catch(() => false)) {
         await audit(page, 'complete-profile-prompt', found);
         await page.getByPlaceholder(/your name/i).fill('E2E Student');
-        await page.getByPlaceholder(/e\.g\. Google, VIT-AP/i).fill('VIT-AP');
+        await page.getByPlaceholder(/e\.g\. 24MIC7119/i).fill('24MIC7130');
         await page.getByRole('button', { name: /^male$/i }).click();
         await page.getByRole('button', { name: /save & continue/i }).click();
       }

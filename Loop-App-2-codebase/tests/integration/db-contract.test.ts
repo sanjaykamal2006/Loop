@@ -39,14 +39,20 @@ const EXPECTED_PUBLIC_TABLES = [
   "profiles",
   "push_subscriptions",
   "rate_limits",
+  "ride_participation",
+  "ride_waitlist",
   "route_alert_notifications",
   "route_alerts",
   "shared_driver_reports",
   "shared_driver_votes",
   "shared_trusted_drivers",
+  "trust_events",
+  "trust_warnings",
   "trusted_vehicles",
   "user_blocks",
+  "user_notifications",
   "user_reports",
+  "user_sanctions",
 ];
 
 const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: string }[]> = {
@@ -60,6 +66,7 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "reports_about", type: "jsonb", nullable: "NO" },
     { name: "shared_driver_report_ids", type: "ARRAY", nullable: "NO" },
     { name: "shared_driver_votes", type: "jsonb", nullable: "NO" },
+    { name: "trust_state", type: "jsonb", nullable: "NO" },
   ],
   allowed_external_emails: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
@@ -124,6 +131,7 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "is_driver_offering", type: "boolean", nullable: "YES" },
     { name: "is_female_only", type: "boolean", nullable: "YES" },
+    { name: "min_departure_time", type: "timestamp with time zone", nullable: "YES" },
     { name: "participants_limit", type: "integer", nullable: "NO" },
     { name: "purpose", type: "text", nullable: "YES" },
     { name: "start_point", type: "text", nullable: "YES" },
@@ -220,6 +228,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
   ],
   user_reports: [
     { name: "category", type: "text", nullable: "NO" },
+    { name: "cluster_event_id", type: "uuid", nullable: "YES" },
+    { name: "counted_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "loop_id", type: "uuid", nullable: "YES" },
@@ -228,6 +238,70 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "reporter_id", type: "uuid", nullable: "YES" },
     { name: "resolution", type: "text", nullable: "YES" },
     { name: "resolved_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "withdrawn_at", type: "timestamp with time zone", nullable: "YES" },
+  ],
+  ride_participation: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "departure_time", type: "timestamp with time zone", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "joined_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "left_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "loop_id", type: "uuid", nullable: "YES" },
+    { name: "role", type: "text", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
+  ride_waitlist: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "NO" },
+    { name: "offer_expires_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "offered_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "resolved_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "status", type: "text", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
+  trust_events: [
+    { name: "actor_id", type: "uuid", nullable: "YES" },
+    { name: "consumed_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "consumed_by_warning_id", type: "uuid", nullable: "YES" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "dedupe_key", type: "text", nullable: "NO" },
+    { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "kind", type: "text", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "YES" },
+    { name: "points", type: "integer", nullable: "NO" },
+    { name: "retracted_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "subject_id", type: "uuid", nullable: "NO" },
+  ],
+  trust_warnings: [
+    { name: "acknowledged_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "points_at_warning", type: "integer", nullable: "NO" },
+    { name: "source_kinds", type: "ARRAY", nullable: "NO" },
+    { name: "subject_id", type: "uuid", nullable: "NO" },
+  ],
+  user_notifications: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "dedupe_key", type: "text", nullable: "YES" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "kind", type: "text", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "YES" },
+    { name: "payload", type: "jsonb", nullable: "NO" },
+    { name: "push_attempts", type: "integer", nullable: "NO" },
+    { name: "push_status", type: "text", nullable: "NO" },
+    { name: "read_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
+  user_sanctions: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "expires_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "kind", type: "text", nullable: "NO" },
+    { name: "lifted_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "reason", type: "text", nullable: "YES" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
   ],
   trusted_vehicles: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
@@ -277,6 +351,19 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "user_reports", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
   { table: "user_reports", column: "reported_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "user_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "ride_participation", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "ride_participation", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "ride_waitlist", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "ride_waitlist", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "trust_events", column: "actor_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "trust_events", column: "consumed_by_warning_id", refSchema: "public", refTable: "trust_warnings", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "trust_events", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "trust_events", column: "subject_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "trust_warnings", column: "subject_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_notifications", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "user_notifications", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_sanctions", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_reports", column: "cluster_event_id", refSchema: "public", refTable: "trust_events", refColumn: "id", deleteRule: "SET NULL" },
 ];
 
 
@@ -427,11 +514,11 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       where n.nspname = 'public' and c.relkind = 'r'
       group by c.relname
     `;
-    expect(EXPECTED_PUBLIC_TABLES.length).toBe(23);
-    expect(rows.length).toBe(23);
-    // 56 public policies after 20261127-20261129 (48 + 3 route-alert
+    expect(EXPECTED_PUBLIC_TABLES.length).toBe(29);
+    expect(rows.length).toBe(29);
+    // 62 public policies after 20261133-20261135 (56 + 6 select-own trust/waitlist
     // + 5 trust; the dedupe logs and tombstones have none).
-    expect(rows.reduce((sum, r) => sum + r.policy_count, 0)).toBe(56);
+    expect(rows.reduce((sum, r) => sum + r.policy_count, 0)).toBe(62);
     // rate_limits, account_tombstones and the reminder/alert dedupe
     // logs are service-role-only: RLS is enabled, but the intentional
     // absence of policies denies every client role.
@@ -717,6 +804,16 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_user_blocks_not_self", table_name: "user_blocks" },
       { conname: "check_user_reports_resolution", table_name: "user_reports" },
       { conname: "check_shared_driver_reports_resolution", table_name: "shared_driver_reports" },
+      { conname: "check_account_tombstones_trust_state", table_name: "account_tombstones" },
+      { conname: "check_profiles_name_bio_no_pii", table_name: "profiles" },
+      { conname: "ride_participation_role_check", table_name: "ride_participation" },
+      { conname: "ride_waitlist_status_check", table_name: "ride_waitlist" },
+      { conname: "trust_events_kind_check", table_name: "trust_events" },
+      { conname: "trust_events_points_check", table_name: "trust_events" },
+      { conname: "trust_warnings_points_at_warning_check", table_name: "trust_warnings" },
+      { conname: "user_notifications_kind_check", table_name: "user_notifications" },
+      { conname: "user_notifications_push_status_check", table_name: "user_notifications" },
+      { conname: "user_sanctions_kind_check", table_name: "user_sanctions" },
     ];
 
     expect(checks.length).toBe(expectedChecks.length);
@@ -741,6 +838,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "push_subscriptions_endpoint_key", table_name: "push_subscriptions" },
       { conname: "shared_driver_reports_driver_reporter_key", table_name: "shared_driver_reports" },
       { conname: "shared_trusted_drivers_phone_normalized_key", table_name: "shared_trusted_drivers" },
+      { conname: "trust_events_dedupe_key_key", table_name: "trust_events" },
+      { conname: "user_notifications_dedupe_key_key", table_name: "user_notifications" },
     ];
 
     expect(uniques.length).toBe(expectedUniques.length);
@@ -808,6 +907,24 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_guard_blocked_join", table_name: "loop_members", function_name: "guard_blocked_join" },
       { trigger_name: "trg_force_user_report_open", table_name: "user_reports", function_name: "force_report_open" },
       { trigger_name: "trg_force_driver_report_open", table_name: "shared_driver_reports", function_name: "force_report_open" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "expected_fares", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "loop_members", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_promote_waitlist_on_leave", table_name: "loop_members", function_name: "promote_waitlist_on_change" },
+      { trigger_name: "trg_record_participation_join", table_name: "loop_members", function_name: "record_participation" },
+      { trigger_name: "trg_record_participation_leave", table_name: "loop_members", function_name: "record_participation" },
+      { trigger_name: "trg_resolve_waitlist_on_join", table_name: "loop_members", function_name: "resolve_waitlist_on_join" },
+      { trigger_name: "trg_award_late_cancel_point", table_name: "loops", function_name: "award_late_cancel_point" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "loops", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_promote_waitlist_on_capacity", table_name: "loops", function_name: "promote_waitlist_on_change" },
+      { trigger_name: "trg_record_participation_loop", table_name: "loops", function_name: "record_participation" },
+      { trigger_name: "trg_sync_participation_departure", table_name: "loops", function_name: "sync_participation_departure" },
+      { trigger_name: "trg_track_loop_departure", table_name: "loops", function_name: "track_loop_departure" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "messages", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "route_alerts", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "shared_driver_reports", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "shared_driver_votes", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "shared_trusted_drivers", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_guard_sanctioned_write", table_name: "trusted_vehicles", function_name: "guard_sanctioned_write" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -884,6 +1001,25 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "user_blocks", indexname: "idx_user_blocks_blocked", isUnique: false, columns: ["blocked_id"] },
       { tablename: "user_reports", indexname: "idx_user_reports_open", isUnique: false, columns: ["created_at", "resolved_at IS NULL"] },
       { tablename: "shared_driver_reports", indexname: "idx_shared_driver_reports_open", isUnique: false, columns: ["created_at", "resolved_at IS NULL"] },
+      { tablename: "ride_participation", indexname: "idx_ride_participation_user", isUnique: false, columns: ["user_id", "departure_time DESC"] },
+      { tablename: "ride_participation", indexname: "ride_participation_loop_user_key", isUnique: true, columns: ["loop_id", "user_id"] },
+      { tablename: "ride_participation", indexname: "ride_participation_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "ride_waitlist", indexname: "idx_ride_waitlist_queue", isUnique: false, columns: ["loop_id", "status", "created_at"] },
+      { tablename: "ride_waitlist", indexname: "idx_ride_waitlist_user_active", isUnique: false, columns: ["user_id"] },
+      { tablename: "ride_waitlist", indexname: "ride_waitlist_active_key", isUnique: true, columns: ["loop_id", "user_id"] },
+      { tablename: "ride_waitlist", indexname: "ride_waitlist_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "trust_events", indexname: "idx_trust_events_subject_active", isUnique: false, columns: ["subject_id", "created_at"] },
+      { tablename: "trust_events", indexname: "trust_events_dedupe_key_key", isUnique: true, columns: ["dedupe_key"] },
+      { tablename: "trust_events", indexname: "trust_events_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "trust_warnings", indexname: "idx_trust_warnings_subject", isUnique: false, columns: ["subject_id", "created_at DESC"] },
+      { tablename: "trust_warnings", indexname: "trust_warnings_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "user_notifications", indexname: "idx_user_notifications_push_pending", isUnique: false, columns: ["created_at"] },
+      { tablename: "user_notifications", indexname: "idx_user_notifications_user", isUnique: false, columns: ["user_id", "created_at DESC"] },
+      { tablename: "user_notifications", indexname: "user_notifications_dedupe_key_key", isUnique: true, columns: ["dedupe_key"] },
+      { tablename: "user_notifications", indexname: "user_notifications_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "user_reports", indexname: "idx_user_reports_reported_active", isUnique: false, columns: ["reported_id", "created_at"] },
+      { tablename: "user_sanctions", indexname: "idx_user_sanctions_user_active", isUnique: false, columns: ["user_id"] },
+      { tablename: "user_sanctions", indexname: "user_sanctions_pkey", isUnique: true, columns: ["id"] },
     ];
 
     expect(indexes.length).toBe(expectedIndexes.length);
@@ -966,6 +1102,28 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "user_reports", column_name: "created_at", column_default: "now()" },
       { table_name: "user_reports", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "user_blocks", column_name: "created_at", column_default: "now()" },
+      { table_name: "account_tombstones", column_name: "trust_state", column_default: "'{}'::jsonb" },
+      { table_name: "ride_participation", column_name: "created_at", column_default: "now()" },
+      { table_name: "ride_participation", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "ride_participation", column_name: "joined_at", column_default: "now()" },
+      { table_name: "ride_participation", column_name: "role", column_default: "'member'::text" },
+      { table_name: "ride_waitlist", column_name: "created_at", column_default: "clock_timestamp()" },
+      { table_name: "ride_waitlist", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "ride_waitlist", column_name: "status", column_default: "'waiting'::text" },
+      { table_name: "trust_events", column_name: "created_at", column_default: "now()" },
+      { table_name: "trust_events", column_name: "expires_at", column_default: "(now() + '180 days'::interval)" },
+      { table_name: "trust_events", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "trust_warnings", column_name: "created_at", column_default: "now()" },
+      { table_name: "trust_warnings", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "trust_warnings", column_name: "source_kinds", column_default: "'{}'::text[]" },
+      { table_name: "user_notifications", column_name: "created_at", column_default: "now()" },
+      { table_name: "user_notifications", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "user_notifications", column_name: "payload", column_default: "'{}'::jsonb" },
+      { table_name: "user_notifications", column_name: "push_attempts", column_default: "0" },
+      { table_name: "user_notifications", column_name: "push_status", column_default: "'pending'::text" },
+      { table_name: "user_sanctions", column_name: "created_at", column_default: "now()" },
+      { table_name: "user_sanctions", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "user_sanctions", column_name: "kind", column_default: "'ban'::text" },
     ];
 
     expect(defaults.length).toBe(expectedDefaults.length);

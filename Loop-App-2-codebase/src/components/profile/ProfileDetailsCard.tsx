@@ -164,7 +164,7 @@ export default function ProfileDetailsCard({
           </p>
         ) : (
           <p className={`mt-2 text-[11px] font-medium ${mutedText}`}>
-            Self-reported, shown to co-riders, not verified by Loop.
+            Self-reported, shown to co-riders only in the last 2 days before a ride, not verified by Loop.
           </p>
         )}
       </div>

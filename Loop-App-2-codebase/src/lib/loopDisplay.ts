@@ -7,18 +7,17 @@ import type { Loop, LoopMember } from "@/lib/types";
 /**
  * Display-field data layer for feed / roster / profile rendering.
  *
- * Round 4 (20261119): direct PostgREST reads no longer expose live-ride
- * rosters or host profile rows to non-members. The app reads display
- * fields through SECURITY DEFINER RPCs instead:
- *   - get_display_profiles(ids)   host name/avatar for feed & deep links
+ * Direct profile reads are self-only (20261133). Other people are
+ * visible only through SECURITY DEFINER RPCs:
+ *   - get_display_profiles(ids)   name/avatar/college-email tick
  *   - get_loop_member_counts(ids) seat counts without roster access
- *   - get_loop_roster(loop_id)    full fields for creator/members,
- *                                 display-only rows for pre-join viewers
- *
- * Each helper falls back to the pre-20261119 table query when the RPC is
- * missing/erroring, so the app works both before the migration is applied
- * (old policies still serve the embeds) and after (RPC path; the fallback
- * then simply returns whatever RLS still allows — self/co-member rows).
+ *   - get_loop_roster(loop_id)    sole reg_no/gender/bio source, only
+ *                                 for creator/members from 48h before
+ *                                 departure until expiry (own row always
+ *                                 full); display-only rows otherwise
+ * No table-query fallbacks: an embed fallback would reintroduce the
+ * sensitive fields this design removed. RPC failure degrades to
+ * cached/placeholder display data.
  */
 
 export interface DisplayProfile {
@@ -57,17 +56,7 @@ export async function fetchDisplayProfiles(
     for (const row of data as DisplayProfile[]) result.set(row.id, row);
     return result;
   }
-  if (error) logger.warn("get_display_profiles failed, falling back to profiles read:", error.message);
-
-  try {
-    const { data: rows } = await supabase
-      .from("profiles")
-      .select("id, display_name, avatar_url, is_student_verified")
-      .in("id", wanted);
-    for (const row of rows || []) result.set(row.id, row as DisplayProfile);
-  } catch (err) {
-    logger.warn("display profiles fallback failed:", err);
-  }
+  if (error) logger.warn("get_display_profiles failed:", error.message);
   return result;
 }
 
@@ -85,19 +74,7 @@ export async function fetchLoopMemberCounts(
     }
     return result;
   }
-  if (error) logger.warn("get_loop_member_counts failed, falling back to roster read:", error.message);
-
-  try {
-    const { data: rows } = await supabase
-      .from("loop_members")
-      .select("loop_id")
-      .in("loop_id", wanted);
-    for (const row of rows || []) {
-      result.set(row.loop_id, (result.get(row.loop_id) || 0) + 1);
-    }
-  } catch (err) {
-    logger.warn("member counts fallback failed:", err);
-  }
+  if (error) logger.warn("get_loop_member_counts failed:", error.message);
   return result;
 }
 
@@ -120,7 +97,7 @@ export async function enrichLoopsWithDisplay<T extends { id: string; creator_id?
     return {
       ...row,
       creator: creator
-        ? { display_name: creator.display_name, avatar_url: creator.avatar_url }
+        ? { display_name: creator.display_name, avatar_url: creator.avatar_url, is_student_verified: creator.is_student_verified }
         : existing.creator ?? null,
       member_count: counts.get(row.id) ?? existing.member_count ?? 0,
     };
@@ -141,9 +118,10 @@ interface RosterRpcRow {
 }
 
 /**
- * Roster for one ride. Creator/members get reg_no/gender/bio; pre-join
- * viewers of a live ride get display fields only (sensitive fields null).
- * Returns null on hard failure so callers can keep their cached roster.
+ * Roster for one ride. Creator/members get reg_no/gender/bio only from
+ * 48h before departure until expiry; pre-join viewers of a live ride
+ * get display fields only (sensitive fields null). Returns null on
+ * hard failure so callers can keep their cached roster.
  */
 export async function fetchLoopRoster(loopId: string): Promise<LoopMember[] | null> {
   const { data, error } = await safeRpc("get_loop_roster", { p_loop_id: loopId });
@@ -161,17 +139,6 @@ export async function fetchLoopRoster(loopId: string): Promise<LoopMember[] | nu
       },
     }));
   }
-  if (error) logger.warn("get_loop_roster failed, falling back to roster embed:", error.message);
-
-  try {
-    const { data: rows, error: fallbackError } = await supabase
-      .from("loop_members")
-      .select("user_id, profiles:user_id (display_name, avatar_url, gender, reg_no, bio, is_student_verified)")
-      .eq("loop_id", loopId);
-    if (fallbackError || !rows) return null;
-    return rows as unknown as LoopMember[];
-  } catch (err) {
-    logger.warn("roster fallback failed:", err);
-    return null;
-  }
+  if (error) logger.warn("get_loop_roster failed:", error.message);
+  return null;
 }

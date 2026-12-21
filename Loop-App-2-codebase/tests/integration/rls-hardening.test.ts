@@ -108,13 +108,13 @@ describe.skipIf(!hasDb)("RLS visibility hardening (20261020)", () => {
         `;
         expect(strangerSeesRider[0].c).toBe(0);
 
-        // Co-member sanity: Rider C is a member of the same loop, so the host
-        // can still see the rider (and vice versa).
+        // Direct profile reads are self-only (20261133), co-member or not;
+        // display fields come from get_display_profiles.
         await tx`SELECT set_config('request.jwt.claim.sub', ${riderC}, true)`;
         const riderSeesHost = await tx<{ c: number }[]>`
           SELECT count(*)::int AS c FROM public.profiles WHERE id = ${hostB}
         `;
-        expect(riderSeesHost[0].c).toBe(1);
+        expect(riderSeesHost[0].c).toBe(0);
 
         // --- trusted_vehicles ------------------------------------------------
         await tx`SELECT set_config('request.jwt.claim.sub', ${strangerA}, true)`;
@@ -176,21 +176,21 @@ describe.skipIf(!hasDb)("RLS visibility hardening (20261020)", () => {
     expect(rpcPrivs.anon_exec).toBe(false);
     expect(rpcPrivs.auth_exec).toBe(true);
 
-    const [helperPrivs] = await sql<
-      { anon_exec: boolean; auth_exec: boolean }[]
-    >`
+    // Public block/profile oracles dropped (20261133); helpers live in
+    // the non-exposed loop_private schema.
+    const [oracles] = await sql<{ public_oracles: number; private_helpers: number }[]>`
       SELECT
-        has_function_privilege('anon', 'public.can_view_profile(uuid)', 'execute') AS anon_exec,
-        has_function_privilege('authenticated', 'public.can_view_profile(uuid)', 'execute') AS auth_exec
+        (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'public' AND p.proname IN
+            ('can_view_profile','can_view_display_profile','caller_blocked_with',
+             'caller_blocked_in_loop','block_pair_exists')) AS public_oracles,
+        (SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname = 'loop_private' AND p.proname IN
+            ('can_view_display_profile','caller_blocked_with',
+             'caller_blocked_in_loop','block_pair_exists')) AS private_helpers
     `;
-    expect(helperPrivs.anon_exec).toBe(false);
-    expect(helperPrivs.auth_exec).toBe(true);
-
-    const [fnInfo] = await sql<{ prosecdef: boolean; proconfig: string[] | null }[]>`
-      SELECT prosecdef, proconfig FROM pg_proc WHERE proname = 'can_view_profile' LIMIT 1
-    `;
-    expect(fnInfo.prosecdef).toBe(true);
-    expect((fnInfo.proconfig ?? []).join(",")).toContain("search_path");
+    expect(oracles.public_oracles).toBe(0);
+    expect(oracles.private_helpers).toBe(4);
 
     const indexes = await sql<{ indexname: string }[]>`
       SELECT indexname FROM pg_indexes
@@ -292,8 +292,7 @@ describe.skipIf(!hasDb)("RLS visibility hardening (20261020)", () => {
         `;
         expect(ended[0].c).toBe(1);
 
-        // can_view_profile: a host whose rides have all expired is no longer
-        // publicly visible to strangers (bounded host-public branch).
+        // Direct profile reads are self-only (20261133): a stranger sees no row.
         await tx`
           INSERT INTO auth.users (id, email) VALUES (${strangerA}, 'stranger_a@vitapstudent.ac.in')
           ON CONFLICT (id) DO NOTHING

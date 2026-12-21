@@ -1,6 +1,6 @@
 // LOOP Service Worker: Web Push background delivery, local notifications, app shell & image caching.
 // Handles incoming VAPID Web Push payloads in background tabs/closed states
-// for the six fixed-template pushes: passenger-joined alert to the host,
+// for the fixed-template pushes: passenger-joined alert to the host,
 // ride-cancelled alert to members, a generic chat ping (no sender or
 // message text), departure reminders (~1 hour and ~15 minutes before),
 // private route-alert matches, and host ride-update pings (edit /

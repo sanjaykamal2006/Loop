@@ -49,18 +49,32 @@ export function isRideInProgress(loop: RideTiming, nowMs: number = Date.now()): 
   return Number.isFinite(departure) && departure <= nowMs;
 }
 
+/** Chat stays open until 24 hours after departure (20261135). */
+export const CHAT_CLOSE_AFTER_DEPARTURE_MS = 24 * 60 * 60 * 1000;
+
+export function chatClosesAtMs(loop: RideTiming): number {
+  const departure = loop.departure_time ? new Date(loop.departure_time).getTime() : NaN;
+  if (Number.isFinite(departure)) return departure + CHAT_CLOSE_AFTER_DEPARTURE_MS;
+  const expires = rideExpiresAtMs(loop);
+  return Number.isFinite(expires)
+    ? expires - RIDE_EXPIRY_AFTER_DEPARTURE_MS + CHAT_CLOSE_AFTER_DEPARTURE_MS
+    : NaN;
+}
+
 /**
- * Why chat is read-only, or null when sending is allowed. messages_select
- * lets members/creator read history regardless of status, while
- * messages_insert requires a live, unexpired ride — so cancelled/ended
- * chats are readable but not writable.
+ * Why chat is read-only, or null when sending is allowed. Chat is open
+ * until 24 hours after departure; a cancelled ride closes it at once.
+ * History stays readable either way (messages_select is unchanged).
  */
 export function chatReadOnlyMessage(loop: RideTiming, nowMs: number = Date.now()): string | null {
-  if (isRideLive(loop, nowMs)) return null;
   if (loop.status === "cancelled") {
-    return "This ride was cancelled. Chat is read-only — you can read earlier messages, but no new ones can be sent.";
+    return "This ride was cancelled, so chat is closed. You can still read earlier messages.";
   }
-  return "This ride has ended. Chat is read-only — you can read earlier messages, but no new ones can be sent.";
+  const closes = chatClosesAtMs(loop);
+  if (Number.isFinite(closes) && nowMs > closes) {
+    return "Chat closed 1 day after departure. You can still read earlier messages, but no new ones can be sent.";
+  }
+  return null;
 }
 
 export const REMOVED_FROM_RIDE_MESSAGE =
@@ -106,6 +120,7 @@ export function isChatClosedError(message: string | null | undefined): boolean {
   if (!message) return false;
   const m = message.toLowerCase();
   return (
+    m.includes("chat is closed") ||
     m.includes("chat is read-only") ||
     m.includes("ride has ended or been cancelled") ||
     m.includes("row-level security")

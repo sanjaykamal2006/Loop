@@ -101,11 +101,11 @@ describe('HomeView Component', () => {
   it('renders list of active loops with routes, times, and capacity', () => {
     render(<HomeView />);
 
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
     expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
-    expect(screen.getByText('Campus Gate 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Campus Gate 1').length).toBeGreaterThan(0);
 
-    expect(screen.getByText('2/4')).toBeInTheDocument();
+    expect(screen.getAllByText('2/4').length).toBeGreaterThan(0);
     expect(screen.getByText('3/3')).toBeInTheDocument();
   });
 
@@ -121,7 +121,7 @@ describe('HomeView Component', () => {
     const clearBtn = screen.getByRole('button', { name: /clear search/i });
     fireEvent.click(clearBtn);
 
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
   });
 
   it('renders badges for Host, Joined, Female-only, and Return loops', () => {
@@ -137,7 +137,7 @@ describe('HomeView Component', () => {
   it('navigates to ride-details when a loop card is clicked', () => {
     render(<HomeView />);
 
-    const loopCard = screen.getByText('Vijayawada Junction').closest('div[class*="cursor-pointer"]');
+    const loopCard = screen.getAllByText('Vijayawada Junction')[0].closest('div[class*="cursor-pointer"]');
     expect(loopCard).not.toBeNull();
     fireEvent.click(loopCard!);
 
@@ -188,7 +188,7 @@ describe('HomeView Component', () => {
     const clearBtn = screen.getByText('Clear Search');
     fireEvent.click(clearBtn);
 
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
   });
 
   it('shows no ride-wanted board entry points (feature removed)', () => {
@@ -258,8 +258,8 @@ describe('HomeView Component', () => {
       activeLoops: [{ ...sampleLoops[0], status: 'started' }],
     });
     render(<HomeView />);
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
-    expect(screen.getByText('Started')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Started').length).toBeGreaterThan(0);
   });
 
   it('shows a stale-data banner when the feed fetch failed', () => {
@@ -365,8 +365,8 @@ describe('HomeView Component', () => {
     fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'Vijayawada' } });
     await waitFor(() => expect(searchLoops).toHaveBeenCalled());
     // Local (live) copy of loop-1 still shows with its local seat count.
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
-    expect(screen.getByText('2/4')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2/4').length).toBeGreaterThan(0);
   });
 
   it('card shows date, host, purpose and fare; cab search matches car rides', () => {
@@ -382,7 +382,7 @@ describe('HomeView Component', () => {
     expect(screen.getAllByText(/Today|Tomorrow/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'cab' } });
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
     expect(screen.queryByText('Guntur Bus Stand')).not.toBeInTheDocument();
   });
 
@@ -402,7 +402,7 @@ describe('HomeView Component', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Today' }));
     expect(screen.getByText('No loops found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
-    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Female only' }));
     expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();

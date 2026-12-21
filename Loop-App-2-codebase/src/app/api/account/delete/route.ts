@@ -286,6 +286,7 @@ export async function POST(req: NextRequest) {
               recipientIds: (otherMembersRes.data ?? [])
                 .map((m) => m.user_id)
                 .filter((id): id is string => Boolean(id)),
+              actorId: userId,
             });
           } catch (pushErr) {
             logger.warn("Account delete: cancel push failed (non-fatal):", pushErr);

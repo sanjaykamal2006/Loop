@@ -12,7 +12,11 @@ vi.mock("@/lib/LoopContext", () => ({
 
 vi.mock("@/lib/haptics", () => ({ triggerHaptic: vi.fn() }));
 
-vi.mock("@/lib/supabase", () => ({ supabase: { from: vi.fn() } }));
+vi.mock("@/lib/supabase", () => ({ supabase: {
+  from: vi.fn(() => { const q: any = { select: vi.fn(() => q), eq: vi.fn(() => q), in: vi.fn(() => q),
+    then: (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject) }; return q; }),
+  rpc: vi.fn(() => Promise.resolve({ data: [], error: null })) } }));
+vi.mock("@/lib/loopDisplay", () => ({ enrichLoopsWithDisplay: vi.fn((loops: unknown[]) => Promise.resolve(loops)) }));
 
 const interactions = {
   setView: vi.fn(),
@@ -47,7 +51,7 @@ function makePastLoop(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("PastLoopsView", () => {
+describe("PastLoopsView (My Rides)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -56,8 +60,9 @@ describe("PastLoopsView", () => {
 
   it("shows the empty state with an Explore shortcut when no history exists", async () => {
     render(<PastLoopsView />);
-    expect(await screen.findByText("No Past Loops Found")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Find Active Loops"));
+    expect(await screen.findByText("My Rides")).toBeInTheDocument();
+    expect(await screen.findByText("No upcoming rides")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Find rides"));
     expect(interactions.setView).toHaveBeenCalledWith("home");
   });
 
@@ -79,7 +84,9 @@ describe("PastLoopsView", () => {
           const payload =
             table === "loops"
               ? { data: [created], error: null }
-              : { data: [{ loop_id: "membered-1", loops: membered }], error: null };
+              : table === "ride_waitlist"
+                ? { data: [], error: null }
+                : { data: [{ loop_id: "membered-1", loops: membered }], error: null };
           return Promise.resolve(payload).then(resolve, reject);
         },
       };
@@ -88,6 +95,7 @@ describe("PastLoopsView", () => {
 
     render(<PastLoopsView />);
 
+    fireEvent.click(await screen.findByRole("tab", { name: /past/i }));
     expect(await screen.findByText("Vijayawada Station")).toBeInTheDocument();
     expect(screen.getByText("Amaravati")).toBeInTheDocument();
     expect(screen.getByText("Completed")).toBeInTheDocument();
@@ -102,15 +110,23 @@ describe("PastLoopsView", () => {
     });
   });
 
-  it("seeds instantly from the per-user localStorage cache", async () => {
-    localStorage.setItem("loop_past_loops_cache_u1", JSON.stringify([makePastLoop({ id: "cached-1" })]));
-
-    const { container } = render(<PastLoopsView />);
-    // Cached rows paint synchronously on the first render — no skeleton round-trip.
-    expect(screen.getByText("Vijayawada Station")).toBeInTheDocument();
-    expect(screen.getByText("Ride History")).toBeInTheDocument();
-    expect(screen.queryByText("No Past Loops Found")).not.toBeInTheDocument();
-    expect(container.textContent).not.toContain("animate-pulse");
+  it("upcoming tab shows future rides first", async () => {
+    const future = makePastLoop({ id: "future-1", status: "open",
+      departure_time: new Date(Date.now() + 86400000).toISOString(),
+      expires_at: new Date(Date.now() + 90000000).toISOString() });
+    const mod = await import("@/lib/supabase");
+    const fromMock = (mod as any).supabase.from as ReturnType<typeof vi.fn>;
+    fromMock.mockImplementation((table: string) => {
+      const q: any = { select: vi.fn(() => q), eq: vi.fn(() => q), in: vi.fn(() => q),
+        then: (resolve: any, reject: any) => Promise.resolve(
+          table === "loops" ? { data: [future], error: null } : { data: [], error: null }
+        ).then(resolve, reject) };
+      return q;
+    });
+    render(<PastLoopsView />);
+    expect(await screen.findByText("Vijayawada Station")).toBeInTheDocument();
+    expect(screen.getByText("My Rides")).toBeInTheDocument();
+    expect(screen.queryByText("No upcoming rides")).not.toBeInTheDocument();
   });
 
   it("cards are keyboard-operable and chat opens read-only chat directly", async () => {
@@ -133,7 +149,8 @@ describe("PastLoopsView", () => {
     });
 
     render(<PastLoopsView />);
-    const card = await screen.findByRole("button", { name: /ride to vijayawada station, cancelled/i });
+    fireEvent.click(await screen.findByRole("tab", { name: /past/i }));
+    const card = await screen.findByRole("button", { name: /ride to vijayawada station\. view details/i });
     fireEvent.keyDown(card, { key: "Enter" });
     expect(interactions.setView).toHaveBeenCalledWith("ride-details");
 

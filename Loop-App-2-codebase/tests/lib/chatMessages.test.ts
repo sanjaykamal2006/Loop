@@ -69,7 +69,7 @@ describe("insertChatMessage", () => {
   });
 
   it("exposes the canonical fetch select list", () => {
-    expect(MESSAGE_SELECT_COLUMNS).toContain("profiles!fk_messages_profiles");
+    expect(MESSAGE_SELECT_COLUMNS).not.toContain("profiles"); // no sensitive embed (20261133)
     expect(MESSAGE_SELECT_COLUMNS).toContain("edited_at");
     expect(MESSAGE_SELECT_COLUMNS).toContain("reactions");
   });

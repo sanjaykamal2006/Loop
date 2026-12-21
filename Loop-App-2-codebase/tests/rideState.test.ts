@@ -52,7 +52,9 @@ describe("ride live/past/in-progress (DB live definition)", () => {
   it("expired ride is past even with open status", () => {
     const loop = ride({ expires_at: new Date(now - 1).toISOString() });
     expect(isRidePast(loop, now)).toBe(true);
-    expect(chatReadOnlyMessage(loop, now)).toContain("ended");
+    // Chat stays open until departure + 24h even after expiry (20261135).
+    expect(chatReadOnlyMessage(loop, now)).toBeNull();
+    expect(chatReadOnlyMessage(loop, now + 24 * HOUR)).toContain("closed");
   });
 
   it("cancelled/ended are past regardless of expiry", () => {

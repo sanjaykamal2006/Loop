@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { getDepartureDateBadge, getLocalTodayStr, getLocalTomorrowStr } from "@/lib/dateFormatter";
-import { MapPin, Search, X, Repeat } from "lucide-react";
+import { CarFront, IndianRupee, ListChecks, MapPin, Search, ShieldAlert, X, Repeat } from "lucide-react";
 import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic, haptic } from "@/lib/haptics";
 import { HandDrawnArrow, WashiTape, HandDrawnSearch } from "@/components/ui/HandDrawnIcons";
 import PullToRefresh from "@/components/ui/PullToRefresh";
 import RouteAlertsPanel from "./RouteAlertsPanel";
+import TrustBanner from "./TrustBanner";
+import ExpectedFaresModal from "./ExpectedFaresModal";
 import type { Loop } from "@/lib/types";
 import {
   applyLoopFilters,
@@ -151,7 +153,7 @@ const LoopCard = React.memo(function LoopCard({
         )}
 
         {/* Badges sub-row */}
-        {(isJoined || loop.is_female_only || (loop.purpose === "return" && isHost) || isHost || (loop.status && loop.status !== "open")) && (
+        {(isJoined || loop.is_female_only || (loop.purpose === "return" && isHost) || isHost || isFull || (loop.status && loop.status !== "open")) && (
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             {/* RETURN BADGE - only visible to the author (host) */}
             {loop.purpose === "return" && isHost && (
@@ -196,6 +198,16 @@ const LoopCard = React.memo(function LoopCard({
                   : "bg-pink-500/10 text-pink-800 border border-pink-700/30"
               }`}>
                 Female
+              </span>
+            )}
+
+            {isFull && !isJoined && !isHost && (
+              <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 ${
+                isDark
+                  ? "bg-amber-500/15 text-amber-300 border border-amber-500/25"
+                  : "bg-amber-600/10 text-amber-800 border border-amber-700/30"
+              }`}>
+                Full · Waitlist
               </span>
             )}
 
@@ -269,10 +281,22 @@ export default function HomeView() {
     loadMoreLoops,
     hasMoreLoops,
     isLoadingMoreLoops,
+    emergencyContacts,
+    setShowEmergencyContactModal,
+    session,
   } = useLoop();
   const { border, cardBg, mutedText, isDark, isPaper } = theme;
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [showFares, setShowFares] = useState(false);
+  const [emergencyDismissed, setEmergencyDismissed] = useState(() => {
+    try {
+      return typeof window !== "undefined" &&
+        localStorage.getItem(`loop_emergency_prompt_dismissed_${session?.user?.id || ""}`) === "1";
+    } catch {
+      return false;
+    }
+  });
   const [filters, setFilters] = useState<LoopFeedFilters>(EMPTY_LOOP_FILTERS);
   const filtersActive = hasActiveLoopFilters(filters);
   // Server-side search results (live rides you can see, not just the
@@ -567,6 +591,114 @@ export default function HomeView() {
     </div>
   );
 
+  const myRideIds = new Set([...userJoinedLoops, ...userLoops]);
+  const nextRide = openLoops
+    .filter((l) => myRideIds.has(l.id))
+    .sort((a, b) => new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime())[0];
+
+  const quickBtnClass = `flex-1 min-h-[52px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-black uppercase tracking-wider active:scale-[0.97] transition-transform cursor-pointer ${
+    isPaper
+      ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+      : `${cardBg} border ${border} ${isDark ? "text-zinc-100" : "text-stone-800"}`
+  }`;
+  const quickActions = (
+    <div className="flex gap-2" role="group" aria-label="Quick actions">
+      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setView("past-loops"); }}>
+        <ListChecks size={17} strokeWidth={2.5} />
+        <span>My Rides</span>
+      </button>
+      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setView("trusted-vehicles"); }}>
+        <CarFront size={17} strokeWidth={2.5} />
+        <span>Drivers</span>
+      </button>
+      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setShowFares(true); }}>
+        <IndianRupee size={17} strokeWidth={2.5} />
+        <span>Expected Fares</span>
+      </button>
+    </div>
+  );
+
+  const nextRideCard = nextRide && !searchActive && !filtersActive ? (
+    <div className="space-y-1.5">
+      <p className={`text-[10px] font-black uppercase tracking-wider px-1 ${mutedText}`}>
+        Your next ride
+      </p>
+      <LoopCard
+        loop={nextRide}
+        index={0}
+        isJoined={userJoinedLoops.includes(nextRide.id)}
+        isHost={userLoops.includes(nextRide.id)}
+        isDark={isDark}
+        isPaper={isPaper}
+        cardBg={cardBg}
+        border={border}
+        timeFormatted={formatTime(nextRide.departure_time)}
+        onSelect={() => {
+          haptic.tap();
+          setSelectedLoop(nextRide);
+          setView("ride-details");
+        }}
+      />
+    </div>
+  ) : null;
+
+  const emergencyPrompt =
+    (emergencyContacts?.length ?? 0) === 0 && !emergencyDismissed ? (
+      <div
+        role="status"
+        data-testid="emergency-contact-prompt"
+        className={`w-full px-3.5 py-3 rounded-2xl flex items-start gap-2.5 ${
+          isPaper
+            ? "bg-[#FFF3D6] text-[#2A2420] border-2 border-[#2A2420]"
+            : isDark
+              ? "bg-red-500/10 text-red-100 border border-red-500/30"
+              : "bg-red-50 text-red-950 border border-red-700/30"
+        }`}
+      >
+        <ShieldAlert size={17} strokeWidth={2.5} className="shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-black uppercase tracking-wide">Add an emergency contact</p>
+          <p className="text-[11px] font-medium leading-relaxed mt-0.5">
+            SOS can only message someone you&apos;ve saved. Add a contact now,
+            before you need it — it stays on this device.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowEmergencyContactModal(true)}
+            className="mt-2 min-h-[44px] px-4 rounded-full bg-red-500 text-white text-[11px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
+          >
+            Add emergency contact
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Dismiss emergency contact prompt"
+          onClick={() => {
+            setEmergencyDismissed(true);
+            try {
+              localStorage.setItem(
+                `loop_emergency_prompt_dismissed_${session?.user?.id || ""}`,
+                "1"
+              );
+            } catch { /* dismissal is cosmetic */ }
+          }}
+          className="min-w-[44px] min-h-[44px] -my-1 -mr-1 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer shrink-0"
+        >
+          <X size={14} />
+        </button>
+      </div>
+    ) : null;
+
+  const homeTop = (
+    <>
+      <TrustBanner />
+      {emergencyPrompt}
+      {quickActions}
+      {nextRideCard}
+      <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
+    </>
+  );
+
   const loadMoreButton =
     hasMoreLoops && !searchActive ? (
       <button
@@ -584,7 +716,9 @@ export default function HomeView() {
       </button>
     ) : null;
 
-  const feedCards = feedLoops.map((loop, idx) => (
+  const feedCards = feedLoops
+    .filter((loop) => !(nextRideCard && loop.id === nextRide?.id))
+    .map((loop, idx) => (
     <LoopCard
       key={loop.id}
       loop={loop}
@@ -660,6 +794,7 @@ export default function HomeView() {
       <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
         <div className="w-full max-w-full overflow-x-hidden flex flex-col space-y-3 px-2 py-4 pb-8">
           {staleBanner}
+          {homeTop}
           {searchBar}
           {filterBar}
           {searchStatusLine}
@@ -768,6 +903,7 @@ export default function HomeView() {
     <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
       <div className="w-full max-w-full overflow-x-hidden space-y-3 pt-1 pb-8">
       {staleBanner}
+      {homeTop}
       {searchBar}
       {filterBar}
       {searchStatusLine}

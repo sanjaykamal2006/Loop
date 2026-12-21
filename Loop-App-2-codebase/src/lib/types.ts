@@ -23,7 +23,7 @@ export interface Loop {
   creator?: {
     display_name?: string | null;
     avatar_url?: string | null;
-    reg_no?: string | null;
+    is_student_verified?: boolean | null;
   } | null;
 }
 
@@ -62,10 +62,6 @@ export interface Message {
   profiles?: {
     display_name: string;
     avatar_url?: string | null;
-    reg_no?: string | null;
-    gender?: string | null;
-    bio?: string | null;
-    phone_number?: string | null;
     is_student_verified?: boolean | null;
   };
 }

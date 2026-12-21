@@ -108,7 +108,7 @@ describe('ProfileView Component', () => {
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
-  it('renders user details, student tag, email, and grouped phone', () => {
+  it('renders user details, verified tick, email, and grouped phone', () => {
     render(<ProfileView />);
 
     expect(screen.getByText('Sanjay Kamal S')).toBeInTheDocument();
@@ -117,13 +117,13 @@ describe('ProfileView Component', () => {
     expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
     // Badge has no literal quotes; avatar initials match the name
     // (Sanjay Kamal S -> SS), not the first two letters of one word.
-    expect(screen.getByText('Institutional email')).toBeInTheDocument();
-    expect(screen.queryByText('"Institutional email"')).not.toBeInTheDocument();
+    expect(screen.queryByText('Institutional email')).not.toBeInTheDocument();
+    expect(screen.getByTitle('College email verified')).toBeInTheDocument();
     expect(screen.getByText('SS')).toBeInTheDocument();
     // Export row with honest scope copy.
     expect(screen.getByRole('button', { name: /download my data/i })).toBeInTheDocument();
     expect(screen.getByText(/Other people's data, reactions and push-notification\s+keys are not included/i)).toBeInTheDocument();
-    expect(screen.getByText('CS Student')).toBeInTheDocument();
+    expect(screen.getByText('CS Student')).toBeInTheDocument(); // bio text
   });
 
   it('allows switching gender to female', () => {
@@ -146,7 +146,7 @@ describe('ProfileView Component', () => {
     const nameInput = screen.getByDisplayValue('Sanjay Kamal S');
     fireEvent.change(nameInput, { target: { value: 'Sanjay K' } });
 
-    const saveBtn = screen.getByRole('button', { name: /save/i });
+    const saveBtn = screen.getAllByRole('button', { name: /save/i })[0];
     fireEvent.click(saveBtn);
 
     await waitFor(() => {

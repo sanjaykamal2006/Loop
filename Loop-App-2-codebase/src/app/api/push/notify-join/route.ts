@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { checkRateLimit, releaseRateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/requestBody";
 import { sendWebPushNotification } from "@/lib/webPush";
+import { filterRecipientsNotBlockedWithActor } from "@/lib/blockPairs";
 import {
   LIVE_LOOP_STATUSES,
   buildJoinPushPayload,
@@ -119,6 +120,18 @@ export async function POST(req: NextRequest) {
     // until the expiry cron runs — a join then must not push the host.
     if (isRideExpired(loop.expires_at)) {
       return NextResponse.json({ success: true, notified: false, reason: "ride_expired" });
+    }
+
+    // Block secrecy: never push the host about a joiner in a block
+    // pair with them (the join itself is DB-guarded; this is defence
+    // in depth for races where the block landed after the join).
+    const allowedHost = await filterRecipientsNotBlockedWithActor(
+      user.id,
+      [loop.creator_id],
+      adminClient
+    );
+    if (allowedHost.length === 0) {
+      return NextResponse.json({ success: true, notified: false, reason: "blocked_pair" });
     }
 
     // Dedupe: one join notification per (caller, ride) per hour.

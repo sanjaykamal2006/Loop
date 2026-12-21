@@ -48,7 +48,7 @@ export default function TrustedVehiclesView() {
     setLoading(true);
     const { data, error } = await supabase
       .from("trusted_vehicles")
-      .select("id, user_id, driver_name, phone_number, vehicle_type, created_at, profiles:user_id(display_name, avatar_url)")
+      .select("id, user_id, driver_name, phone_number, vehicle_type, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
@@ -80,7 +80,7 @@ export default function TrustedVehiclesView() {
         phone_number: cleanPhone,
         vehicle_type: type
       })
-      .select("id, user_id, driver_name, phone_number, vehicle_type, created_at, profiles:user_id(display_name, avatar_url)")
+      .select("id, user_id, driver_name, phone_number, vehicle_type, created_at")
       .single();
 
     if (error) {

@@ -54,7 +54,7 @@ export function containsBroadcastPii(text: string | null | undefined): boolean {
 }
 
 export const BROADCAST_PII_MESSAGE =
-  "Don't put a phone number or email in a public field — everyone on Loop can see it. Use the ride chat instead.";
+  "Don't put a phone number or email in this field — signed-in students can see it. Use phone sharing or the ride chat instead.";
 
 /** Specific error when a broadcast field carries PII, else null. */
 export function broadcastPiiError(
@@ -119,10 +119,12 @@ const KNOWN_DB_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/this ride has already expired/i, "This ride has already expired. Edit its departure time before reopening it."],
   [/too many rides (joined|created) in the last 24 hours/i, "Too many rides in the last 24 hours. Please try again later."],
   [/check_loops_broadcast_no_pii|check_expected_fares_broadcast_no_pii/i, BROADCAST_PII_MESSAGE],
+  [/check_profiles_name_bio_no_pii/i, "Display name and bio can't contain a phone number or email address — co-riders get your number only through phone sharing."],
+  [/account is suspended|suspended by Loop moderation/i, "Your account is suspended by Loop moderation, so you can't create, join, post or add listings."],
   [/female-only cannot be turned off/i, "Female-only can't be turned off after other members have joined this ride."],
   [/passenger capacity cannot be below/i, "Seats can't go below the number of riders already in this ride. Remove riders first."],
   [/profiles_reg_no_lower_key/i, "That registration number is already claimed by another account."],
-  [/registration numbers cannot be modified/i, "Registration numbers can't be changed once set. Contact support to correct it."],
+  [/registration numbers cannot be modified/i, "Registration numbers can't be changed once set."],
 ];
 
 /**

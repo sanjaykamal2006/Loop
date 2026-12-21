@@ -129,10 +129,10 @@ export function MessageList({ room }: MessageListProps) {
                       user_id: msg.user_id,
                       display_name: isMe ? profile.display_name : msg.profiles?.display_name || "Member",
                       avatar_url: isMe ? profile.avatar_url : msg.profiles?.avatar_url,
-                      reg_no: isMe ? profile.reg_no : msg.profiles?.reg_no,
-                      gender: isMe ? profile.gender : msg.profiles?.gender,
-                      bio: isMe ? profile.bio : msg.profiles?.bio,
-                      phone_number: isMe ? profile.phone_number : msg.profiles?.phone_number,
+                      reg_no: isMe ? profile.reg_no : undefined,
+                      gender: isMe ? profile.gender : undefined,
+                      bio: isMe ? profile.bio : undefined,
+                      phone_number: isMe ? profile.phone_number : undefined,
                       is_student_verified: isMe ? profile.is_student_verified : msg.profiles?.is_student_verified,
                     })
                   }

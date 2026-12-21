@@ -42,6 +42,13 @@ import ProfileEditCard from "@/components/profile/ProfileEditCard";
 import ProfileDetailsCard from "@/components/profile/ProfileDetailsCard";
 import ProfileQuickActionsCard from "@/components/profile/ProfileQuickActionsCard";
 import DeleteAccountModal from "@/components/profile/DeleteAccountModal";
+import TrustBanner from "./TrustBanner";
+import FastAvatar from "@/components/ui/FastAvatar";
+import {
+  fetchMyBlockedPeople,
+  unblockUser,
+  type BlockedPerson,
+} from "@/lib/trust";
 
 export default function ProfileView() {
   const {
@@ -53,6 +60,8 @@ export default function ProfileView() {
     setView,
     activeLoops,
     userJoinedLoops,
+    emergencyContacts,
+    setShowEmergencyContactModal,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, mutedText } = theme;
 
@@ -68,6 +77,36 @@ export default function ProfileView() {
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const [blockedPeople, setBlockedPeople] = useState<BlockedPerson[]>([]);
+  const [unblockBusyId, setUnblockBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyBlockedPeople().then((people) => {
+      if (!cancelled) setBlockedPeople(people);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleUnblock = async (person: BlockedPerson) => {
+    if (!session?.user?.id || unblockBusyId) return;
+    setUnblockBusyId(person.user_id);
+    const { error } = await unblockUser({
+      blockerId: session.user.id,
+      blockedId: person.user_id,
+    });
+    setUnblockBusyId(null);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setBlockedPeople((prev) => prev.filter((p) => p.user_id !== person.user_id));
+    toast.success(
+      `Unblocked ${person.display_name || "this person"}. Rides they're in can appear for you again.`
+    );
+  };
 
   // Gender lock mirrors the DB trigger (protect_profile_updates): while
   // hosting or joined in an active female-only ride, gender cannot change
@@ -225,7 +264,7 @@ export default function ProfileView() {
     await sendLocalNotification(
       "LOOP local test notification",
       {
-        body: "Local test only (sent by this device, not a push). With notifications on, Loop sends best-effort pushes when someone joins your ride, when a host cancels or updates your ride, generic chat pings with no message text, departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), and route-alert matches.",
+        body: "Local test only (sent by this device, not a push). With notifications on, Loop sends best-effort pushes when someone joins your ride, when a host cancels or updates your ride, generic chat pings with no message text, departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), route-alert matches, waiting-list seat offers, warnings and report outcomes.",
       },
       session?.user?.id
     );
@@ -240,7 +279,7 @@ export default function ProfileView() {
 
   const handleSaveProfile = async () => {
     if (!tempName.trim()) return toast.error("Display name cannot be empty");
-    if (!tempRegNo.trim()) return toast.error("Org / College / Tag cannot be empty");
+    if (!tempRegNo.trim()) return toast.error("Registration number cannot be empty");
 
     const cleanPhone = sanitizeIndianPhoneNumber(tempPhone);
     if (cleanPhone && cleanPhone.length !== 10) {
@@ -426,6 +465,70 @@ export default function ProfileView() {
         isPaper={isPaper}
       />
       )}
+
+      <TrustBanner />
+
+      {(emergencyContacts?.length ?? 0) === 0 && (
+        <button
+          type="button"
+          onClick={() => setShowEmergencyContactModal(true)}
+          className={`w-full min-h-[52px] px-4 py-3 rounded-[24px] text-left flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer ${
+            isDark
+              ? "bg-red-500/10 border border-red-500/30 text-red-100"
+              : "bg-red-50 border border-red-700/30 text-red-950"
+          }`}
+        >
+          <span>
+            <span className="block text-xs font-black uppercase tracking-wide">
+              Add an emergency contact
+            </span>
+            <span className="block text-[11px] font-medium mt-0.5">
+              SOS can only message someone you&apos;ve saved. It stays on this device.
+            </span>
+          </span>
+          <span className="text-[11px] font-black uppercase tracking-wider shrink-0">Add</span>
+        </button>
+      )}
+
+      {/* Blocked people: names via get_my_blocked_people (display RPC
+          hides block pairs by design). Blocking is secret — the other
+          person is not notified and cannot confirm it. */}
+      <div className={`${cardBg} border ${border} rounded-[24px] px-4 py-3.5 space-y-2.5`}>
+        <p className={`text-[10px] font-black uppercase tracking-wider ${mutedText}`}>
+          Blocked people
+        </p>
+        {blockedPeople.length === 0 ? (
+          <p className={`text-xs font-medium ${mutedText}`}>
+            You haven&apos;t blocked anyone. Blocking is secret: they
+            aren&apos;t notified and Loop gives them no way to confirm it.
+          </p>
+        ) : (
+          blockedPeople.map((person) => (
+            <div key={person.user_id} className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2.5 min-w-0">
+                <FastAvatar
+                  src={person.avatar_url || undefined}
+                  name={person.display_name || "Member"}
+                  sizeClassName="w-9 h-9"
+                  initialsClassName="text-xs font-black"
+                />
+                <span className="text-sm font-bold truncate">
+                  {person.display_name || "Member"}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={unblockBusyId === person.user_id}
+                onClick={() => handleUnblock(person)}
+                aria-label={`Unblock ${person.display_name || "member"}`}
+                className={`min-h-[44px] px-4 rounded-full border ${border} text-[11px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0`}
+              >
+                {unblockBusyId === person.user_id ? "Unblocking…" : "Unblock"}
+              </button>
+            </div>
+          ))
+        )}
+      </div>
 
       {/* 4. Quick Actions & Preferences Card */}
       <ProfileQuickActionsCard

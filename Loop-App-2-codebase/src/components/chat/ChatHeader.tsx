@@ -84,7 +84,7 @@ export function ChatHeader({
                     user_id: m.user_id,
                     display_name: memberName,
                     avatar_url: memberAvatar,
-                    reg_no: isMe ? currentProfile.reg_no : m.profiles?.reg_no,
+                    reg_no: isMe ? currentProfile.reg_no : undefined,
                     gender: isMe ? currentProfile.gender : m.profiles?.gender,
                     bio: isMe ? currentProfile.bio : m.profiles?.bio,
                     phone_number: isMe ? currentProfile.phone_number : m.profiles?.phone_number,

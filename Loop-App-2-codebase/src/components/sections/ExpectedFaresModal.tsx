@@ -59,7 +59,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
         supabase
           .from("expected_fares")
           .select("id, user_id, from_location, to_location, expected_fare, vehicle_type, created_at")
-          .eq("user_id", session.user.id)
+          .eq("user_id", session?.user?.id)
           .order("created_at", { ascending: false }),
       ]);
 
@@ -82,7 +82,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       if (ownRes.error) {
         logger.error("fetchFares own-fares error:", ownRes.error);
         // Fall back to whatever own rows the board window included.
-        setMyFares(mapped.filter((f) => f.user_id === session.user.id));
+        setMyFares(mapped.filter((f) => f.user_id === session?.user?.id));
       } else {
         setMyFares(
           (ownRes.data || []).map((row) => ({
@@ -99,7 +99,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
     } finally {
       setLoading(false);
     }
-  }, [session.user.id]);
+  }, [session?.user?.id]);
 
   useEffect(() => {
     if (isOpen) {
@@ -122,20 +122,24 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       const { data, error } = await supabase
         .from("expected_fares")
         .insert({
-          user_id: session.user.id,
+          user_id: session?.user?.id,
           from_location: fromLoc.trim() || "Campus",
           to_location: toLoc.trim(),
           expected_fare: num,
           vehicle_type: vType,
         })
-        .select("id, user_id, from_location, to_location, expected_fare, vehicle_type, created_at, profiles:user_id(display_name, avatar_url)")
+        .select("id, user_id, from_location, to_location, expected_fare, vehicle_type, created_at")
         .single();
 
       if (error) throw error;
 
       toast.success("Expected fare added!");
-      setFares([data as unknown as ExpectedFare, ...fares]);
-      setMyFares([data as unknown as ExpectedFare, ...myFares]);
+      const ownFare = {
+        ...(data as unknown as ExpectedFare),
+        profiles: { display_name: "You", avatar_url: undefined },
+      } as ExpectedFare;
+      setFares([ownFare, ...fares]);
+      setMyFares([ownFare, ...myFares]);
       setViewMode("list");
       setFromLoc("Campus");
       setToLoc("");
@@ -187,7 +191,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   const filteredFares = fares.filter((f) => !myFareIds.has(f.id) && matchesSearch(f));
 
   const renderFareRow = (f: ExpectedFare) => {
-    const isOwner = f.user_id === session.user.id;
+    const isOwner = f.user_id === session?.user?.id;
     return (
       <div
         key={f.id}

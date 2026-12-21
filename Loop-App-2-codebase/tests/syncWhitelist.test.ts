@@ -31,7 +31,8 @@ function mockClient({
     select: vi.fn(() => Promise.resolve({ data: revoked, error: null })),
   };
   const selectChain: any = {
-    eq: vi.fn(() => Promise.resolve({ data: [], error: null })),
+    eq: vi.fn(() => selectChain),
+    is: vi.fn(() => Promise.resolve({ data: [], error: null })),
     then: (resolve: any) => resolve({ data: allowed, error: null }),
   };
   const updateUserById = vi.fn(() => Promise.resolve({ error: null }));
@@ -167,7 +168,8 @@ describe("syncWhitelistToDatabase with an empty env list", () => {
       ),
     };
     const selectChain: any = {
-      eq: vi.fn(() => Promise.resolve({ data: syncedRows, error: null })),
+      eq: vi.fn(() => selectChain),
+      is: vi.fn(() => Promise.resolve({ data: [], error: null })),
       then: (resolve: any) =>
         resolve({ data: [{ email: "founder@example.com" }], error: null }),
     };

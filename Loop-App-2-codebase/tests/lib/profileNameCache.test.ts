@@ -16,6 +16,14 @@ vi.mock("@/lib/supabase", () => {
   return {
     supabase: {
       from: vi.fn(() => buildChain()),
+      rpc: vi.fn((_fn: string, args: { p_ids: string[] }) => {
+        const next = profilesByCall[fromCounter.count++];
+        const name = next?.data?.display_name ?? null;
+        return Promise.resolve({
+          data: name ? [{ id: args.p_ids[0], display_name: name, avatar_url: null, is_student_verified: false }] : [],
+          error: next?.error ?? null,
+        });
+      }),
     },
   };
 });

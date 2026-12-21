@@ -220,7 +220,7 @@ describe("useLoopDirectory", () => {
     });
     expect(result.current.activeLoops[0].member_count).toBe(3);
     // Creator reg_no is not part of the feed payload anymore.
-    expect(result.current.activeLoops[0].creator?.reg_no).toBeUndefined();
+    expect((result.current.activeLoops[0].creator as unknown as {reg_no?:string} | undefined)?.reg_no).toBeUndefined();
     expect(lastQuery.select).toHaveBeenCalledWith(
       expect.not.stringContaining("reg_no")
     );
@@ -452,7 +452,7 @@ describe("useLoopDirectory", () => {
     loopsResponse = { data: [], error: { message: "offline" } };
     const { result } = renderDirectory();
     expect(result.current.activeLoops.map((l) => l.id)).toEqual(["still-live"]);
-    expect(result.current.activeLoops[0].creator?.reg_no).toBeUndefined();
+    expect((result.current.activeLoops[0].creator as unknown as {reg_no?:string} | undefined)?.reg_no).toBeUndefined();
     expect(result.current.loopsCacheSavedAt).toBeLessThan(Date.now());
     expect(result.current.lastLoopsFetchAt).toBeNull();
   });

@@ -54,7 +54,7 @@ export default function ProfileQuickActionsCard({
           : "divide-black/5"
       }`}
     >
-      {/* Past Loops */}
+      {/* My Rides */}
       <button
         onClick={() => onNavigate("past-loops")}
         className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer"
@@ -64,7 +64,7 @@ export default function ProfileQuickActionsCard({
             <History size={18} strokeWidth={2.5} />
           </div>
           <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-            Past Loops (History)
+            My Rides
           </span>
         </div>
         <ChevronRight size={16} className="opacity-40" />
@@ -136,7 +136,9 @@ export default function ProfileQuickActionsCard({
                 JSON of your own data: profile, phone, emergency contacts, rides
                 you hosted, memberships of rides you joined, messages you
                 sent, driver entries/votes, fare entries, route alerts,
-                rider reports you filed and people you blocked.
+                rider reports you filed, people you blocked, your warning
+                points/warnings/notifications/sanctions, waiting-list
+                entries and ride participation.
                 Other people&apos;s data, reactions and push-notification
                 keys are not included; the file lists exactly what is in
                 and out.
@@ -147,13 +149,11 @@ export default function ProfileQuickActionsCard({
         </button>
       )}
 
-      {/* Notifications: all six pushes (join alert to the host,
-          cancel alert to members, generic chat ping, departure
-          reminders, route-alert matches, host ride-update ping)
-          plus the local in-app chat alert share this one toggle, so
-          the label must cover all of them. Reminders are best-effort
-          and only sent when Loop's reminder scheduler is
-          configured/running. */}
+      {/* Notifications: ride pushes (join, cancel, update, generic
+          chat ping, departure reminders, route-alert matches) plus
+          trust/waitlist pushes (warning, report outcome, seat offer)
+          share this one toggle. All best-effort; reminders only when
+          Loop's reminder scheduler is configured/running. */}
       <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -168,7 +168,7 @@ export default function ProfileQuickActionsCard({
               Notifications
             </span>
             <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              Best-effort pushes: someone joins your ride, the host cancels or updates your ride, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), and route-alert matches
+              Best-effort pushes: someone joins your ride, the host cancels or updates your ride, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), route-alert matches, waiting-list seat offers, warnings and report outcomes
             </span>
           </span>
         </div>
@@ -193,7 +193,7 @@ export default function ProfileQuickActionsCard({
             type="button"
             role="switch"
             aria-checked={notifEnabled}
-            aria-label="Enable notifications: join alerts, ride-cancel and ride-update alerts, generic chat pings, best-effort departure reminders and route-alert matches"
+            aria-label="Enable notifications: join alerts, ride-cancel and ride-update alerts, generic chat pings, best-effort departure reminders, route-alert matches, waiting-list seat offers, warnings and report outcomes"
             aria-busy={notifBusy}
             disabled={notifBusy}
             onClick={onToggleNotifications}

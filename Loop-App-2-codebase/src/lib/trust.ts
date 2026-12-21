@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * Report-a-rider and block-a-person client helpers (20261129,
- * widened by 20261130).
+ * widened by 20261130, co-rider reports + warning points 20261134).
  *
  * The DB is the authority: user_reports / user_blocks are own-only
  * under RLS, self-report/self-block are rejected by CHECK, caps are
@@ -48,10 +48,10 @@ export const BLOCKS_PER_DAY = 20;
 export const MAX_BLOCKED_PEOPLE = 200;
 
 export const REPORT_HONEST_COPY =
-  "Reports are private — the other person won't see this. Loop reviews reports manually; submitting one doesn't guarantee action or a reply. Deleting an account doesn't erase reports about it: if they re-register with the same email within 62 days, the report applies to the new account (without your note). If you're in immediate danger, contact local emergency services first.";
+  "Reports are private — the other person won't see this. Only co-riders who actually took the ride together can report, up to 30 days after departure, and you can undo your report. If 5 different co-riders report the same person, Loop issues them a warning and tells each reporter action was taken; the owner may then ban them. Loop also reviews reports manually — submitting one doesn't guarantee action or a reply. Deleting an account doesn't erase reports about it: if they re-register with the same email within 62 days, the report applies to the new account (without your note). If you're in immediate danger, contact local emergency services first.";
 
 export const BLOCK_HONEST_COPY =
-  "They won't be notified. Neither of you will see or be able to join rides the other is in, and your phone numbers won't be shared with each other. If you're already in a ride together, you both lose that ride's chat while you're both in it — leave the ride separately if you need to. If they delete their account and re-register with the same email within 62 days, this block applies to the new account too.";
+  "They won't be notified, and Loop gives them no way to confirm you blocked them. Neither of you will see or be able to join rides the other is in, your phone numbers won't be shared with each other, and you won't see each other's fare-board posts or get push notifications about each other. If you're already in a ride together, you both lose that ride's chat while you're both in it — leave the ride separately if you need to. If they delete their account and re-register with the same email within 62 days, this block applies to the new account too.";
 
 export function isReportCategory(value: string): value is ReportCategory {
   return REPORT_CATEGORIES.some((c) => c.id === value);
@@ -82,7 +82,16 @@ export function mapTrustError(error: TrustErrorLike | null | undefined): string 
     return `You've sent ${REPORTS_PER_DAY} reports in the last 24 hours. Please try again later.`;
   }
   if (message.includes("already reported this person")) {
-    return "You've already reported this person recently. One report is enough — it's queued for best-effort manual review.";
+    return "You've already reported this person for this ride. You can undo that report instead.";
+  }
+  if (message.includes("only report a co-rider") || message.includes("actually rode with")) {
+    return "You can only report a co-rider from a ride you both took.";
+  }
+  if (message.includes("reports close 30 days")) {
+    return "Reports close 30 days after the ride departs.";
+  }
+  if (message.includes("after the ride departs")) {
+    return "You can report a co-rider after the ride departs.";
   }
   if (message.includes("too many people blocked")) {
     return `You've blocked ${BLOCKS_PER_DAY} people in the last 24 hours. Please try again later.`;
@@ -102,26 +111,170 @@ export async function submitUserReport(input: {
   category: ReportCategory;
   note?: string | null;
   loopId?: string | null;
-}): Promise<{ error: string | null }> {
+}): Promise<{ error: string | null; reportId?: string }> {
   const invalid = validateReportInput(input);
   if (invalid) return { error: invalid };
   if (input.reporterId === input.reportedId) return { error: "You can't report yourself." };
+  if (!input.loopId) {
+    return { error: "You can only report a co-rider from a ride you both took." };
+  }
   try {
-    const { error } = await supabase.from("user_reports").insert({
-      reporter_id: input.reporterId,
-      reported_id: input.reportedId,
-      category: input.category,
-      note: (input.note || "").trim() || null,
-      loop_id: input.loopId || null,
+    const { data, error } = await supabase.rpc("submit_report", {
+      p_reported_id: input.reportedId,
+      p_category: input.category,
+      p_note: (input.note || "").trim() || null,
+      p_loop_id: input.loopId,
     });
     if (error) {
       return {
         error: mapTrustError(error) || "Couldn't send the report. Please try again.",
       };
     }
-    return { error: null };
+    return { error: null, reportId: typeof data === "string" ? data : undefined };
   } catch {
     return { error: "Couldn't send the report. Please try again." };
+  }
+}
+
+export async function undoUserReport(reportId: string): Promise<{ error: string | null }> {
+  try {
+    const { data, error } = await supabase.rpc("undo_report", { p_report_id: reportId });
+    if (error || data !== true) {
+      return { error: "Couldn't undo this report — it may already be reviewed." };
+    }
+    return { error: null };
+  } catch {
+    return { error: "Couldn't undo this report. Please try again." };
+  }
+}
+
+export async function fetchMyActiveReport(
+  reportedId: string,
+  loopId: string | null | undefined
+): Promise<string | null> {
+  if (!loopId) return null;
+  try {
+    const { data, error } = await supabase.rpc("my_active_report", {
+      p_reported_id: reportedId,
+      p_loop_id: loopId,
+    });
+    if (error) return null;
+    return typeof data === "string" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface BlockedPerson {
+  user_id: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  blocked_at: string;
+}
+
+/** Own block list with names, for the unblock screen (20261133 RPC). */
+export async function fetchMyBlockedPeople(): Promise<BlockedPerson[]> {
+  try {
+    const { data, error } = await supabase.rpc("get_my_blocked_people");
+    if (error || !data) return [];
+    return data as BlockedPerson[];
+  } catch {
+    return [];
+  }
+}
+
+export interface TrustStatus {
+  active_points: number;
+  unacknowledged_warnings: number;
+  sanctioned: boolean;
+  unread_notifications: number;
+}
+
+export async function fetchMyTrustStatus(): Promise<TrustStatus | null> {
+  try {
+    const { data, error } = await supabase.rpc("my_trust_status");
+    if (error || !data || data.length === 0) return null;
+    return data[0] as TrustStatus;
+  } catch {
+    return null;
+  }
+}
+
+export interface UserNotification {
+  id: string;
+  kind: string;
+  loop_id: string | null;
+  payload: Record<string, unknown> | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export async function fetchMyNotifications(limit = 20): Promise<UserNotification[]> {
+  try {
+    const { data, error } = await supabase
+      .from("user_notifications")
+      .select("id, kind, loop_id, payload, read_at, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error || !data) return [];
+    return data as unknown as UserNotification[];
+  } catch {
+    return [];
+  }
+}
+
+export async function markNotificationsRead(ids?: string[]): Promise<void> {
+  try {
+    await supabase.rpc("mark_notifications_read", { p_ids: ids ?? null });
+  } catch {
+    // Best-effort: unread state is cosmetic, never block the UI on it.
+  }
+}
+
+export interface TrustWarning {
+  id: string;
+  points_at_warning: number;
+  source_kinds: string[];
+  created_at: string;
+  acknowledged_at: string | null;
+}
+
+export async function fetchMyWarnings(): Promise<TrustWarning[]> {
+  try {
+    const { data, error } = await supabase
+      .from("trust_warnings")
+      .select("id, points_at_warning, source_kinds, created_at, acknowledged_at")
+      .order("created_at", { ascending: false })
+      .limit(10);
+    if (error || !data) return [];
+    return data as TrustWarning[];
+  } catch {
+    return [];
+  }
+}
+
+export async function acknowledgeWarning(warningId: string): Promise<void> {
+  try {
+    await supabase.rpc("acknowledge_warning", { p_warning_id: warningId });
+  } catch {
+    // Best-effort.
+  }
+}
+
+/** Ask the server to dispatch pending notification pushes (outbox). */
+export async function dispatchNotificationPushes(accessToken?: string | null): Promise<void> {
+  try {
+    const token =
+      accessToken ??
+      (await supabase.auth.getSession()).data.session?.access_token;
+    if (!token) return;
+    accessToken = token;
+    await fetch("/api/notifications/dispatch", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  } catch {
+    // Push is best-effort; the in-app notification already exists.
   }
 }
 

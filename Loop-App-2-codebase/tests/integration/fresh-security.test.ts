@@ -162,10 +162,12 @@ describe.skipIf(!hasDb)("Fresh security DB fixes (20261127)", () => {
         SELECT id FROM public.get_display_profiles(ARRAY[${rider}]::uuid[])
       `;
       expect(display.length).toBe(0);
-      const canView = await tx<{ v: boolean }[]>`
-        SELECT public.can_view_display_profile(${rider}) AS v
+      // Public block/profile oracles are dropped (20261133); direct
+      // profile reads are self-only.
+      const direct = await tx<{ c: number }[]>`
+        SELECT count(*)::int AS c FROM public.profiles WHERE id = ${rider}
       `;
-      expect(canView[0].v).toBe(false);
+      expect(direct[0].c).toBe(0);
       await clearAuth(tx);
 
       // Former member who messaged, then left: host can still ban.
@@ -206,7 +208,7 @@ describe.skipIf(!hasDb)("Fresh security DB fixes (20261127)", () => {
         SELECT user_id, reg_no FROM public.get_loop_roster(${farLoop})
       `;
       expect(roster.length).toBeGreaterThan(0);
-      expect(roster.every((r) => r.reg_no === null)).toBe(true);
+      expect(roster.filter((r) => r.user_id !== rider).every((r) => r.reg_no === null)).toBe(true); // own row full
 
       // Near ride: full PII for members.
       await clearAuth(tx);
@@ -228,7 +230,7 @@ describe.skipIf(!hasDb)("Fresh security DB fixes (20261127)", () => {
         SELECT user_id, reg_no FROM public.get_loop_roster(${cancelledLoop})
       `;
       expect(roster.length).toBeGreaterThan(0);
-      expect(roster.every((r) => r.reg_no === null)).toBe(true);
+      expect(roster.filter((r) => r.user_id !== rider).every((r) => r.reg_no === null)).toBe(true); // own row full
 
       // Pins: shared before the late joiner joined are invisible to them;
       // ordinary history and the host's view are unaffected.

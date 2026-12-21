@@ -57,6 +57,7 @@ const fixtures = {
 function chain(result: unknown) {
   const c: Record<string, unknown> = {};
   c.eq = vi.fn(() => c);
+  c.in = vi.fn(() => c);
   c.order = vi.fn(() => c);
   c.limit = vi.fn(() => c);
   c.maybeSingle = vi.fn(() => Promise.resolve(result));
@@ -84,6 +85,7 @@ vi.mock("@supabase/supabase-js", () => ({
         select: vi.fn(() => {
           if (table === "loops") return chain({ data: fixtures.loop, error: null });
           if (table === "loop_members") return chain({ data: fixtures.members, error: null });
+          if (table === "user_blocks") return chain({ data: [], error: null });
           return chain({ data: fixtures.lastMessage, error: null });
         }),
       })),

@@ -26,14 +26,12 @@ const listRows = [
     content: "Leaving from the main gate now",
     created_at: nowIso(4),
     user_id: "rider-2",
-    profiles: [{ display_name: "Alex" }],
   },
   {
     loop_id: "loop-2",
     content: "Location shared: https://maps.google.com/maps?q=16.5,80.6",
     created_at: nowIso(9),
     user_id: "rider-3",
-    profiles: [{ display_name: "Priya" }],
   },
 ];
 
@@ -65,7 +63,16 @@ vi.mock("@/lib/supabase", () => {
       from: vi.fn(() => createQueryChain()),
       channel: vi.fn(() => mockChannel),
       removeChannel: vi.fn(),
-      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      rpc: vi.fn((fn: string) =>
+        Promise.resolve(
+          fn === "get_display_profiles"
+            ? { data: [
+                { id: "rider-2", display_name: "Alex", avatar_url: null, is_student_verified: true },
+                { id: "rider-3", display_name: "Priya", avatar_url: null, is_student_verified: true },
+              ], error: null }
+            : { data: [], error: null }
+        )
+      ),
     },
   };
 });

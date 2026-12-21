@@ -24,6 +24,8 @@ interface MessageActionModalProps {
   onClose: () => void;
   onStartEdit: (msg: Message) => void;
   onDeleteMessage: (msgId: string) => void;
+  /** False once chat closes; deleting your own message stays allowed. */
+  canEdit?: boolean;
 }
 
 export function MessageActionModal({
@@ -40,6 +42,7 @@ export function MessageActionModal({
   onClose,
   onStartEdit,
   onDeleteMessage,
+  canEdit = true,
 }: MessageActionModalProps) {
   const modalRef = useModalA11y(Boolean(actionMenuMsg), onClose);
   if (!actionMenuMsg) return null;
@@ -88,7 +91,8 @@ export function MessageActionModal({
         {/* Actions List */}
         <div className="space-y-2">
           {/* Edit Message - Only for message owner and not location/return message */}
-          {actionMenuMsg.user_id === sessionUserId &&
+          {canEdit &&
+            actionMenuMsg.user_id === sessionUserId &&
             !getMapsUrlFromMessage(actionMenuMsg.content) &&
             !parseReturnTripMessage(actionMenuMsg.content).isReturn && (
               <button

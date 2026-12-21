@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Ban, Flag } from "lucide-react";
+import { Ban, Flag, Undo2 } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import {
   BLOCK_HONEST_COPY,
@@ -9,8 +9,11 @@ import {
   REPORT_HONEST_COPY,
   REPORT_NOTE_MAX_LENGTH,
   blockUser,
+  dispatchNotificationPushes,
+  fetchMyActiveReport,
   fetchMyBlockedIds,
   submitUserReport,
+  undoUserReport,
   unblockUser,
   type ReportCategory,
 } from "@/lib/trust";
@@ -18,16 +21,17 @@ import {
 /**
  * Report / block actions for another rider, shown in the member
  * profile modal (reached from ride details, passenger list and chat).
- * Copy is deliberately honest: reports enter a best-effort admin
- * review queue with no SLA or promised outcome, and blocking is
- * mutual member-level separation that does not eject anyone from a
- * ride already shared (both sides lose that ride's chat instead).
+ * Reports are co-rider only (both present at departure), open for
+ * 30 days after departure, undoable, and 5 distinct reporters issue a
+ * warning (20261134). Blocking is secret: no notification and no
+ * oracle to confirm it.
  */
 export default function TrustActions({
   currentUserId,
   targetUserId,
   targetName,
   loopId,
+  departureTime,
   isDark,
   mutedText,
 }: {
@@ -35,6 +39,7 @@ export default function TrustActions({
   targetUserId: string;
   targetName: string;
   loopId?: string | null;
+  departureTime?: string | null;
   isDark: boolean;
   mutedText: string;
 }) {
@@ -44,16 +49,31 @@ export default function TrustActions({
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [category, setCategory] = useState<ReportCategory | "">("");
   const [note, setNote] = useState("");
+  const [myReportId, setMyReportId] = useState<string | null>(null);
+
+  const departureMs = departureTime ? new Date(departureTime).getTime() : NaN;
+  const reportWindow: "open" | "too-early" | "closed" | "unknown" = !loopId
+    ? "unknown"
+    : !Number.isFinite(departureMs)
+      ? "unknown"
+      : Date.now() < departureMs
+        ? "too-early"
+        : Date.now() > departureMs + 30 * 24 * 60 * 60 * 1000
+          ? "closed"
+          : "open";
 
   useEffect(() => {
     let cancelled = false;
     fetchMyBlockedIds(currentUserId).then((ids) => {
       if (!cancelled) setBlocked(ids.includes(targetUserId));
     });
+    fetchMyActiveReport(targetUserId, loopId).then((id) => {
+      if (!cancelled) setMyReportId(id);
+    });
     return () => {
       cancelled = true;
     };
-  }, [currentUserId, targetUserId]);
+  }, [currentUserId, targetUserId, loopId]);
 
   const cardClass = `w-full p-3.5 border rounded-2xl text-left space-y-3 ${
     isDark ? "bg-[#121214] border-[#27272A]" : "bg-zinc-50 border-[#E4E4E7]"
@@ -70,7 +90,7 @@ export default function TrustActions({
       return;
     }
     setBusy(true);
-    const { error } = await submitUserReport({
+    const { error, reportId } = await submitUserReport({
       reporterId: currentUserId,
       reportedId: targetUserId,
       category,
@@ -85,7 +105,22 @@ export default function TrustActions({
     setShowReport(false);
     setCategory("");
     setNote("");
-    toast.success("Report sent. It's queued for best-effort manual review — no timeline, action or reply is guaranteed.");
+    if (reportId) setMyReportId(reportId);
+    void dispatchNotificationPushes();
+    toast.success("Report sent privately. You can undo it from here. If 5 different co-riders report them, Loop issues a warning and tells you action was taken.");
+  };
+
+  const handleUndoReport = async () => {
+    if (!myReportId) return;
+    setBusy(true);
+    const { error } = await undoUserReport(myReportId);
+    setBusy(false);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    setMyReportId(null);
+    toast.success("Report undone. It no longer counts.");
   };
 
   const handleBlock = async () => {
@@ -99,7 +134,7 @@ export default function TrustActions({
     setBlocked(true);
     setConfirmBlock(false);
     toast.success(
-      `Blocked ${targetName}. Neither of you can see or join rides the other is in; if you're already in a ride together, you both lose that chat.`
+      `Blocked ${targetName}. They aren't notified and can't confirm it was you. Neither of you can see or join rides the other is in.`
     );
   };
 
@@ -164,7 +199,29 @@ export default function TrustActions({
         )}
       </div>
 
-      {showReport && (
+      {myReportId && (
+        <div className="space-y-2" role="status">
+          <p className="text-xs font-medium leading-relaxed opacity-90">
+            You&apos;ve reported {targetName} for this ride. It&apos;s private.
+          </p>
+          <button type="button" className={secondaryBtn} disabled={busy} onClick={handleUndoReport}>
+            <Undo2 size={14} strokeWidth={2.5} />
+            <span>{busy ? "Undoing…" : "Undo report"}</span>
+          </button>
+        </div>
+      )}
+
+      {showReport && !myReportId && reportWindow !== "open" && (
+        <p className="text-xs font-medium leading-relaxed opacity-90" role="status">
+          {reportWindow === "too-early"
+            ? "You can report a co-rider after the ride departs — reports are only for people who actually took the ride together."
+            : reportWindow === "closed"
+              ? "Reports for this ride closed 30 days after departure."
+              : "Open this profile from a ride you took together to report a co-rider. Blocking works from anywhere."}
+        </p>
+      )}
+
+      {showReport && !myReportId && reportWindow === "open" && (
         <div className="space-y-2.5">
           <label className={`text-[10px] font-black uppercase tracking-wider block ${mutedText}`}>
             Why are you reporting {targetName}?

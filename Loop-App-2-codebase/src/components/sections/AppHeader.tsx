@@ -310,7 +310,7 @@ export default function AppHeader() {
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors`}
                   >
                     <History size={15} className="text-purple-400" />
-                    <span>Past Loops (History)</span>
+                    <span>My Rides</span>
                   </button>
 
                   <button

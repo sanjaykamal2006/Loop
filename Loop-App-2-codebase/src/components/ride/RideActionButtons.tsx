@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowLeft, Share2, Edit3, Repeat, ShieldAlert, Trash2, LogOut as LeaveIcon, MessageSquare } from "lucide-react";
 import type { Loop, ThemeClasses } from "@/lib/types";
+import { chatReadOnlyMessage } from "@/lib/rideState";
 
 interface RideActionButtonsProps {
   loop: Loop;
@@ -24,6 +25,10 @@ interface RideActionButtonsProps {
   onLeaveLoop: () => void;
   onBackToHistory: () => void;
   theme: ThemeClasses;
+  /** Members other than host, for late-cancel warning copy. */
+  otherMemberCount?: number;
+  /** Ride full (incl. reserved waitlist offers) for a non-member. */
+  isFullForViewer?: boolean;
 }
 
 export function RideActionButtons({
@@ -46,6 +51,8 @@ export function RideActionButtons({
   onLeaveLoop,
   onBackToHistory,
   theme,
+  otherMemberCount = 0,
+  isFullForViewer = false,
 }: RideActionButtonsProps) {
   const { isDark, isPaper, border, cardBg } = theme;
 
@@ -65,7 +72,7 @@ export function RideActionButtons({
             } rounded-[22px] text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-transform flex items-center justify-center gap-2 shadow-sm cursor-pointer`}
           >
             <MessageSquare size={16} />
-            View Chat (Read-Only)
+            {chatReadOnlyMessage(loop) ? "View Chat (Read-Only)" : "Open Chat"}
           </button>
         )}
         <button
@@ -76,7 +83,7 @@ export function RideActionButtons({
           } rounded-[22px] text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-transform flex items-center justify-center gap-2 shadow-sm cursor-pointer`}
         >
           <ArrowLeft size={16} />
-          Back to Ride History
+          Back to My Rides
         </button>
       </div>
     );
@@ -86,7 +93,7 @@ export function RideActionButtons({
     <div className="flex flex-col gap-2 pt-1">
       {loop.is_female_only && !isJoined && (
         <p className="text-[10px] text-center text-pink-400 font-bold px-2 py-0.5">
-          Female-Only Ride: Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
+          Female-Only Ride: Gender is self-reported, editable in Profile, shown to co-riders only in the last 2 days before the ride, and not verified by Loop.
         </p>
       )}
 
@@ -103,7 +110,7 @@ export function RideActionButtons({
             : "bg-[#881337] text-white shadow-lg shadow-[#881337]/20"
         } font-black rounded-[22px] text-[11px] uppercase tracking-[0.2em] disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer`}
       >
-        {isJoining ? "Joining..." : isJoined ? "Open Chat" : "Join Loop"}
+        {isJoining ? "Joining..." : isJoined ? "Open Chat" : isFullForViewer ? "Ride Full — See Waiting List Below" : "Join Loop"}
       </button>
 
       {/* Share invite link to this exact ride */}
@@ -172,6 +179,15 @@ export function RideActionButtons({
           <div className="space-y-2 animate-fade-in" role="alertdialog" aria-label="Confirm cancel ride">
             <p className={`text-[11px] font-bold text-center px-2 ${isDark ? "text-zinc-300" : "text-stone-700"}`}>
               Cancel this ride for everyone? Loop will try to push-notify joined members who have notifications on, but delivery isn&apos;t guaranteed — tell them yourself too. This can&apos;t be undone.
+              {otherMemberCount > 0 &&
+              new Date(loop.departure_time).getTime() - Date.now() <= 2 * 60 * 60 * 1000 ? (
+                <>
+                  {" "}
+                  Cancelling within 2 hours of departure (or after) with
+                  riders joined gives you 1 warning point — 3 points trigger
+                  a warning.
+                </>
+              ) : null}
             </p>
           <div className="flex gap-2">
             <button

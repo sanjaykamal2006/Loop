@@ -20,7 +20,9 @@ export const dynamic = "force-dynamic";
  * match the profile UI copy: own profile, phone, emergency contacts,
  * hosted rides, joined-ride memberships, messages sent,
  * trusted-driver entries/votes/reports, fare entries, route alerts,
- * rider reports you filed, people you blocked, and push
+ * rider reports you filed, people you blocked, your warning
+ * points/warnings/notifications/sanctions, waiting-list entries,
+ * ride participation ledger, and push
  * subscription metadata (never endpoint/keys). Other people's rows
  * (including reports about you and blocks against you),
  * reactions, and avatar image files are excluded.
@@ -172,6 +174,12 @@ export async function GET(req: NextRequest) {
       userReportsFiled,
       userBlocksMade,
       chatReadState,
+      trustEvents,
+      trustWarnings,
+      userNotifications,
+      userSanctions,
+      rideWaitlist,
+      rideParticipationLedger,
     ] = await Promise.all([
       fetchAll("profile", (from, to) =>
         admin.from("profiles").select("*").eq("id", userId).range(from, to)
@@ -307,13 +315,64 @@ export async function GET(req: NextRequest) {
         userId,
         "last_read_at"
       ),
+      // Own trust rows (20261134/35). Actor ids on trust events are
+      // other people's ids; the kind/points/dates are the subject's
+      // own moderation record, so actor_id is stripped below.
+      fetchAll("trust events", (from, to) =>
+        admin
+          .from("trust_events")
+          .select("id, kind, points, loop_id, created_at, expires_at, consumed_at, retracted_at")
+          .eq("subject_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("trust warnings", (from, to) =>
+        admin
+          .from("trust_warnings")
+          .select("*")
+          .eq("subject_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("notifications", (from, to) =>
+        admin
+          .from("user_notifications")
+          .select("id, kind, loop_id, payload, read_at, created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("sanctions", (from, to) =>
+        admin
+          .from("user_sanctions")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("ride waitlist", (from, to) =>
+        admin
+          .from("ride_waitlist")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("ride participation ledger", (from, to) =>
+        admin
+          .from("ride_participation")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
     ]);
 
     const exportedAt = new Date();
     const payload = {
       exported_at: exportedAt.toISOString(),
       scope:
-        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, route alerts you set, rider reports you filed, people you blocked, and push-subscription metadata.",
+        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, route alerts you set, rider reports you filed, people you blocked, your warning points/warnings/notifications/sanctions, waiting-list entries, ride participation ledger, and push-subscription metadata.",
       excluded: [
         "Other people's profiles, phone numbers, and messages",
         "Rider reports about you and blocks against you (only reports you filed and blocks you made are included)",
@@ -345,6 +404,12 @@ export async function GET(req: NextRequest) {
       route_alerts: routeAlerts,
       user_reports_you_filed: userReportsFiled,
       user_blocks_you_made: userBlocksMade,
+      trust_events_about_you: trustEvents,
+      trust_warnings: trustWarnings,
+      notifications: userNotifications,
+      sanctions: userSanctions,
+      ride_waitlist: rideWaitlist,
+      ride_participation_ledger: rideParticipationLedger,
     };
 
     const filename = `loop-my-data-${exportedAt.toISOString().slice(0, 10)}.json`;

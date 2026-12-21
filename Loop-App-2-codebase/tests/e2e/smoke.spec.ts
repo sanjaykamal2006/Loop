@@ -125,7 +125,7 @@ test.describe('LOOP Mobile E2E Smoke Tests', () => {
     const completeProfileHeading = page.getByRole('heading', { name: /complete profile/i });
     if (await completeProfileHeading.isVisible()) {
       await page.getByPlaceholder(/your name/i).fill('E2E Student');
-      await page.getByPlaceholder(/e\.g\. Google, VIT-AP/i).fill('VIT-AP');
+      await page.getByPlaceholder(/e\.g\. 24MIC7119/i).fill('24MIC7130');
       await page.getByRole('button', { name: /^male$/i }).click();
       await page.getByRole('button', { name: /save & continue/i }).click();
     }

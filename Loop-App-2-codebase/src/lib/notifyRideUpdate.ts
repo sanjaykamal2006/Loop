@@ -17,6 +17,7 @@
 import { logger } from "./logger";
 import { checkRateLimit, releaseRateLimit } from "./rateLimit";
 import { sendWebPushNotification } from "./webPush";
+import { filterRecipientsNotBlockedWithActor } from "./blockPairs";
 import {
   RIDE_UPDATE_PUSH_CAP_WINDOW_MS,
   buildRideUpdatePushPayload,
@@ -39,8 +40,13 @@ export async function dispatchRideUpdatePush(args: {
   kind: RideAnnouncementKind;
   phoneSharingReset: boolean;
   recipientIds: string[];
+  /** Host: recipients in a block pair with them are never pinged. */
+  actorId?: string | null;
 }): Promise<RideUpdatePushResult> {
-  const recipientIds = Array.from(new Set(args.recipientIds));
+  const recipientIds = await filterRecipientsNotBlockedWithActor(
+    args.actorId,
+    Array.from(new Set(args.recipientIds))
+  );
   if (recipientIds.length === 0) {
     return {
       notified: false,

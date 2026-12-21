@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
 import { useLoop } from "@/lib/LoopContext";
-import { MapPin, Clock, XCircle, CheckCircle2, Shield, Repeat, Users } from "lucide-react";
+import { Hourglass, MapPin, Clock, XCircle, CheckCircle2, Shield, Repeat, Users } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import type { LoopMember } from "@/lib/types";
 import UserProfileModal, { UserProfileData } from "./UserProfileModal";
@@ -17,7 +17,16 @@ import { FareSplitterCard } from "@/components/ride/FareSplitterCard";
 import { PassengerList } from "@/components/ride/PassengerList";
 import { PhoneShareToggle } from "@/components/ride/PhoneShareToggle";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
-import { isRideInProgress, isRidePast } from "@/lib/rideState";
+import { chatReadOnlyMessage, isRideInProgress, isRidePast } from "@/lib/rideState";
+import {
+  WAITLIST_COPY,
+  claimWaitlistSeat,
+  fetchWaitlistStatus,
+  joinWaitlist,
+  leaveWaitlist,
+  type WaitlistStatus,
+} from "@/lib/waitlist";
+import { dispatchNotificationPushes } from "@/lib/trust";
 import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { purposeLabel, vehicleLabel } from "@/lib/loopFeed";
 import { Ban, Undo2 } from "lucide-react";
@@ -101,7 +110,7 @@ export default function RideDetailsView() {
             display_name: profile.display_name || selectedLoop.creator?.display_name || "You",
             avatar_url: profile.avatar_url || selectedLoop.creator?.avatar_url,
             gender: profile.gender || "",
-            reg_no: profile.reg_no || selectedLoop.creator?.reg_no,
+            reg_no: profile.reg_no,
             bio: profile.bio,
             phone_number: profile.phone_number,
             is_student_verified: profile.is_student_verified,
@@ -125,6 +134,9 @@ export default function RideDetailsView() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<{ userId: string; name: string } | null>(null);
   const [bannedMembers, setBannedMembers] = useState<BannedMember[]>([]);
+  const [waitlist, setWaitlist] = useState<WaitlistStatus | null>(null);
+  const [waitlistBusy, setWaitlistBusy] = useState(false);
+  const [noShowMarks, setNoShowMarks] = useState<ReadonlySet<string>>(new Set());
   // Viewer's DB-confirmed per-ride phone consent, tagged with its ride
   // so a stale value from another ride is never used (null = unloaded).
   const [viewerPhoneSharing, setViewerPhoneSharing] = useState<{
@@ -376,6 +388,102 @@ export default function RideDetailsView() {
     }
   }, [selectedLoop, session?.user?.id, userLoops, fetchBannedMembers]);
 
+  const refreshWaitlist = useCallback(async (loopId: string) => {
+    const status = await fetchWaitlistStatus(loopId);
+    if (status) setWaitlist(status);
+    return status;
+  }, []);
+
+  useEffect(() => {
+    if (!selectedLoop?.id) return;
+    void refreshWaitlist(selectedLoop.id);
+  }, [selectedLoop?.id, loopMembers.length, refreshWaitlist]);
+
+  const departureMs = selectedLoop ? new Date(selectedLoop.departure_time).getTime() : NaN;
+  const canMarkNoShow = Boolean(
+    selectedLoop &&
+      (selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id)) &&
+      Number.isFinite(departureMs) &&
+      nowMs >= departureMs &&
+      nowMs <= departureMs + 7 * 24 * 60 * 60 * 1000 &&
+      selectedLoop.status !== "cancelled"
+  );
+
+  useEffect(() => {
+    if (!selectedLoop?.id || !canMarkNoShow) {
+      setNoShowMarks(new Set());
+      return;
+    }
+    let cancelled = false;
+    supabase
+      .rpc("my_no_show_marks", { p_loop_id: selectedLoop.id })
+      .then(({ data, error }) => {
+        if (!cancelled && !error && data) {
+          setNoShowMarks(new Set(data.map((r) => r.user_id)));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLoop?.id, canMarkNoShow]);
+
+  const toggleNoShow = async (userId: string, marked: boolean) => {
+    if (!selectedLoop) return;
+    const { data, error } = marked
+      ? await supabase.rpc("unmark_no_show", { p_loop_id: selectedLoop.id, p_user_id: userId })
+      : await supabase.rpc("mark_no_show", { p_loop_id: selectedLoop.id, p_user_id: userId });
+    if (error || data !== true) {
+      toast.error(
+        error?.message?.toLowerCase().includes("already marked")
+          ? "You already marked this rider as a no-show recently — the same pair only scores once in 180 days."
+          : marked
+            ? "Couldn't undo the no-show mark."
+            : "Couldn't mark no-show. Only the host can, within 7 days after departure, for riders who were in the ride at departure."
+      );
+      return;
+    }
+    setNoShowMarks((prev) => {
+      const next = new Set(prev);
+      if (marked) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+    void dispatchNotificationPushes(session?.access_token);
+    toast.success(
+      marked
+        ? "No-show mark undone — the warning point was removed."
+        : "Marked as no-show (1 warning point; 3 points trigger a warning). Tap again to undo."
+    );
+  };
+
+  const waitlistAction = async (action: "join" | "leave" | "claim") => {
+    if (!selectedLoop || waitlistBusy) return;
+    setWaitlistBusy(true);
+    const { error } =
+      action === "join"
+        ? await joinWaitlist(selectedLoop.id)
+        : action === "leave"
+          ? await leaveWaitlist(selectedLoop.id)
+          : await claimWaitlistSeat(selectedLoop.id);
+    setWaitlistBusy(false);
+    if (error) {
+      toast.error(error);
+      void refreshWaitlist(selectedLoop.id);
+      return;
+    }
+    void dispatchNotificationPushes(session?.access_token);
+    if (action === "claim") {
+      toast.success("Seat claimed — you're in this ride.");
+      fetchLoops(true);
+      fetchLoopMembers(selectedLoop.id);
+    } else if (action === "join") {
+      toast.success("You're on the waiting list. If a seat opens, the first person waiting gets 15 minutes to claim it.");
+    } else {
+      toast.success("Left the waiting list.");
+    }
+    void refreshWaitlist(selectedLoop.id);
+  };
+
   const enterChat = () => {
     if (!selectedLoop) return;
     setChatSource("ride-details");
@@ -514,7 +622,10 @@ export default function RideDetailsView() {
               <h4 className="text-xs font-black uppercase tracking-wider">
                 {selectedLoop.status === 'cancelled' ? 'Ride Cancelled' : 'Ride Completed'}
               </h4>
-              <p className={`text-[10px] font-bold ${mutedText}`}>Archived ride — chat is read-only for members</p>
+              <p className={`text-[10px] font-bold ${mutedText}`}>
+                {chatReadOnlyMessage(selectedLoop, nowMs) ??
+                  "Chat stays open until 1 day after departure."}
+              </p>
             </div>
           </div>
           <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${selectedLoop.status === 'cancelled' ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
@@ -532,7 +643,7 @@ export default function RideDetailsView() {
           <div className="flex-1 min-w-0">
             <span className="text-xs font-black uppercase tracking-wider text-pink-400">Female-Only Ride</span>
             <p className="text-[10px] text-pink-300/80 font-medium leading-relaxed mt-0.5">
-              Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
+              Gender is self-reported, editable in Profile, shown to co-riders only in the last 2 days before the ride, and not verified by Loop.
             </p>
           </div>
         </div>
@@ -688,7 +799,93 @@ export default function RideDetailsView() {
         theme={theme}
         viewerPhoneShared={viewerPhoneShared}
         nowMs={nowMs}
+        canMarkNoShow={canMarkNoShow}
+        noShowMarks={noShowMarks}
+        onToggleNoShow={toggleNoShow}
       />
+      {canMarkNoShow && (
+        <p className={`text-[11px] font-medium px-1 ${mutedText}`}>
+          Host: mark anyone who didn&apos;t show up. A no-show is 1 warning
+          point for them (3 points = warning); the same host–rider pair only
+          scores once in 180 days, and you can undo a mark.
+        </p>
+      )}
+
+      {/* Waiting list for full rides (20261135) */}
+      {!isPast && waitlist && (waitlist.is_full || waitlist.my_status || (isCreator && (waitlist.queue_count ?? 0) > 0)) && (
+        <div className={`p-4 ${cardBg} border ${border} rounded-[28px] space-y-2.5`} data-testid="waitlist-card">
+          <div className="flex items-center gap-2">
+            <Hourglass size={14} className="text-amber-400" strokeWidth={2.5} />
+            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
+              Waiting list
+            </p>
+          </div>
+          {isCreator ? (
+            <p className="text-xs font-medium leading-relaxed">
+              {waitlist.queue_count ?? 0} student
+              {(waitlist.queue_count ?? 0) === 1 ? " is" : "s are"} waiting for a
+              seat. When one opens, the first eligible person gets it held for
+              15 minutes to claim. You don&apos;t see who is waiting.
+            </p>
+          ) : waitlist.my_status === "offered" ? (
+            <>
+              <p className="text-xs font-bold leading-relaxed" role="status">
+                A seat opened and is held for you
+                {waitlist.offer_expires_at
+                  ? ` until ${new Date(waitlist.offer_expires_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`
+                  : " for 15 minutes"}
+                . Claim it before the hold expires.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={waitlistBusy}
+                  onClick={() => waitlistAction("claim")}
+                  className="flex-1 min-h-[44px] rounded-2xl bg-[#FFC554] text-black text-[11px] font-black uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50"
+                >
+                  {waitlistBusy ? "Claiming…" : "Claim seat"}
+                </button>
+                <button
+                  type="button"
+                  disabled={waitlistBusy}
+                  onClick={() => waitlistAction("leave")}
+                  className={`flex-1 min-h-[44px] rounded-2xl border ${border} text-[11px] font-black uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50`}
+                >
+                  Give up seat
+                </button>
+              </div>
+            </>
+          ) : waitlist.my_status === "waiting" ? (
+            <>
+              <p className="text-xs font-medium leading-relaxed" role="status">
+                You&apos;re #{waitlist.my_position ?? "—"} in line. If a seat
+                opens, the first person waiting gets 15 minutes to claim it —
+                we&apos;ll notify you in-app and try a push.
+              </p>
+              <button
+                type="button"
+                disabled={waitlistBusy}
+                onClick={() => waitlistAction("leave")}
+                className={`w-full min-h-[44px] rounded-2xl border ${border} text-[11px] font-black uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50`}
+              >
+                Leave waiting list
+              </button>
+            </>
+          ) : !isJoined ? (
+            <>
+              <p className="text-xs font-medium leading-relaxed">{WAITLIST_COPY}</p>
+              <button
+                type="button"
+                disabled={waitlistBusy}
+                onClick={() => waitlistAction("join")}
+                className="w-full min-h-[44px] rounded-2xl bg-[#FFC554] text-black text-[11px] font-black uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50"
+              >
+                {waitlistBusy ? "Joining…" : "Join waiting list"}
+              </button>
+            </>
+          ) : null}
+        </div>
+      )}
 
       {/* Bottom Action Buttons */}
       <RideActionButtons
@@ -719,6 +916,8 @@ export default function RideDetailsView() {
         onLeaveLoop={() => leaveLoop(selectedLoop.id)}
         onBackToHistory={() => setView("past-loops")}
         theme={theme}
+        otherMemberCount={Math.max(0, loopMembers.length - 1)}
+        isFullForViewer={Boolean(waitlist?.is_full && !isJoined && !isCreator)}
       />
 
       {/* Banned members (host only): removal bans permanently until lifted */}
@@ -801,7 +1000,7 @@ export default function RideDetailsView() {
         </div></ModalPortal>
       )}
 
-      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} />
+      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} />
 
       {selectedLoop && (
         <EditLoopModal

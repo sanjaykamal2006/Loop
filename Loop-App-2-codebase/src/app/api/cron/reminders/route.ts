@@ -165,6 +165,7 @@ export async function POST(request: NextRequest) {
           kind,
           memberIds: Array.from(memberIds),
           nowMs,
+          hostId: ride.creator_id,
         });
         claimed += result.claimed;
         sent += result.sent;

@@ -22,6 +22,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { logger } from "./logger";
 import { sendWebPushNotification } from "./webPush";
+import { filterRecipientsNotBlockedWithActor } from "./blockPairs";
 import {
   buildReminderPushPayload,
   buildRouteAlertPushPayload,
@@ -49,8 +50,14 @@ export async function dispatchDepartureReminder(args: {
   kind: ReminderKind;
   memberIds: string[];
   nowMs?: number;
+  /** Host: members in a block pair with them get no reminder. */
+  hostId?: string | null;
 }): Promise<ReminderDispatchResult> {
-  const memberIds = Array.from(new Set(args.memberIds.filter(Boolean)));
+  const memberIds = await filterRecipientsNotBlockedWithActor(
+    args.hostId,
+    Array.from(new Set(args.memberIds.filter(Boolean))),
+    args.adminClient
+  );
   if (memberIds.length === 0) return { claimed: 0, sent: 0, failed: 0 };
 
   const { data: claimedRows, error: claimError } = await args.adminClient
