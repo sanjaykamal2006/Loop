@@ -52,8 +52,21 @@ function makePastLoop(overrides: Record<string, unknown> = {}) {
 }
 
 describe("PastLoopsView (My Rides)", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    // clearAllMocks does not remove implementations: a per-test
+    // supabase.from mockImplementation (future/past rows) would leak
+    // into later tests and break the empty state under any test
+    // order. Restore the default empty-table behaviour every test.
+    const mod = await import("@/lib/supabase");
+    const fromMock = (mod as any).supabase.from as ReturnType<typeof vi.fn>;
+    fromMock.mockImplementation(() => {
+      const q: any = { select: vi.fn(() => q), eq: vi.fn(() => q), in: vi.fn(() => q),
+        then: (resolve: any, reject: any) => Promise.resolve({ data: [], error: null }).then(resolve, reject) };
+      return q;
+    });
+    const rpcMock = (mod as any).supabase.rpc as ReturnType<typeof vi.fn>;
+    rpcMock.mockImplementation(() => Promise.resolve({ data: [], error: null }));
     localStorage.clear();
     mockUseLoop.mockReturnValue({ ...baseContext, setView: interactions.setView, setSelectedLoop: interactions.setSelectedLoop, setChatSource: interactions.setChatSource, formatTime: interactions.formatTime });
   });

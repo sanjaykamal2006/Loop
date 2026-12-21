@@ -106,3 +106,23 @@ marked counted), waitlist queue position ties (clock_timestamp default).
 - Pre-existing open items unchanged: `REMINDERS_CRON_SECRET` in Vercel
   unconfirmed; supabase_admin default privileges; Sanjay's Loop password
   change via secure card still outstanding (value never recorded).
+
+## CI fix (PR #27, run 50846823394)
+
+Test & Build failed in 2m20s; the error annotation anchors to step 10
+(Run Unit & Component Tests; lint = step 8, verified via annotation
+anchors), so coverage/migrations/DB/build/e2e never ran in CI. All CI
+steps pass locally in order (verify:deps, secrets 377 files, lint
+0 errors/63 warnings, typecheck, unit 862/67 skipped, coverage exit 0
+at 72.18/61.91/72.13/73.90 vs thresholds 64/54/61/66, fresh-DB
+migrations 58/58 + test:db 67/67 on local PostgreSQL 16, build and
+e2e 13/13 with CI dummy env; fresh-checkout `npm ci` + unit also pass).
+The unit suite contained reproduced order-dependent flakes, fixed
+test-only: PastLoopsView per-test `supabase.from` mockImplementation
+leaked past `clearAllMocks` (empty-state failure under shuffle seeds
+3/7), validate-email tests relied on another test setting
+`SUPABASE_SERVICE_ROLE_KEY` (503 instead of 403 when run first), and
+logger telemetry-handler registration starved the diagnostic buffer
+under shuffle. After the fix the affected files pass normal order and
+shuffle seeds 2/3/7/8. PG17-only DB behaviour remains untested locally
+(local scratch is PG16); CI rerun is the PG17 check.

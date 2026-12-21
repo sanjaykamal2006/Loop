@@ -545,6 +545,11 @@ describe("API Routes Test Suite", () => {
     });
 
     it("denies an external login that is not whitelisted (revocation cuts existing accounts)", async () => {
+      // Self-contained env: without the service key the route fails
+      // closed with 503, so this must not rely on an earlier test (or
+      // another file in the same worker) having set it.
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       const { POST } = await import("@/app/api/auth/validate-email/route");
       const req = new NextRequest("http://localhost/api/auth/validate-email", {
         method: "POST",
@@ -581,6 +586,8 @@ describe("API Routes Test Suite", () => {
     });
 
     it("rejects non-institutional emails not in whitelist with 403", async () => {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       const { POST } = await import("@/app/api/auth/validate-email/route");
       const req = new NextRequest("http://localhost/api/auth/validate-email", {
         method: "POST",
