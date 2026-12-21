@@ -68,6 +68,8 @@ export interface Message {
 
 export interface LoopMember {
   user_id: string;
+  /** Per-ride phone consent (round 5); absent when the roster source doesn't carry it. */
+  phone_shared?: boolean | null;
   profiles: {
     display_name: string;
     gender?: string | null;

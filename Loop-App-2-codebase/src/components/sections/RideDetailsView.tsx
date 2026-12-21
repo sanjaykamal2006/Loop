@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
 import { useLoop } from "@/lib/LoopContext";
@@ -12,9 +12,10 @@ import EditLoopModal from "./EditLoopModal";
 import { triggerHaptic } from "@/lib/haptics";
 import { formatDepartureFull } from "@/lib/dateFormatter";
 import { LRUCache } from "@/lib/cache";
-import { openWhatsApp } from "@/lib/whatsapp";
+import { buildRideInviteUrl, shareRideInvite } from "@/lib/rideLink";
 import { FareSplitterCard } from "@/components/ride/FareSplitterCard";
 import { PassengerList } from "@/components/ride/PassengerList";
+import { PhoneShareToggle } from "@/components/ride/PhoneShareToggle";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
 import { isRideInProgress, isRidePast } from "@/lib/rideState";
 import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
@@ -122,6 +123,17 @@ export default function RideDetailsView() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<{ userId: string; name: string } | null>(null);
   const [bannedMembers, setBannedMembers] = useState<BannedMember[]>([]);
+  // Viewer's DB-confirmed per-ride phone consent, tagged with its ride
+  // so a stale value from another ride is never used (null = unloaded).
+  const [viewerPhoneSharing, setViewerPhoneSharing] = useState<{
+    loopId: string;
+    shared: boolean;
+  } | null>(null);
+  const viewerPhoneSharedRef = useRef<{ loopId: string; shared: boolean } | null>(null);
+  const viewerPhoneShared =
+    viewerPhoneSharing && selectedLoop && viewerPhoneSharing.loopId === selectedLoop.id
+      ? viewerPhoneSharing.shared
+      : null;
 
   // A one-minute heartbeat keeps the "past departure" derivation reactive and
   // pure: Date.now() is read inside a timer callback / initializer, never
@@ -220,6 +232,21 @@ export default function RideDetailsView() {
       setIsLoadingMembers(false);
     }
   }, [selectedLoop, session, userLoops, userJoinedLoops]);
+
+  const handlePhoneSharingChange = useCallback(
+    (shared: boolean) => {
+      const loopId = selectedLoop?.id;
+      if (!loopId) return;
+      const prev = viewerPhoneSharedRef.current;
+      const changed = !prev || prev.loopId !== loopId || prev.shared !== shared;
+      viewerPhoneSharedRef.current = { loopId, shared };
+      setViewerPhoneSharing({ loopId, shared });
+      // Consent changed: numbers may now appear or disappear. Re-read
+      // the roster/contacts from the DB instead of guessing locally.
+      if (changed && selectedLoop?.id) fetchLoopMembers(selectedLoop.id);
+    },
+    [fetchLoopMembers, selectedLoop?.id]
+  );
 
   useEffect(() => {
     if (!selectedLoop?.id) return;
@@ -364,9 +391,10 @@ export default function RideDetailsView() {
   const handleShareLoop = async () => {
     triggerHaptic(12);
     if (!selectedLoop) return;
-    const shareUrl = typeof window !== "undefined"
-      ? `${window.location.origin}/?loop=${selectedLoop.id}`
-      : `https://loop-app.runs-on.dev/?loop=${selectedLoop.id}`;
+    const shareUrl = buildRideInviteUrl(
+      typeof window !== "undefined" ? window.location.origin : "https://loop-app.runs-on.dev",
+      selectedLoop.id
+    );
 
     const seatsLeft = Math.max(0, selectedLoop.participants_limit - (loopMembers.length || 1));
     const totalOfferedSeats = selectedLoop.is_driver_offering
@@ -377,18 +405,9 @@ export default function RideDetailsView() {
 
     const text = `LOOP — Ride to ${selectedLoop.destination}\nFrom: ${start}\nSchedule: ${formatDepartureFull(selectedLoop.departure_time)}\nSeats Available: ${seatsLeft} of ${totalOfferedSeats}${femaleNote}\n\nJoin this ride:\n${shareUrl}`;
 
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          text: text,
-        });
-        return;
-      } catch (e: unknown) {
-        if (e instanceof Error && e.name === "AbortError") return;
-      }
-    }
-
-    openWhatsApp({ text });
+    const result = await shareRideInvite({ rideId: selectedLoop.id, text });
+    if (result === "copied") toast.success("Ride link copied — anyone who opens it lands on this ride.");
+    else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 
   if (!selectedLoop) return null;
@@ -537,6 +556,18 @@ export default function RideDetailsView() {
         </button>
       </div>
 
+      {/* Per-ride phone consent: members and host, default off */}
+      {(isCreator || isJoined) && !isPast && session?.user?.id && (
+        <PhoneShareToggle
+          key={`${selectedLoop.id}:${session.user.id}`}
+          loopId={selectedLoop.id}
+          userId={session.user.id}
+          hasOwnPhone={Boolean(profile.phone_number)}
+          theme={theme}
+          onSharingChange={handlePhoneSharingChange}
+        />
+      )}
+
       {/* Passengers Roster */}
       <PassengerList
         loop={selectedLoop}
@@ -550,6 +581,8 @@ export default function RideDetailsView() {
         onSelectUser={setSelectedUser}
         onRemoveMember={requestRemoveMember}
         theme={theme}
+        viewerPhoneShared={viewerPhoneShared}
+        nowMs={nowMs}
       />
 
       {/* Bottom Action Buttons */}

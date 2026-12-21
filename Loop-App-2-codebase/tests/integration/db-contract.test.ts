@@ -39,6 +39,9 @@ const EXPECTED_PUBLIC_TABLES = [
   "push_subscriptions",
   "rate_limits",
   "ride_intents",
+  "shared_driver_reports",
+  "shared_driver_votes",
+  "shared_trusted_drivers",
   "trusted_vehicles",
 ];
 
@@ -86,6 +89,7 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
   ],
   loop_members: [
     { name: "joined_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "phone_shared", type: "boolean", nullable: "NO" },
     { name: "loop_id", type: "uuid", nullable: "NO" },
     { name: "user_id", type: "uuid", nullable: "NO" },
   ],
@@ -165,6 +169,30 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "note", type: "text", nullable: "YES" },
     { name: "user_id", type: "uuid", nullable: "NO" },
   ],
+  shared_driver_reports: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "driver_id", type: "uuid", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "reason", type: "text", nullable: "YES" },
+    { name: "reporter_id", type: "uuid", nullable: "NO" },
+  ],
+  shared_driver_votes: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "driver_id", type: "uuid", nullable: "NO" },
+    { name: "updated_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "vote", type: "smallint", nullable: "NO" },
+    { name: "voter_id", type: "uuid", nullable: "NO" },
+  ],
+  shared_trusted_drivers: [
+    { name: "added_by", type: "uuid", nullable: "YES" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "driver_name", type: "text", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "is_hidden", type: "boolean", nullable: "NO" },
+    { name: "plate_normalized", type: "text", nullable: "YES" },
+    { name: "plate_number", type: "text", nullable: "YES" },
+    { name: "vehicle_type", type: "text", nullable: "NO" },
+  ],
   trusted_vehicles: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "driver_name", type: "text", nullable: "NO" },
@@ -197,6 +225,11 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "profiles", column: "id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "push_subscriptions", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "ride_intents", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_reports", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_votes", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_votes", column: "voter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_trusted_drivers", column: "added_by", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
   { table: "trusted_vehicles", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
 ];
 
@@ -616,6 +649,11 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_ride_intents_depart_within_60d", table_name: "ride_intents" },
       { conname: "check_trusted_vehicles_expected_fare_range", table_name: "trusted_vehicles" },
       { conname: "check_trusted_vehicles_locations_len", table_name: "trusted_vehicles" },
+      { conname: "check_shared_driver_reports_reason_len", table_name: "shared_driver_reports" },
+      { conname: "check_shared_driver_votes_vote", table_name: "shared_driver_votes" },
+      { conname: "check_shared_drivers_name_len", table_name: "shared_trusted_drivers" },
+      { conname: "check_shared_drivers_plate_len", table_name: "shared_trusted_drivers" },
+      { conname: "check_shared_drivers_vehicle_type", table_name: "shared_trusted_drivers" },
     ];
 
     expect(checks.length).toBe(expectedChecks.length);
@@ -639,6 +677,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "loop_participants_loop_id_user_id_key", table_name: "loop_participants" },
       { conname: "push_subscriptions_endpoint_key", table_name: "push_subscriptions" },
       { conname: "ride_intents_user_dest_date_key", table_name: "ride_intents" },
+      { conname: "shared_driver_reports_driver_reporter_key", table_name: "shared_driver_reports" },
     ];
 
     expect(uniques.length).toBe(expectedUniques.length);
@@ -692,6 +731,10 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_auto_ban_removed_member", table_name: "loop_members", function_name: "auto_ban_removed_member" },
       { trigger_name: "trg_guard_message_insert", table_name: "messages", function_name: "guard_message_insert" },
       { trigger_name: "trg_trusted_vehicles_cap", table_name: "trusted_vehicles", function_name: "enforce_trusted_vehicles_cap" },
+      { trigger_name: "trg_guard_loop_member_update", table_name: "loop_members", function_name: "guard_loop_member_update" },
+      { trigger_name: "trg_guard_shared_drivers_write", table_name: "shared_trusted_drivers", function_name: "guard_shared_driver_write" },
+      { trigger_name: "trg_guard_shared_driver_votes_write", table_name: "shared_driver_votes", function_name: "guard_shared_driver_write" },
+      { trigger_name: "trg_guard_shared_driver_reports_write", table_name: "shared_driver_reports", function_name: "guard_shared_driver_write" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -749,6 +792,13 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "ride_intents", indexname: "ride_intents_user_dest_date_key", isUnique: true, columns: ["user_id", "destination_key", "depart_date"] },
       { tablename: "trusted_vehicles", indexname: "idx_trusted_vehicles_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "trusted_vehicles", indexname: "trusted_vehicles_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "shared_driver_reports", indexname: "idx_shared_driver_reports_driver", isUnique: false, columns: ["driver_id"] },
+      { tablename: "shared_driver_reports", indexname: "shared_driver_reports_driver_reporter_key", isUnique: true, columns: ["driver_id", "reporter_id"] },
+      { tablename: "shared_driver_reports", indexname: "shared_driver_reports_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "shared_driver_votes", indexname: "idx_shared_driver_votes_voter", isUnique: false, columns: ["voter_id"] },
+      { tablename: "shared_driver_votes", indexname: "shared_driver_votes_pkey", isUnique: true, columns: ["driver_id", "voter_id"] },
+      { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_plate_normalized_key", isUnique: true, columns: ["plate_normalized"] },
     ];
 
     expect(indexes.length).toBe(expectedIndexes.length);
@@ -814,6 +864,14 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "ride_intents", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "trusted_vehicles", column_name: "created_at", column_default: "now()" },
       { table_name: "trusted_vehicles", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "loop_members", column_name: "phone_shared", column_default: "false" },
+      { table_name: "shared_driver_reports", column_name: "created_at", column_default: "now()" },
+      { table_name: "shared_driver_reports", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "shared_driver_votes", column_name: "created_at", column_default: "now()" },
+      { table_name: "shared_driver_votes", column_name: "updated_at", column_default: "now()" },
+      { table_name: "shared_trusted_drivers", column_name: "created_at", column_default: "now()" },
+      { table_name: "shared_trusted_drivers", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "shared_trusted_drivers", column_name: "is_hidden", column_default: "false" },
     ];
 
     expect(defaults.length).toBe(expectedDefaults.length);
@@ -1196,7 +1254,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     });
   }, DB_TIMEOUT_MS);
 
-  it("gates get_loop_contacts: latest joiner sees only self + host; earlier joiner sees later passenger; host sees all", async () => {
+  it("gates get_loop_contacts: mutual phone_shared consent only (20261121), host included, no join-order/host exception", async () => {
     const host = "a1000000-0000-4000-8000-000000000005";
     const p1 = "a1000000-0000-4000-8000-000000000006"; // joined first
     const p2 = "a1000000-0000-4000-8000-000000000007"; // joined after p1
@@ -1244,22 +1302,29 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       await tx`INSERT INTO auth.users (id, email) VALUES (${outsider}, 'outsider@vitapstudent.ac.in') ON CONFLICT (id) DO NOTHING`;
       await tx`INSERT INTO public.profiles (id, display_name) VALUES (${outsider}, 'Outsider') ON CONFLICT (id) DO NOTHING`;
 
-      // Host sees all four
-      const seenByHost = (await callAs(host)).map((r) => r.user_id).sort();
-      expect(seenByHost).toEqual([drifter, host, p1, p2].sort());
+      // Departure is derived as expires_at - 5h = 1h ago, so the 2h
+      // reveal window is open; consent is the only gate. Nobody has
+      // opted in (phone_shared defaults false): nobody sees anything,
+      // not even the host, not even their own row via this RPC.
+      for (const viewer of [host, p1, p2, drifter, outsider]) {
+        expect((await callAs(viewer)).length).toBe(0);
+      }
 
-      // p1 (earliest passenger) sees self + host + later joiners (p2, drifter)
-      const seenByP1 = (await callAs(p1)).map((r) => r.user_id).sort();
-      expect(seenByP1).toEqual([drifter, host, p1, p2].sort());
+      // Host + p1 + p2 opt in; drifter does not. Seed as owner.
+      await tx`RESET ROLE`;
+      await tx`
+        UPDATE public.loop_members SET phone_shared = true
+        WHERE loop_id = ${rideId} AND user_id IN (${host}, ${p1}, ${p2})
+      `;
 
-      // p2 joined BEFORE drifter but AFTER p1: sees self + host + only the
-      // joiner who arrived after p2. p1's number stays invisible to p2.
-      const seenByP2 = (await callAs(p2)).map((r) => r.user_id).sort();
-      expect(seenByP2).toEqual([drifter, host, p2].sort());
+      // Sharers see exactly the sharers (host follows the same rule).
+      for (const viewer of [host, p1, p2]) {
+        const seen = (await callAs(viewer)).map((r) => r.user_id).sort();
+        expect(seen).toEqual([host, p1, p2].sort());
+      }
 
-      // Drive-by (latest joiner) harvests nobody but self + host
-      const seenByDrifter = (await callAs(drifter)).map((r) => r.user_id).sort();
-      expect(seenByDrifter).toEqual([drifter, host].sort());
+      // Non-sharer sees nobody, even though others shared.
+      expect((await callAs(drifter)).length).toBe(0);
 
       // Non-member gets an empty set
       const seenByOutsider = await callAs(outsider);

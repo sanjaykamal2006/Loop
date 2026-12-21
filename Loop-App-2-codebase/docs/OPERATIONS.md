@@ -21,7 +21,7 @@ This document covers production operations for `https://loop-app.runs-on.dev` an
 | `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Must be set in Vercel **and** as the matching GitHub Actions secret before deploying, or the cleanup Action fails |
 | `ADMIN_STATS_SECRET` | Bearer secret for `/api/admin/stats` (falls back to `CLEANUP_CRON_SECRET`) |
 | `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. Syncing revokes previously env-synced rows removed from this list. |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Exactly two fixed-template events are wired, both best-effort (no chat-message push; delivery not guaranteed): an alert to the ride host when someone joins their ride, triggered by the joining member via `POST /api/push/notify-join`, whose template includes the joiner's display name and the ride destination in the push payload; and an alert to joined members when the host cancels, triggered via `POST /api/push/notify-cancel`, whose template includes the destination only, no host name. `POST /api/push/send` is a separate service-role-only dispatch route, not used by either alert. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Exactly three fixed-template events are wired, all best-effort (delivery not guaranteed): an alert to the ride host when someone joins their ride, triggered by the joining member via `POST /api/push/notify-join`, whose template includes the joiner's display name and the ride destination in the push payload; and an alert to joined members when the host cancels, triggered via `POST /api/push/notify-cancel`, whose template includes the destination only, no host name; and a generic chat ping to the ride's other members when a new chat message arrives, triggered via `POST /api/push/notify-chat` — destination only, no sender name and no message text, capped at one ping per ride per recipient per 10 minutes. `POST /api/push/send` is a separate service-role-only dispatch route, not used by these alerts. |
 | `CRON_SECRET` | Bearer secret for `/api/admin/sync-whitelist` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Must be set in Vercel before deploying |
 | `NEXT_PUBLIC_SITE_URL` | Canonical public origin for robots/sitemap/OpenGraph |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | Support/grievance email shown in the Terms modal, Privacy surfaces, and the /terms and /privacy pages (there is no in-app Help surface) |
@@ -158,7 +158,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (45 migrations exist in the repo; any not yet in the ledger — e.g. round 4's `20261119` and `20261120` — must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (46 migrations in the repo, latest `20261121` at 559+ lines; verify the production ledger matches before quoting 46 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -174,7 +174,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 16 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 19 public tables plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.

@@ -121,14 +121,14 @@ isOneToOne: false
                   ]
                 },"loop_members": {
                   Row: {
-                    "joined_at": string | null,"loop_id": string,"user_id": string
+                    "joined_at": string | null,"loop_id": string,"phone_shared": boolean,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "joined_at"?: string | null,"loop_id": string,"user_id": string
+                    "joined_at"?: string | null,"loop_id": string,"phone_shared"?: boolean,"user_id": string
                   }
                   Update: {
-                    "joined_at"?: string | null,"loop_id"?: string,"user_id"?: string
+                    "joined_at"?: string | null,"loop_id"?: string,"phone_shared"?: boolean,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -305,6 +305,80 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"shared_trusted_drivers": {
+                  Row: {
+                    "added_by": string | null,"created_at": string,"driver_name": string,"id": string,"is_hidden": boolean,"plate_normalized": string,"plate_number": string,"vehicle_type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by"?: string | null,"created_at"?: string,"driver_name": string,"id"?: string,"is_hidden"?: boolean,"plate_number": string,"vehicle_type": string
+                  }
+                  Update: {
+                    "added_by"?: string | null,"created_at"?: string,"driver_name"?: string,"id"?: string,"is_hidden"?: boolean,"plate_number"?: string,"vehicle_type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shared_trusted_drivers_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shared_driver_votes": {
+                  Row: {
+                    "created_at": string,"driver_id": string,"updated_at": string,"vote": number,"voter_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"driver_id": string,"updated_at"?: string,"vote": number,"voter_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"driver_id"?: string,"updated_at"?: string,"vote"?: number,"voter_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shared_driver_votes_driver_id_fkey"
+      columns: ["driver_id"]
+isOneToOne: false
+      referencedRelation: "shared_trusted_drivers"
+      referencedColumns: ["id"]
+    },
+                    {
+      foreignKeyName: "shared_driver_votes_voter_id_fkey"
+      columns: ["voter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"shared_driver_reports": {
+                  Row: {
+                    "created_at": string,"driver_id": string,"id": string,"reason": string | null,"reporter_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"driver_id": string,"id"?: string,"reason"?: string | null,"reporter_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"driver_id"?: string,"id"?: string,"reason"?: string | null,"reporter_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shared_driver_reports_driver_id_fkey"
+      columns: ["driver_id"]
+isOneToOne: false
+      referencedRelation: "shared_trusted_drivers"
+      referencedColumns: ["id"]
+    },
+                    {
+      foreignKeyName: "shared_driver_reports_reporter_id_fkey"
+      columns: ["reporter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -354,9 +428,22 @@ isOneToOne: false
 "mark_chat_read":
 { Args: { "p_loop_id": string }; Returns: string | null
                            },
+"set_loop_phone_sharing":
+{ Args: { "p_loop_id": string; "p_shared": boolean }; Returns: boolean
+                           },
 "get_loop_contacts":
 { Args: { "target_loop_id": string }; Returns: {
               "phone_number": string,"user_id": string
+            }[]
+                           },
+"add_shared_trusted_driver":
+{ Args: { "p_driver_name": string; "p_vehicle_type": string; "p_plate_number": string }; Returns: {
+              "created": boolean,"id": string
+            }[]
+                           },
+"get_shared_trusted_drivers":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "added_by": string | null,"created_at": string,"downvotes": number | null,"driver_name": string,"id": string,"is_mine": boolean,"my_vote": number | null,"plate_normalized": string,"plate_number": string,"rating_percent": number | null,"upvotes": number | null,"vehicle_type": string,"vote_count": number | null
             }[]
                            },
 "health_check":

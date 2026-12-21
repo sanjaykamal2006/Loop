@@ -8,6 +8,7 @@ import AuthLogin from "../components/sections/AuthLogin";
 import MainApp from "../components/sections/MainApp";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { clearUserStorage } from "@/lib/storage";
+import { rememberPendingRide, PENDING_RIDE_STORAGE_KEY } from "@/lib/rideLink";
 import { Session } from "@supabase/supabase-js";
 
 function checkIsRecovery(): boolean {
@@ -50,6 +51,11 @@ export default function Home() {
   const [isPasswordReset, setIsPasswordReset] = useState<boolean>(() => checkIsRecovery());
 
   useEffect(() => {
+    // Ride invite link opened while logged out: remember the ride so login
+    // lands on it even if an auth flow redirects through the bare origin
+    // and drops ?loop=. Only a validated UUID is stored (rideLink.ts).
+    rememberPendingRide(window.location.search);
+
     // Detect password recovery token in URL hash or search params
     if (checkIsRecovery()) {
       setIsPasswordReset(true);
@@ -91,6 +97,9 @@ export default function Home() {
       } else if (event === "SIGNED_OUT" && (typeof navigator === "undefined" || navigator.onLine)) {
         setSession(null);
         clearUserStorage();
+        // A remembered invite belongs to the signed-out student's flow;
+        // don't land the next account on this device on that ride.
+        try { sessionStorage.removeItem(PENDING_RIDE_STORAGE_KEY); } catch { /* ignore */ }
       } else if (
         event === "INITIAL_SESSION" &&
         !nextSession &&

@@ -6,6 +6,7 @@ import FastAvatar from "@/components/ui/FastAvatar";
 import { toast } from "@/components/ui/NativeToast";
 import type { Loop, LoopMember, Profile, ThemeClasses } from "@/lib/types";
 import type { UserProfileData } from "@/components/sections/UserProfileModal";
+import { phonePlaceholderText } from "@/lib/phoneSharing";
 
 interface PassengerListProps {
   loop: Loop;
@@ -19,6 +20,9 @@ interface PassengerListProps {
   onSelectUser: (user: UserProfileData) => void;
   onRemoveMember: (userId: string) => void;
   theme: ThemeClasses;
+  /** Viewer's own per-ride phone consent, when known (drives placeholder copy). */
+  viewerPhoneShared?: boolean | null;
+  nowMs?: number;
 }
 
 export function PassengerList({
@@ -33,8 +37,26 @@ export function PassengerList({
   onSelectUser,
   onRemoveMember,
   theme,
+  viewerPhoneShared,
+  nowMs,
 }: PassengerListProps) {
   const { bg, border, cardBg, mutedText, accentText } = theme;
+  // Numbers come only from the DB (both members shared + within 2h of
+  // departure). When a co-member's number is absent, say why honestly
+  // instead of leaving a dead phone icon unexplained.
+  const rosterPlaceholder =
+    (isJoined || isCreator) && !isPast && !isLoadingMembers
+      ? loopMembers
+          .filter((m) => m.user_id !== sessionUserId && !m.profiles?.phone_number)
+          .map(() =>
+            phonePlaceholderText({
+              phone: null,
+              departureTime: loop.departure_time,
+              viewerShared: viewerPhoneShared,
+              nowMs,
+            })
+          )[0] ?? null
+      : null;
 
   return (
     <div className={`p-4 ${cardBg} border ${border} rounded-[28px] space-y-3`}>
@@ -95,6 +117,15 @@ export function PassengerList({
                       gender: gender,
                       bio: bio,
                       phone_number: canDirectContact || isMe ? phone : undefined,
+                      phone_placeholder:
+                        canDirectContact && !phone
+                          ? phonePlaceholderText({
+                              phone,
+                              departureTime: loop.departure_time,
+                              viewerShared: viewerPhoneShared,
+                              nowMs,
+                            }) ?? undefined
+                          : undefined,
                       is_student_verified: isStudentVerified,
                     })
                   }
@@ -167,9 +198,23 @@ export function PassengerList({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toast.info("Phone not shared. Coordinate via in-app chat!");
+                            toast.info(
+                              phonePlaceholderText({
+                                phone,
+                                departureTime: loop.departure_time,
+                                viewerShared: viewerPhoneShared,
+                                nowMs,
+                              }) ?? "Phone not shared. Coordinate via in-app chat!"
+                            );
                           }}
-                          title="Phone not shared"
+                          title={
+                            phonePlaceholderText({
+                              phone,
+                              departureTime: loop.departure_time,
+                              viewerShared: viewerPhoneShared,
+                              nowMs,
+                            }) ?? "Phone not shared"
+                          }
                           className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/5 border border-white/10 text-zinc-500 flex items-center justify-center active:scale-90 opacity-60"
                         >
                           <Phone size={14} strokeWidth={2} />
@@ -201,6 +246,12 @@ export function PassengerList({
           })}
         </div>
       ) : null}
+
+      {rosterPlaceholder && (
+        <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
+          {rosterPlaceholder}
+        </p>
+      )}
     </div>
   );
 }

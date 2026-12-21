@@ -15,6 +15,7 @@ import {
 } from "@/lib/authConfig";
 import { AuthOtpView } from "@/components/auth/AuthOtpView";
 import { AuthResetPasswordView } from "@/components/auth/AuthResetPasswordView";
+import { authReturnUrl } from "@/lib/rideLink";
 
 interface AuthLoginProps {
   initialPasswordReset?: boolean;
@@ -260,7 +261,7 @@ export default function AuthLogin({
     setIsLoading(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: typeof window !== "undefined" ? window.location.origin : undefined,
+        redirectTo: typeof window !== "undefined" ? authReturnUrl(window.location.origin, window.location.search) : undefined,
       });
       if (error) throw error;
       setCountdown(60);
@@ -414,7 +415,7 @@ export default function AuthLogin({
                       setIsLoading(true);
                       try {
                         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { 
-                          redirectTo: typeof window !== "undefined" ? window.location.origin : undefined 
+                          redirectTo: typeof window !== "undefined" ? authReturnUrl(window.location.origin, window.location.search) : undefined 
                         });
                         if (error) throw error;
                         setOtp("");

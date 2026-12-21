@@ -15,6 +15,7 @@ import { useChatRoster } from "./useChatRoster";
 import { insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { chatReadOnlyMessage, isChatClosedError, mergeMessagesById } from "@/lib/rideState";
+import { shareRideInvite } from "@/lib/rideLink";
 
 const messageCache = new LRUCache<string, Message[]>({ maxSize: 30 });
 const PAGE_SIZE = 25;
@@ -402,6 +403,28 @@ export function useChatRoom({
     [messagesCacheKey]
   );
 
+  // Fire-and-forget generic chat ping after a message lands. The server
+  // verifies membership + the just-sent message and derives recipients
+  // and copy (no sender name, no message text); the client only names
+  // the ride. A failure here must never affect sending the message.
+  const notifyChatPush = useCallback(
+    (loopId: string) => {
+      if (!session.access_token) return;
+      void fetch("/api/push/notify-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ loopId }),
+        keepalive: true,
+      }).catch((notifyErr) => {
+        logger.warn("Chat notification request failed:", notifyErr);
+      });
+    },
+    [session.access_token]
+  );
+
   const sendMessage = async () => {
     if (!newMessage.trim() || !selectedLoop?.id) return;
     if (chatReadOnly) {
@@ -482,6 +505,7 @@ export function useChatRoom({
         } as Message,
         loopId
       );
+      notifyChatPush(loopId);
     }
   };
 
@@ -617,6 +641,7 @@ export function useChatRoom({
             } as Message,
             loopId
           );
+          notifyChatPush(loopId);
         })();
       },
       (err) => {
@@ -627,16 +652,15 @@ export function useChatRoom({
     );
   };
 
-  const handleShare = () => {
+  const handleShare = async () => {
     if (!selectedLoop) return;
     const timeDisplay = formatDepartureFull(selectedLoop.departure_time);
-    const text = `Join my ride on LOOP!\n${selectedLoop.start_point} -> ${selectedLoop.destination}\nDeparture: ${timeDisplay}\nCheck it out here: https://loop-app.runs-on.dev`;
-    if (navigator.share) {
-      navigator.share({ title: "LOOP Ride", text }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(text);
-      toast.success("Ride details copied to clipboard!");
-    }
+    // Invite link to this exact ride (was the bare homepage, which dumped
+    // recipients on the feed to hunt for the ride themselves).
+    const text = `Join my ride on LOOP!\n${selectedLoop.start_point} -> ${selectedLoop.destination}\nDeparture: ${timeDisplay}`;
+    const result = await shareRideInvite({ rideId: selectedLoop.id, text });
+    if (result === "copied") toast.success("Ride link copied — anyone who opens it lands on this ride.");
+    else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 
   const handleOpenReturnLoop = (returnLoopId: string) => {

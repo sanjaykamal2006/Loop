@@ -106,7 +106,7 @@ export function RideActionButtons({
         {isJoining ? "Joining..." : isJoined ? "Open Chat" : "Join Loop"}
       </button>
 
-      {/* WhatsApp / Social Share */}
+      {/* Share invite link to this exact ride */}
       <button
         type="button"
         onClick={onShareLoop}
@@ -117,7 +117,7 @@ export function RideActionButtons({
         } font-black text-[10px] uppercase tracking-[0.2em] rounded-[20px] active:scale-[0.98] flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer`}
       >
         <Share2 size={13} strokeWidth={2.5} />
-        Share Loop (WhatsApp / Friends)
+        Share Ride Link
       </button>
 
       {/* Edit Ride Details (Host only) */}

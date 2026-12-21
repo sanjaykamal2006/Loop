@@ -450,6 +450,9 @@ describe("useChatRoom", () => {
 
     expect(share).toHaveBeenCalledTimes(1);
     expect(share.mock.calls[0][0].text).toContain("VIT-AP Main Gate -> Vijayawada Station");
+    // Invite link to this exact ride, not the bare homepage.
+    expect(share.mock.calls[0][0].url).toContain("/?loop=");
+    expect(share.mock.calls[0][0].text).toContain("/?loop=");
   });
 
   it("falls back to the clipboard with a confirmation toast", async () => {
@@ -464,8 +467,61 @@ describe("useChatRoom", () => {
     });
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0]).toContain("Join my ride on LOOP");
-    expect(toast.success).toHaveBeenCalledWith("Ride details copied to clipboard!");
+    // The copied text is the invite link to this exact ride.
+    expect(writeText.mock.calls[0][0]).toMatch(/\/\?loop=[^\s]+$/);
+    expect(toast.success).toHaveBeenCalledWith(
+      "Ride link copied — anyone who opens it lands on this ride."
+    );
     delete (navigator as any).clipboard;
+  });
+
+  it("after a message lands, fires the generic chat push with only the loopId", async () => {
+    insertSingleResponse = {
+      data: { id: "db-real", loop_id: "loop-1", user_id: "u1", content: "secret meetup spot", created_at: "2026-10-20T09:00:00Z", reactions: {} },
+      error: null,
+    };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+    const authedSession = { user: { id: "u1" }, access_token: "token-1" } as unknown as Session;
+    const { result } = renderRoom({ session: authedSession });
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    await act(async () => {
+      result.current.handleInputChange({ target: { value: "secret meetup spot" } } as React.ChangeEvent<HTMLInputElement>);
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0", "db-real"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/push/notify-chat");
+    // Only the ride is named: no message text, no sender, no recipients.
+    expect(JSON.parse(init.body)).toEqual({ loopId: "loop-1" });
+    expect(init.body).not.toContain("secret");
+    vi.unstubAllGlobals();
+  });
+
+  it("chat push failure never blocks or undoes sending the message", async () => {
+    insertSingleResponse = {
+      data: { id: "db-real", loop_id: "loop-1", user_id: "u1", content: "hello", created_at: "2026-10-20T09:00:00Z", reactions: {} },
+      error: null,
+    };
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("push down")));
+    const authedSession = { user: { id: "u1" }, access_token: "token-1" } as unknown as Session;
+    const { result } = renderRoom({ session: authedSession });
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    await act(async () => {
+      result.current.handleInputChange({ target: { value: "hello" } } as React.ChangeEvent<HTMLInputElement>);
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+
+    expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0", "db-real"]);
+    expect(result.current.newMessage).toBe("");
+    vi.unstubAllGlobals();
   });
 });

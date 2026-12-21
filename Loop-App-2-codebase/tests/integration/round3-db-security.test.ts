@@ -16,8 +16,9 @@ import postgres from "postgres";
  *   4. Fare/intent delete+recreate churn hits the append-only daily cap;
  *      already-expired intent inserts are rejected; purge_old_data()
  *      deletes expired intents and fares older than 30 days.
- *   5. Phone numbers are hidden when departure is >48h away and visible
- *      within 48h (get_loop_contacts + profile_contacts RLS).
+ *   5. Phone numbers hidden far from departure (round 5, 20261121,
+ *      supersedes the 48h rule: mutual phone_shared consent AND within
+ *      2h before departure; get_loop_contacts + profile_contacts RLS).
  *   6. A banned user can SELECT their own ban row, not others'.
  *   7. Board returns note and always includes the caller's own groups
  *      beyond LIMIT 20.
@@ -315,7 +316,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           /already expired/i
         );
 
-        // --- 5: phone hidden >48h out, visible within 48h ----------------
+        // --- 5: phone hidden until mutual consent + 2h window ----------
         const phoneHost = await makeUser(16);
         const phoneRider = await makeUser(17);
         const phoneLoop = await makeLoop(phoneHost, "Phone Ride", 72);
@@ -340,11 +341,30 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         expect(farDirect.map((r) => r.user_id)).toEqual([phoneRider]);
         await clearAuth();
 
-        // Move departure inside 48 hours: phones become visible.
+        // Move departure inside the old 48h bound but outside the 2h
+        // window, and opt both members in: still hidden (timing gate).
         await tx`
           UPDATE public.loops
           SET departure_time = now() + interval '24 hours',
               expires_at = now() + interval '29 hours'
+          WHERE id = ${phoneLoop}
+        `;
+        await tx`
+          UPDATE public.loop_members SET phone_shared = true
+          WHERE loop_id = ${phoneLoop}
+        `;
+        await impersonate(phoneRider);
+        const earlyContacts = await tx`
+          SELECT user_id FROM public.get_loop_contacts(${phoneLoop})
+        `;
+        expect(earlyContacts.length).toBe(0);
+        await clearAuth();
+
+        // Move departure inside 2 hours: mutual sharers see each other.
+        await tx`
+          UPDATE public.loops
+          SET departure_time = now() + interval '1 hour',
+              expires_at = now() + interval '6 hours'
           WHERE id = ${phoneLoop}
         `;
         await impersonate(phoneRider);

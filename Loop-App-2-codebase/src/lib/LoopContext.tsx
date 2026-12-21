@@ -14,6 +14,13 @@ import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { UIProvider, useUI } from "@/lib/UIContext";
 import type { SearchLoopsResult } from "@/lib/loopFeed";
+import {
+  resolveRideLinkTarget,
+  deadRideLinkMessage,
+  RIDE_LINK_NOT_FOUND_MESSAGE,
+  RIDE_LINK_INVALID_MESSAGE,
+  RIDE_LINK_LOAD_FAILED_MESSAGE,
+} from "@/lib/rideLink";
 
 export { useUI, UIProvider };
 
@@ -251,68 +258,88 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   }, [selectedLoop]);
 
   useEffect(() => {
-    // Check for deep-linked loop (?loop=<id>)
+    // Ride invite link (?loop=<uuid>). This provider only mounts once a
+    // session exists, so an invite opened while logged out lands here after
+    // login: the param survives in-place login, and page.tsx also stashes
+    // the id in sessionStorage for auth flows that redirect via the origin.
     if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const deepLoopId = params.get("loop");
+      const target = resolveRideLinkTarget(window.location.search);
+      const goHome = () => {
+        setViewState("home");
+        window.history.replaceState({ view: "home" }, "", window.location.pathname);
+      };
 
-      if (deepLoopId) {
+      if (target.invalid) {
+        toast.error(RIDE_LINK_INVALID_MESSAGE);
+        goHome();
+      } else if (target.rideId) {
+        const deepLoopId = target.rideId;
         (async () => {
+          // Same fields the feed shows — an invite link exposes no more
+          // about a ride than browsing Home does.
           const { data, error } = await supabase
             .from("loops")
-            .select("*")
+            .select(
+              "id, creator_id, destination, start_point, departure_time, participants_limit, is_female_only, purpose, expires_at, created_at, status, total_fare, is_driver_offering, vehicle_type"
+            )
             .eq("id", deepLoopId)
-            .single();
+            .maybeSingle();
 
-          if (data && !error) {
-            // Check if ride has ended, cancelled, or expired
-            const isEnded = ["cancelled", "ended", "expired"].includes(data.status || "");
-            const isExpired = data.expires_at && new Date(data.expires_at) < new Date();
-            const isOld = Date.now() - new Date(data.departure_time || "").getTime() > 2 * 60 * 60 * 1000;
-            if (isEnded || isExpired || isOld) {
-              toast.info("This ride has already ended or expired.");
-              setViewState("home");
-              window.history.replaceState({ view: "home" }, "", window.location.pathname);
-              return;
-            }
-
-            // Check female-only restriction
-            if (data.is_female_only && data.creator_id !== session.user.id) {
-              const { data: userProfile } = await supabase
-                .from("profiles")
-                .select("gender")
-                .eq("id", session.user.id)
-                .maybeSingle();
-
-              if (userProfile && userProfile.gender && userProfile.gender !== "female") {
-                toast.error("This ride is female-only (self-reported gender).");
-                setViewState("home");
-                window.history.replaceState({ view: "home" }, "", window.location.pathname);
-                return;
-              }
-            }
-
-            const [enriched] = await enrichLoopsWithDisplay([data]);
-            const formatted: Loop = {
-              ...enriched,
-              creator: enriched.creator
-                ? {
-                    display_name: enriched.creator.display_name,
-                    avatar_url: enriched.creator.avatar_url,
-                  }
-                : enriched.creator,
-              creator_id: enriched.creator_id || "",
-              departure_time: enriched.departure_time || "",
-              created_at: enriched.created_at || "",
-              is_female_only: Boolean(enriched.is_female_only),
-              member_count: enriched.member_count || 0,
-            } as Loop;
-            setSelectedLoop(formatted);
-            setViewState("ride-details");
-            window.history.replaceState({ view: "ride-details" }, "", window.location.pathname);
+          if (error) {
+            toast.error(RIDE_LINK_LOAD_FAILED_MESSAGE);
+            goHome();
             return;
           }
-          window.history.replaceState({ view: "home" }, "", window.location.pathname);
+          if (!data) {
+            toast.error(RIDE_LINK_NOT_FOUND_MESSAGE);
+            goHome();
+            return;
+          }
+
+          // Cancelled / ended / expired: say which, honestly. A ride that
+          // merely departed is still live until it expires (rideState).
+          const deadMessage = deadRideLinkMessage(data);
+          if (deadMessage) {
+            toast.info(deadMessage);
+            goHome();
+            return;
+          }
+
+          // Female-only rides are hidden from everyone but the host and
+          // students whose self-reported gender is female — same rule as
+          // the feed, including when gender is unset (fail closed).
+          if (data.is_female_only && data.creator_id !== session.user.id) {
+            const { data: userProfile } = await supabase
+              .from("profiles")
+              .select("gender")
+              .eq("id", session.user.id)
+              .maybeSingle();
+
+            if (userProfile?.gender !== "female") {
+              toast.error("This ride is female-only (self-reported gender).");
+              goHome();
+              return;
+            }
+          }
+
+          const [enriched] = await enrichLoopsWithDisplay([data]);
+          const formatted: Loop = {
+            ...enriched,
+            creator: enriched.creator
+              ? {
+                  display_name: enriched.creator.display_name,
+                  avatar_url: enriched.creator.avatar_url,
+                }
+              : enriched.creator,
+            creator_id: enriched.creator_id || "",
+            departure_time: enriched.departure_time || "",
+            created_at: enriched.created_at || "",
+            is_female_only: Boolean(enriched.is_female_only),
+            member_count: enriched.member_count || 0,
+          } as Loop;
+          setSelectedLoop(formatted);
+          setViewState("ride-details");
+          window.history.replaceState({ view: "ride-details" }, "", window.location.pathname);
         })();
       } else {
         window.history.replaceState({ view: "home" }, "", "");

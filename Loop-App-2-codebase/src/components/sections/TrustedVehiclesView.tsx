@@ -8,6 +8,7 @@ import { Plus, X, Phone, User, Info, ArrowLeft, ShieldCheck, IndianRupee } from 
 import type { TrustedVehicle } from "@/lib/types";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import ExpectedFaresModal from "./ExpectedFaresModal";
+import SharedDriverDirectory from "./SharedDriverDirectory";
 import FastAvatar from "@/components/ui/FastAvatar";
 import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic } from "@/lib/haptics";
@@ -17,6 +18,9 @@ export default function TrustedVehiclesView() {
   const { session, theme, setView } = useLoop();
   const { isDark, cardBg, border, mutedText } = theme;
 
+  // "mine" = private trusted-driver list (with phone numbers, owner-only);
+  // "shared" = student-reported directory (name + vehicle, no phone numbers).
+  const [tab, setTab] = useState<"mine" | "shared">("mine");
   const [vehicles, setVehicles] = useState<TrustedVehicle[]>([]);
   const [filterType, setFilterType] = useState<"all" | "auto" | "bike" | "share_auto">("all");
   const [isAdding, setIsAdding] = useState(false);
@@ -117,7 +121,11 @@ export default function TrustedVehiclesView() {
           </button>
           <div>
             <h1 className="text-xl font-black uppercase tracking-tight">Trusted Drivers</h1>
-            <p className={`text-[10px] font-bold ${mutedText}`}>Your private driver contacts — not verified by Loop</p>
+            <p className={`text-[10px] font-bold ${mutedText}`}>
+              {tab === "mine"
+                ? "Your private driver contacts — not verified by Loop"
+                : "Shared by students — self-reported, not verified by Loop"}
+            </p>
           </div>
         </div>
 
@@ -132,16 +140,52 @@ export default function TrustedVehiclesView() {
             <span>Fares</span>
           </button>
 
-          <button 
-            onClick={() => setIsAdding(true)} 
-            aria-label="Add trusted driver"
-            className="bg-[#FFC554] text-black w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform shrink-0"
-          >
-            <Plus strokeWidth={3} size={20} />
-          </button>
+          {tab === "mine" && (
+            <button
+              onClick={() => setIsAdding(true)}
+              aria-label="Add trusted driver"
+              className="bg-[#FFC554] text-black w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-transform shrink-0"
+            >
+              <Plus strokeWidth={3} size={20} />
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Private list vs shared directory */}
+      <div className="flex items-center gap-1.5 mb-3 px-1 shrink-0" role="tablist" aria-label="Driver lists">
+        {(
+          [
+            { id: "mine", label: "My Drivers (Private)" },
+            { id: "shared", label: "Shared Directory" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              triggerHaptic(8);
+              setTab(t.id);
+            }}
+            className={`flex-1 px-3 py-2 rounded-full text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all active:scale-95 border cursor-pointer ${
+              tab === t.id
+                ? "bg-[#FFC554] text-black border-[#FFC554] shadow-sm"
+                : isDark
+                ? "bg-white/[0.04] text-zinc-400 border-white/10 hover:text-white"
+                : "bg-black/[0.04] text-zinc-600 border-black/10 hover:text-black"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "shared" ? (
+        <SharedDriverDirectory />
+      ) : (
+        <>
       {/* 4-Way Vehicle Filter Segment Bar */}
       <div className="flex items-center gap-1.5 mb-3 px-1 overflow-x-auto scrollbar-hide py-0.5 shrink-0">
         {[
@@ -290,7 +334,10 @@ export default function TrustedVehiclesView() {
         )}
       </div>
 
-      {/* Add Driver Modal */}
+        </>
+      )}
+
+      {/* Add Driver Modal (private list) */}
       {isAdding && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-xl p-4 animate-fade-in">
           <div ref={addDriverModalRef} role="dialog" aria-modal="true" aria-label="Add trusted driver" className={`w-full max-w-md max-h-[85vh] flex flex-col overflow-y-auto scrollbar-hide ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 space-y-4 shadow-2xl`}>

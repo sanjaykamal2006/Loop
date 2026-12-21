@@ -4,7 +4,16 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop } from "@/lib/types";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  rpc: vi.fn(),
+  toastError: vi.fn(),
+  toastInfo: vi.fn(),
+}));
+
+vi.mock("@/components/ui/NativeToast", () => ({
+  toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn() },
+}));
 
 vi.mock("@/lib/supabase", () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
@@ -94,10 +103,13 @@ describe("LoopContext", () => {
         select: vi.fn(() => q),
         eq: vi.fn(() => q),
         single: vi.fn(() => Promise.resolve({ data: null, error: null })),
+        maybeSingle: vi.fn(() => Promise.resolve({ data: null, error: null })),
+        in: vi.fn(() => Promise.resolve({ data: [], error: null })),
         upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       };
       return q;
     });
+    sessionStorage.clear();
   });
 
   it("throws when useLoop is used outside the provider", () => {
@@ -156,15 +168,15 @@ describe("LoopContext", () => {
   });
 
   it("opens a valid deep-linked loop", async () => {
-    window.history.replaceState({}, "", "/?loop=loop-9");
+    window.history.replaceState({}, "", "/?loop=123e4567-e89b-12d3-a456-426614174000");
     mocks.from.mockImplementation(() => {
       const q: any = {
         select: vi.fn(() => q),
         eq: vi.fn(() => q),
-        single: vi.fn(() =>
+        maybeSingle: vi.fn(() =>
           Promise.resolve({
             data: {
-              id: "loop-9",
+              id: "123e4567-e89b-12d3-a456-426614174000",
               status: "open",
               creator_id: "other",
               departure_time: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
@@ -176,7 +188,7 @@ describe("LoopContext", () => {
             error: null,
           })
         ),
-        maybeSingle: vi.fn(() => Promise.resolve({ data: null, error: null })),
+        in: vi.fn(() => Promise.resolve({ data: [], error: null })),
         upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
       };
       return q;
@@ -191,7 +203,7 @@ describe("LoopContext", () => {
     await waitFor(() => {
       expect(screen.getByTestId("view").textContent).toBe("ride-details");
     });
-    expect(screen.getByTestId("selected").textContent).toBe("loop-9");
+    expect(screen.getByTestId("selected").textContent).toBe("123e4567-e89b-12d3-a456-426614174000");
     // Opening ride details (deep link) must NOT write a read mark — badges
     // clear only when the chat itself is entered.
     expect(mocks.from).not.toHaveBeenCalledWith("chat_read_state");
@@ -219,5 +231,96 @@ describe("LoopContext", () => {
       p_loop_id: "loop-1",
     });
     expect(mocks.from).not.toHaveBeenCalledWith("chat_read_state");
+  });
+
+  const RIDE_ID = "123e4567-e89b-12d3-a456-426614174000";
+
+  function mockLoopRow(row: Record<string, unknown> | null, error: unknown = null) {
+    mocks.from.mockImplementation((table: string) => {
+      const q: any = {
+        select: vi.fn(() => q),
+        eq: vi.fn(() => q),
+        in: vi.fn(() => Promise.resolve({ data: [], error: null })),
+        maybeSingle: vi.fn(() =>
+          Promise.resolve(
+            table === "loops" ? { data: row, error } : { data: null, error: null }
+          )
+        ),
+        upsert: vi.fn(() => Promise.resolve({ data: null, error: null })),
+      };
+      return q;
+    });
+  }
+
+  it("invite link to a cancelled ride shows the honest dead state, not the ride", async () => {
+    window.history.replaceState({}, "", `/?loop=${RIDE_ID}`);
+    mockLoopRow({
+      id: RIDE_ID,
+      status: "cancelled",
+      creator_id: "other",
+      departure_time: new Date(Date.now() + 3600_000).toISOString(),
+      expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+      is_female_only: false,
+    });
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalled());
+    expect(mocks.toastInfo.mock.calls[0][0]).toMatch(/cancelled by the host/);
+    expect(screen.getByTestId("view").textContent).toBe("home");
+  });
+
+  it("invite link to a nonexistent ride says not found", async () => {
+    window.history.replaceState({}, "", `/?loop=${RIDE_ID}`);
+    mockLoopRow(null);
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
+    expect(mocks.toastError.mock.calls[0][0]).toMatch(/couldn't find that ride/);
+    expect(screen.getByTestId("view").textContent).toBe("home");
+  });
+
+  it("malformed invite id is rejected without a DB lookup", async () => {
+    window.history.replaceState({}, "", "/?loop=not-a-uuid");
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
+    expect(mocks.toastError.mock.calls[0][0]).toMatch(/isn't valid/);
+    expect(mocks.from).not.toHaveBeenCalledWith("loops");
+    expect(screen.getByTestId("view").textContent).toBe("home");
+  });
+
+  it("lands on the invited ride after login via the remembered pending id", async () => {
+    // Invite opened logged out; auth redirected through the bare origin,
+    // so only the sessionStorage handoff remains.
+    sessionStorage.setItem("loop_pending_ride_id", RIDE_ID);
+    window.history.replaceState({}, "", "/");
+    mockLoopRow({
+      id: RIDE_ID,
+      status: "open",
+      creator_id: "other",
+      departure_time: new Date(Date.now() + 3600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+      is_female_only: false,
+    });
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("ride-details");
+    });
+    expect(screen.getByTestId("selected").textContent).toBe(RIDE_ID);
+    expect(sessionStorage.getItem("loop_pending_ride_id")).toBeNull();
   });
 });

@@ -51,6 +51,7 @@ let deleteResult: { data: unknown; error: unknown } = { data: null, error: null 
 vi.mock("@/lib/supabase", () => {
   return {
     supabase: {
+      rpc: vi.fn(() => Promise.resolve({ data: [], error: null })),
       from: vi.fn((table: string) => {
         const q: any = {
           select: vi.fn(() => q),
@@ -189,5 +190,23 @@ describe("TrustedVehiclesView", () => {
 
     fireEvent.click(screen.getByLabelText("Back to profile"));
     expect(interactions.setView).toHaveBeenCalledWith("profile");
+  });
+
+  it("keeps the private list default and switches to the shared directory tab", async () => {
+    render(<TrustedVehiclesView />);
+    await screen.findByText("Raju");
+    // Private list (with phone + call) is the default tab.
+    expect(screen.getByLabelText("Call Raju")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Shared Directory" }));
+    expect(
+      await screen.findByText(/Self-reported by Loop users/)
+    ).toBeInTheDocument();
+    // Private contacts are not shown in the shared directory.
+    expect(screen.queryByLabelText("Call Raju")).not.toBeInTheDocument();
+    expect(screen.queryByText(/98765/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "My Drivers (Private)" }));
+    expect(await screen.findByLabelText("Call Raju")).toBeInTheDocument();
   });
 });
