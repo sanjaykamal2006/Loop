@@ -138,8 +138,8 @@ export default function EmergencyContactModal() {
   };
 
   const getTestMessage = () => {
-    const senderName = profile?.display_name?.trim() || "A student";
-    return `LOOP Emergency Test: ${senderName} added you as a trusted emergency contact. If they ever trigger an SOS alert during a ride, they may send you an SOS message with their ride details and a one-time GPS pin from here.`;
+    const senderName = profile?.display_name?.trim() || "A Loop member";
+    return `LOOP Emergency Test: ${senderName} added you as a trusted emergency contact. If they ever trigger an SOS alert during a ride, they may send you an SOS message with their ride details and, if their phone can get a location fix, a one-time GPS pin from here.`;
   };
 
   const handleSendTestMessage = (contact: EmergencyContact, medium: "whatsapp" | "sms") => {
@@ -149,14 +149,14 @@ export default function EmergencyContactModal() {
 
     if (medium === "whatsapp") {
       openWhatsApp({ phone: cleanPhone, text: msg });
-      toast.success(`Opening WhatsApp alert for ${contact.name}`);
+      toast.success(`Opening WhatsApp — review and hit send to ${contact.name}`);
     } else {
       const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
       const smsUrl = isIOS
         ? `sms:+91${cleanPhone}&body=${encodeURIComponent(msg)}`
         : `sms:+91${cleanPhone}?body=${encodeURIComponent(msg)}`;
       window.location.href = smsUrl;
-      toast.success(`Opening SMS alert for ${contact.name}`);
+      toast.success(`Opening SMS — review and hit send to ${contact.name}`);
     }
   };
 
@@ -184,7 +184,7 @@ export default function EmergencyContactModal() {
                   {emergencyContacts.length}/3
                 </span>
               </div>
-              <p className={`text-[11px] font-medium ${mutedText}`}>Saved for 1-tap emergency SOS</p>
+              <p className={`text-[11px] font-medium ${mutedText}`}>Saved for SOS — Loop composes the message, you hit send</p>
             </div>
           </div>
           <button
@@ -461,7 +461,7 @@ export default function EmergencyContactModal() {
                   className="w-full h-11 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all shadow-md shadow-[#25D366]/20 cursor-pointer"
                 >
                   <Send size={13} strokeWidth={2.4} />
-                  <span>WhatsApp Alert</span>
+                  <span>Compose in WhatsApp</span>
                 </button>
                 <button
                   type="button"
@@ -474,7 +474,7 @@ export default function EmergencyContactModal() {
                   } text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer`}
                 >
                   <MessageSquare size={13} />
-                  <span>SMS Alert</span>
+                  <span>Compose in SMS</span>
                 </button>
               </div>
             </div>

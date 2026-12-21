@@ -14,6 +14,11 @@ import RouteSelectorCard from "@/components/create/RouteSelectorCard";
 import ScheduleSelectorCard from "@/components/create/ScheduleSelectorCard";
 import VehiclePreferencesCard from "@/components/create/VehiclePreferencesCard";
 import type { Loop } from "@/lib/types";
+import {
+  ADVANCE_LIMIT_MESSAGE,
+  isDepartureBeyondAdvanceLimit,
+  mapDbConstraintError,
+} from "@/lib/dbBounds";
 
 export default function CreateView() {
   const {
@@ -169,6 +174,10 @@ export default function CreateView() {
       setIsCreatingLoop(false);
       return toast.error("Departure time has already passed for today. Please pick a future time or date.");
     }
+    if (isDepartureBeyondAdvanceLimit(departure)) {
+      setIsCreatingLoop(false);
+      return toast.error(ADVANCE_LIMIT_MESSAGE);
+    }
 
     const expiresAt = new Date(departure);
     expiresAt.setHours(expiresAt.getHours() + 5);
@@ -196,22 +205,37 @@ export default function CreateView() {
 
       if (error) {
         logger.error("Create loop error:", error);
-        toast.error("Failed to create loop. Please try again.");
+        toast.error(mapDbConstraintError(error, "Failed to create loop. Please try again."));
       } else if (data) {
-        await supabase.from("loop_members").insert({ loop_id: data.id, user_id: session.user.id });
+        // Auto-enrolment: the DB trigger usually inserts the creator row
+        // first, so a duplicate-key error means "already enrolled". Any
+        // other error is real and must not be swallowed behind a
+        // member_count of 1 / joined claim.
+        const { error: enrolError } = await supabase
+          .from("loop_members")
+          .insert({ loop_id: data.id, user_id: session.user.id });
+        const enrolled = !enrolError || enrolError.code === "23505";
+        if (!enrolled) {
+          logger.error("Create loop auto-enrol error:", enrolError);
+          toast.error(
+            "Ride created, but joining it failed — open the ride and tap Join, or check your connection."
+          );
+        }
 
         // Immediately persist newly created loop into activeLoops, userLoops, userJoinedLoops & localStorage
         // so turning off internet right after creation still preserves the ride on the Home screen and SOS lease
-        registerCreatedLoop?.({
-          ...data,
-          creator_id: data.creator_id || session.user.id,
-          member_count: 1,
-          creator: {
-            display_name: profile.display_name || "You",
-            avatar_url: profile.avatar_url,
-            reg_no: profile.reg_no,
-          },
-        } as Loop);
+        registerCreatedLoop?.(
+          {
+            ...data,
+            creator_id: data.creator_id || session.user.id,
+            member_count: enrolled ? 1 : 0,
+            creator: {
+              display_name: profile.display_name || "You",
+              avatar_url: profile.avatar_url,
+            },
+          } as Loop,
+          { joined: enrolled }
+        );
 
         if (isReturnTrip) {
           toast.success("Return ride created successfully");

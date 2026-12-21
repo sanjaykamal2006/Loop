@@ -8,6 +8,32 @@ import { toast } from "@/components/ui/NativeToast";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop, EmergencyContact } from "@/lib/types";
 
+/**
+ * Legacy local→cloud migration runs exactly once per account on a device.
+ * Once this flag is set, an empty cloud list is authoritative (the user
+ * deleted their contacts) and a stale local cache must never be re-uploaded
+ * — that resurrected deleted emergency contacts.
+ */
+export function emergencyMigrationDoneKey(userId: string): string {
+  return `loop_emergency_migration_done_${userId}`;
+}
+
+function markEmergencyMigrationDone(userId: string): void {
+  try {
+    localStorage.setItem(emergencyMigrationDoneKey(userId), "1");
+  } catch (err) {
+    logger.error("src/lib/hooks/useEmergencySos.ts: swallowed non-fatal error", err);
+  }
+}
+
+function isEmergencyMigrationDone(userId: string): boolean {
+  try {
+    return localStorage.getItem(emergencyMigrationDoneKey(userId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
 interface UseEmergencySosOptions {
   session: Session;
   activeLoops: Loop[];
@@ -57,6 +83,8 @@ export function useEmergencySos({
 
       if (!error) {
         if (data && data.length > 0) {
+          // Cloud is authoritative from now on; no legacy migration later.
+          if (typeof window !== "undefined") markEmergencyMigrationDone(session.user.id);
           setEmergencyContacts(data);
           if (typeof window !== "undefined") {
             try {
@@ -64,13 +92,37 @@ export function useEmergencySos({
             } catch (err) { logger.error("src/lib/hooks/useEmergencySos.ts: swallowed non-fatal error", err); }
           }
         } else if (typeof window !== "undefined") {
-          // If cloud table was just created, sync any existing local contacts up to the database
-          const cached = localStorage.getItem(`loop_emergency_contacts_${session.user.id}`);
-          if (cached) {
+          if (isEmergencyMigrationDone(session.user.id)) {
+            // Migration already ran (or contacts were explicitly saved /
+            // deleted): empty cloud means deleted. Clear any stale cache
+            // instead of re-uploading it.
+            setEmergencyContacts([]);
             try {
-              const localList: EmergencyContact[] = JSON.parse(cached);
-              if (Array.isArray(localList) && localList.length > 0) {
-                const payload = localList.slice(0, 3).map((c) => ({
+              localStorage.setItem(`loop_emergency_contacts_${session.user.id}`, JSON.stringify([]));
+              localStorage.removeItem(`loop_emergency_contact_${session.user.id}`);
+            } catch (err) { logger.error("src/lib/hooks/useEmergencySos.ts: swallowed non-fatal error", err); }
+          } else {
+            // One-time legacy migration: sync local-only contacts (list
+            // cache, or the older single-contact cache) up to the cloud.
+            try {
+              let localList: EmergencyContact[] = [];
+              const cached = localStorage.getItem(`loop_emergency_contacts_${session.user.id}`);
+              if (cached) {
+                const parsed = JSON.parse(cached);
+                if (Array.isArray(parsed)) localList = parsed;
+              }
+              if (localList.length === 0) {
+                const singleCached = localStorage.getItem(`loop_emergency_contact_${session.user.id}`);
+                if (singleCached) {
+                  const parsedSingle = JSON.parse(singleCached);
+                  if (parsedSingle && parsedSingle.phone) localList = [parsedSingle];
+                }
+              }
+              const validLocal = localList.filter(
+                (c) => c && typeof c.name === "string" && typeof c.phone === "string" && c.phone.trim()
+              );
+              if (validLocal.length > 0) {
+                const payload = validLocal.slice(0, 3).map((c) => ({
                   user_id: session.user.id,
                   name: c.name.trim(),
                   phone: c.phone.trim(),
@@ -82,9 +134,17 @@ export function useEmergencySos({
                   .select("id, name, phone, relation");
 
                 if (!insertError && inserted && inserted.length > 0) {
+                  markEmergencyMigrationDone(session.user.id);
                   setEmergencyContacts(inserted);
                   localStorage.setItem(`loop_emergency_contacts_${session.user.id}`, JSON.stringify(inserted));
                 }
+                // Insert failed: flag stays unset so migration retries on
+                // next load; local contacts remain usable meanwhile.
+              } else {
+                // Nothing local to migrate and cloud is empty: record that
+                // migration is done so a future stale cache cannot upload.
+                markEmergencyMigrationDone(session.user.id);
+                setEmergencyContacts([]);
               }
             } catch (err) { logger.error("src/lib/hooks/useEmergencySos.ts: swallowed non-fatal error", err); }
           }
@@ -102,6 +162,10 @@ export function useEmergencySos({
   const saveEmergencyContacts = useCallback(
     async (contacts: EmergencyContact[]) => {
       const trimmed = contacts.slice(0, 3);
+      // Any explicit save — including deleting all contacts — ends the
+      // legacy-migration era: an empty cloud afterwards must never be
+      // "repaired" by re-uploading a stale cache.
+      if (typeof window !== "undefined") markEmergencyMigrationDone(session.user.id);
       setEmergencyContacts(trimmed);
       if (typeof window !== "undefined") {
         try {
@@ -231,12 +295,26 @@ export function useEmergencySos({
     if (typeof window === "undefined" || !session?.user?.id) return;
     const leaseKey = `loop_manifest_lease_${session.user.id}`;
     try {
+      // Lease only a ride the user is a member of (joined/hosted), never a
+      // merely-viewed selectedLoop; among member rides pick the nearest
+      // departure so the offline SOS manifest matches the ride the SOS
+      // window logic will claim. Cancelled/ended rides are never leased.
+      const memberIds = new Set<string>([...userJoinedLoops, ...userLoops]);
+      const nowMs = Date.now();
       const activeUserLoop =
-        (selectedLoop && (userJoinedLoops.includes(selectedLoop.id) || userLoops.includes(selectedLoop.id))
-          ? selectedLoop
-          : null) ||
-        activeLoops.find((l) => userJoinedLoops.includes(l.id) || userLoops.includes(l.id)) ||
-        null;
+        [selectedLoop, ...activeLoops]
+          .filter(
+            (l): l is Loop =>
+              Boolean(l) &&
+              memberIds.has((l as Loop).id) &&
+              (l as Loop).status !== "cancelled" &&
+              (l as Loop).status !== "ended"
+          )
+          .sort(
+            (a, b) =>
+              Math.abs(new Date(a.departure_time).getTime() - nowMs) -
+              Math.abs(new Date(b.departure_time).getTime() - nowMs)
+          )[0] || null;
 
       if (activeUserLoop) {
         const depTimeMs = new Date(activeUserLoop.departure_time).getTime();

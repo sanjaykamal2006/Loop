@@ -18,11 +18,14 @@ This document covers production operations for `https://loop-app.runs-on.dev` an
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase REST/Realtime endpoint |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public RLS-enforced key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for account deletion, admin routes, and the shared rate limiter |
-| `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup` (the service-role key is accepted as a fallback bearer, matching `/api/admin/sync-whitelist`) |
+| `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup`. The service-role key is accepted **only while `CLEANUP_CRON_SECRET` is unset** in the deployment; once the dedicated secret is set, the service-role key no longer works on this route |
 | `ADMIN_STATS_SECRET` | Bearer secret for `/api/admin/stats` (falls back to `CLEANUP_CRON_SECRET`) |
 | `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. Syncing revokes previously env-synced rows removed from this list. |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Dispatch is internal-only (`/api/push/send` accepts only the service-role key). |
-| `DATABASE_URL` | Server-only direct Postgres URL for ops scripts/DB tests. Never expose to the browser. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. The only wired event is a best-effort alert to the ride host when someone joins their ride (no chat-message push; delivery not guaranteed), triggered by the joining member via `POST /api/push/notify-join` with a fixed template that includes the joiner's display name and the ride destination in the push payload. `POST /api/push/send` is a separate service-role-only dispatch route, not used by the join alert. |
+| `CRON_SECRET` | Bearer secret for `/api/admin/sync-whitelist` (falls back to the service-role key) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical public origin for robots/sitemap/OpenGraph |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | Support/grievance email shown in the Terms modal, Privacy surfaces, and the /terms and /privacy pages (there is no in-app Help surface) |
+| `DATABASE_URL` | Server-only direct Postgres URL for manual ops (`psql`/`pg_dump`, ledger checks). The app itself never reads it, and DB tests deliberately use `TEST_DATABASE_URL` instead so a production string can never be picked up by tests. Never expose to the browser. |
 | `ASSETLINKS_SHA256` | Optional Android TWA signing fingerprints |
 | `NEXT_PUBLIC_PACKAGE_NAME` | Optional TWA package name |
 
@@ -56,7 +59,7 @@ migration to production:
 1. Apply only the new file (never replay history): paste it in the Supabase
    SQL editor, then record it in the ledger. Ledger `version` is the first
    14 characters of the filename and `name` is the full filename, e.g.
-   `insert into supabase_migrations.schema_migrations(version, name, statements, statements_executed, statements_errors) values ('20261115_enum', '20261115_enumeration_and_profile_privacy.sql', 1, 1, 0);`
+   `insert into supabase_migrations.schema_migrations(version, name, statements, statements_executed, statements_errors) values ('20261115_enume', '20261115_enumeration_and_profile_privacy.sql', 1, 1, 0);`
 2. Confirm the expected objects exist:
    ```sql
    select relname, relrowsecurity
@@ -106,14 +109,14 @@ Expected: `false, false, true`.
 
 ### Ride lifecycle & data purge
 
-Migration `20261024_ride_lifecycle_and_privacy.sql` introduced real ride lifecycle maintenance. Rides whose `expires_at` has passed move to `ended` (visible in ride history), and rides older than 7 days are purged along with their messages. Three interchangeable paths — configure at least one:
+Migration `20261024_ride_lifecycle_and_privacy.sql` introduced real ride lifecycle maintenance. Rides whose `expires_at` has passed move to `ended` (visible in ride history). Purge is departure-based: rides and their messages are purged 7 days after the scheduled departure time — a cancelled ride is kept until departure + 7 days, not purged 7 days after cancellation. Expired ride-wants are purged after they expire, and expected-fare posts are purged after 30 days. This is a scheduled-job mechanism, not a guarantee: if pg_cron and the Action both stop running, data remains past those periods. Three paths that expire rides and purge old data — configure at least one. They are not identical in timing: pg_cron expires every 15 minutes, while the GitHub Action / manual call only runs when triggered (daily for the Action), so expired rides can linger up to a day on the fallback alone:
 
 1. **pg_cron (preferred):** the migration schedules `expire_old_loops()` every 15 minutes and `purge_old_data()` daily when the `pg_cron` extension is available. Verify after deployment:
    ```sql
    select jobname, schedule, active from cron.job;
    select status, count(*) from cron.job_run_details where jobname='loop-expire-rides' group by status;
    ```
-2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC. Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and one of the repo secrets `CLEANUP_CRON_SECRET` or `SUPABASE_SERVICE_ROLE_KEY` (the route accepts both; the workflow retries with the service-role key after a 401, covering deployments where the cron secret was rotated without updating the repo secret). A red run is actionable — check the workflow log for the HTTP status.
+2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC; the endpoint expires rides past their window and purges old data (it does not merely delete stale ride-wants). Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and the repo secret `CLEANUP_CRON_SECRET` matching the deployment. The route accepts the service-role key only while `CLEANUP_CRON_SECRET` is unset in the deployment, so the workflow's retry with `SUPABASE_SERVICE_ROLE_KEY` after a 401 only helps in that unset case — it does **not** cover a cron secret rotated in the deployment without updating the repo secret (that stays 401 until the repo secret is updated). A red run is actionable — check the workflow log for the HTTP status.
 3. **Manual:** trigger the workflow from the Actions tab, or call the endpoint yourself:
    ```bash
    curl -X POST "https://loop-app.runs-on.dev/api/cleanup" \
@@ -155,7 +158,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (39 rows after the 2026-12-20 round-1 application; 40 migrations exist in the repo — the newest must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (40 rows after the 2026-12-20 round-2 application; 43 migrations exist in the repo once the current fix round lands — the newest must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -164,25 +167,25 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 
 - `statements_executed = 0` marks historical migrations applied before the ledger existed (verified by the schema-contract suite, not replayed).
 - Apply new migrations to production one file at a time via the SQL editor (never replay history), then insert the ledger row as shown in section 4.
-- CI and local verification run the full history against an empty PostgreSQL 17 database with `scripts/run-migrations.js`, so a fresh environment and production converge to the same final schema.
+- CI and local verification run the full history against an empty PostgreSQL 17 database with `scripts/run-migrations.js`. That does **not** make a fresh environment and production fully converge: production carries residuals a fresh replay does not reproduce — the `NOT VALID` constraints in section 11 (enforced on new writes, existing rows unchecked), `supabase_admin`-owned default privileges that could not be changed from the SQL editor (permission denied), so future public tables created by `supabase_admin` would inherit the old defaults, and the duplicate pg_cron job pairs below. Treat fresh-vs-production as close, not identical, and verify production directly.
 
 ## 6b. Backup & Restore Drill (monthly, free tier)
 
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 14 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 15 public tables plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
-   `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all 28 contract tests must pass against the restored data.
+   `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data (41/41 at the last measured run).
 4. **Log the drill** (date, dump size, restore result) in this file or the team channel. If a step fails, treat it as a P2 incident.
-5. Supabase's own automatic daily backups remain the first line of defense; this drill validates that a restore actually works.
+5. Do not assume Supabase automatic backups exist on the current plan — verify backup/PITR availability and retention in the Supabase dashboard for this project; on plans without them, this manual dump is the only backup. Either way, this drill validates that a restore actually works.
 
 ## 6c. Incident Escalation ("red run")
 
 - The **Uptime** GitHub Action (`/.github/workflows/uptime.yml`) checks `GET /api/keep-alive` every 15 minutes. A failure (non-2xx or missing `"status":"healthy"`) emails the repository owner automatically — do not silence notifications for this repo.
 - **Paging:** if Vercel is down, check status.vercel.com; if Supabase is down, check status.supabase.com. Respond to a failed health check within 30 minutes during waking hours.
-- **Degraded DB:** `/api/keep-alive` reports `status:"degraded"` when the DB RPC times out but the app is up. If two consecutive checks (30 min) report degraded, investigate the Supabase dashboard before restarting anything.
+- **Unhealthy DB:** `/api/keep-alive` has no "degraded" state. It reports `status:"healthy"` (200) only when the DB round-trip succeeds; on RPC timeout/failure it reports `status:"unhealthy"` with HTTP 503 (and `status:"error"`/500 on an unexpected exception, `status:"rate_limited"`/429 past the per-IP cap). A red uptime run therefore means the DB check genuinely failed — investigate the Supabase dashboard before restarting anything.
 - **Rate-limit false positives:** the health endpoint allows 30 requests / 5 min per IP. If the uptime check hits 429, extend the window in `src/app/api/keep-alive/route.ts` rather than disabling rate limiting.
 
 ## 7. Security Headers
@@ -232,6 +235,10 @@ Also verify that HTML script tags carry a nonce matching the response header, an
   `ALTER TABLE public.push_subscriptions VALIDATE CONSTRAINT <name>;`
   (same pattern for `check_profiles_avatar_url_https` and
   `check_profiles_display_name_nonempty`).
+- `supabase_admin`-owned default privileges could not be changed from the
+  SQL editor (permission denied); future public tables created by
+  `supabase_admin` would inherit the old defaults. A fresh replay does not
+  reproduce this — see section 6a.
 - Duplicate pg_cron job pairs were observed in production
   (`expire-old-loops-job` vs `loop-expire-rides`, `purge-old-data-job` vs
   `loop-purge-old`). Keep one of each pair; verify with

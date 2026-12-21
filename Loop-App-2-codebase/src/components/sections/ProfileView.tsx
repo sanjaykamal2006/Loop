@@ -9,13 +9,39 @@ import { compressAvatarImage } from "@/lib/imageOptimization";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import {
   getNotificationPermission,
-  isNotificationEnabled,
+  getNotificationState,
   setNotificationEnabled,
   requestNotificationPermission,
   subscribeToPushNotifications,
   unsubscribeFromPushNotifications,
   sendLocalNotification,
 } from "@/lib/notifications";
+
+/**
+ * Extracts the storage object path from an avatars-bucket public URL, but
+ * only when the object belongs to `userId` (own prefix: `<id>-<ts>.<ext>`
+ * or `<id>/...`). Returns null for foreign/external URLs so replace-cleanup
+ * can never delete someone else's avatar.
+ */
+export function extractOwnAvatarObjectPath(
+  avatarUrl: string | null | undefined,
+  userId: string
+): string | null {
+  if (!avatarUrl || !userId) return null;
+  const marker = "/storage/v1/object/public/avatars/";
+  const idx = avatarUrl.indexOf(marker);
+  if (idx < 0) return null;
+  let path = avatarUrl.slice(idx + marker.length).split(/[?#]/)[0];
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    return null;
+  }
+  if (path.startsWith(`${userId}-`) || path.startsWith(`${userId}/`)) {
+    return path;
+  }
+  return null;
+}
 import ProfileHero from "@/components/profile/ProfileHero";
 import ProfileEditCard from "@/components/profile/ProfileEditCard";
 import ProfileDetailsCard from "@/components/profile/ProfileDetailsCard";
@@ -43,43 +69,89 @@ export default function ProfileView() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [, setNotifPermission] = useState<NotificationPermission>("default");
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const [notifBusy, setNotifBusy] = useState(false);
 
+  // Derive the toggle from the real device subscription + server row for
+  // THIS user, not the local flag: a stale flag, an expired subscription,
+  // or another account's opt-in on a shared device must not show ON.
+  // getNotificationState re-registers when this user had opted in but the
+  // subscription is gone, and otherwise reports OFF honestly.
   useEffect(() => {
+    let cancelled = false;
     setNotifPermission(getNotificationPermission());
-    setNotifEnabled(isNotificationEnabled());
-  }, []);
+    const userId = session?.user?.id;
+    if (!userId) {
+      setNotifEnabled(false);
+      return;
+    }
+    void getNotificationState(userId).then((state) => {
+      if (!cancelled) setNotifEnabled(state.enabled);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   const handleToggleNotifications = async () => {
+    if (notifBusy) return;
+    setNotifBusy(true);
+    try {
+      await toggleNotifications();
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+
+  const toggleNotifications = async () => {
     if (notifEnabled) {
-      setNotificationEnabled(false);
-      setNotifEnabled(false);
-      // Actually tear down the push subscription, not just the local flag,
-      // so this device stops receiving pushes for this account.
+      // Tear down the push subscription first and only show OFF once this
+      // device really stopped receiving pushes. A failed unsubscribe keeps
+      // the toggle ON and surfaces the error instead of lying.
       if (session?.user?.id) {
-        await unsubscribeFromPushNotifications(session.user.id);
+        const res = await unsubscribeFromPushNotifications(session.user.id);
+        if (!res.success && res.stillSubscribed) {
+          toast.error("Couldn't turn notifications off — this device is still subscribed. Please try again.");
+          return;
+        }
+        if (!res.success) {
+          toast.error("Notifications are off on this device, but server cleanup failed. It will not receive pushes.");
+        }
       }
+      setNotificationEnabled(false, session?.user?.id);
+      setNotifEnabled(false);
       return;
     }
 
     const currentPerm = getNotificationPermission();
     if (currentPerm === "granted") {
-      setNotificationEnabled(true);
-      setNotifEnabled(true);
       // Permission was granted earlier but the subscription may never have
-      // been registered (or was removed on sign-out): register it now.
+      // been registered (or was removed on sign-out): register it now, and
+      // only show the toggle ON once registration actually succeeds.
       if (session?.user?.id) {
-        await subscribeToPushNotifications(session.user.id);
+        const sub = await subscribeToPushNotifications(session.user.id);
+        if (!sub.success) {
+          setNotificationEnabled(false, session?.user?.id);
+          setNotifEnabled(false);
+          toast.error("Couldn't register this device for notifications. Please try again.");
+          return;
+        }
       }
+      setNotificationEnabled(true, session?.user?.id);
+      setNotifEnabled(true);
       return;
     }
 
     const res = await requestNotificationPermission(session?.user?.id);
     if (res.granted) {
       setNotifPermission("granted");
-      setNotificationEnabled(true);
+      setNotificationEnabled(true, session?.user?.id);
       setNotifEnabled(true);
     } else if (res.reason === "ios_not_pwa") {
       toast.info("On iPhone, notifications require adding LOOP to your Home Screen: Tap Share -> 'Add to Home Screen'.");
+    } else if (res.reason === "push_registration_failed") {
+      setNotificationEnabled(false, session?.user?.id);
+      setNotifEnabled(false);
+      toast.error("Couldn't register this device for notifications. Please try again.");
     } else if (res.reason === "blocked") {
       toast.error("Notifications are blocked in your browser. Tap the lock/tune icon in your address bar to allow.");
     } else {
@@ -93,10 +165,14 @@ export default function ProfileView() {
       toast.info("Turn notifications ON first to test.");
       return;
     }
-    toast.success("Sending test alert...");
-    await sendLocalNotification("LOOP Test Notification", {
-      body: "Awesome! You will receive alerts when passengers join your rides.",
-    });
+    toast.success("Sending local test alert...");
+    await sendLocalNotification(
+      "LOOP local test notification",
+      {
+        body: "Local test only (sent by this device, not a push). With notifications on, join alerts go to the ride host, and chat messages alert you while the app is open.",
+      },
+      session?.user?.id
+    );
   };
 
   useEffect(() => {
@@ -141,6 +217,8 @@ export default function ProfileView() {
     }
 
     setIsUploading(true);
+    let uploadedFileName: string | null = null;
+    let profileUpdated = false;
     try {
       // 1. Instant client-side canvas compression (reduces 4MB+ phone photos to ~25KB WebP/JPEG)
       const { file: compressedFile, previewUrl, fileExt, contentType } = await compressAvatarImage(file, 384, 0.82);
@@ -160,16 +238,44 @@ export default function ProfileView() {
         });
 
       if (uploadError) throw uploadError;
+      uploadedFileName = fileName;
 
       const { data: { publicUrl } } = supabase.storage
         .from("avatars")
         .getPublicUrl(fileName);
 
+      const previousAvatarPath = extractOwnAvatarObjectPath(
+        profile.avatar_url,
+        session.user.id
+      );
       const success = await updateProfile({ avatar_url: publicUrl });
-      if (success !== false) {
-        toast.success("Profile photo updated!");
+      if (success === false) {
+        throw new Error("Profile photo could not be saved. Please try again.");
+      }
+      profileUpdated = true;
+      toast.success("Profile photo updated!");
+
+      // Replace means replace: delete the previous avatar object via the
+      // Storage API (own prefix only) so old photos do not stay publicly
+      // reachable at their old URL forever. Best-effort: a cleanup failure
+      // does not undo the successful update, but it is logged.
+      if (previousAvatarPath && previousAvatarPath !== fileName) {
+        const { error: removeError } = await supabase.storage
+          .from("avatars")
+          .remove([previousAvatarPath]);
+        if (removeError) {
+          logger.warn("Old avatar cleanup failed:", removeError.message);
+        }
       }
     } catch (err: unknown) {
+      // Uploaded but never linked from the profile: remove the orphan.
+      if (uploadedFileName && !profileUpdated) {
+        try {
+          await supabase.storage.from("avatars").remove([uploadedFileName]);
+        } catch (cleanupErr) {
+          logger.warn("Orphan avatar cleanup failed:", cleanupErr);
+        }
+      }
       logger.error("Avatar upload error:", err);
       setOptimisticAvatarUrl(null); // Revert optimistic preview on error
       let message = "Failed to upload image. Please try again.";
@@ -249,6 +355,7 @@ export default function ProfileView() {
       <ProfileQuickActionsCard
         onNavigate={(targetView) => setView(targetView)}
         notifEnabled={notifEnabled}
+        notifBusy={notifBusy}
         onToggleNotifications={handleToggleNotifications}
         onTestAlert={handleTestAlert}
         cardBg={cardBg}

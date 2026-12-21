@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { LOOP_FEED_PAGE_SIZE, feedHasMore, mergeChatLoops, mergeLoopPages } from "@/lib/loopFeed";
+import {
+  LOOP_FEED_PAGE_SIZE,
+  compareLoopsByDeparture,
+  expandSearchTerms,
+  feedHasMore,
+  filterCachedLoops,
+  isLiveLoop,
+  isLoopStillLive,
+  mergeChatLoops,
+  mergeLoopPages,
+  mergeSearchResults,
+  sanitizeSearchTerm,
+} from "@/lib/loopFeed";
 import type { Loop } from "@/lib/types";
 
 const loop = (id: string, departure: string, extra: Partial<Loop> = {}): Loop =>
@@ -41,5 +53,91 @@ describe("feed pagination", () => {
     ];
     const chats = mergeChatLoops([], joinedFetched, ["live", "started", "cancelled", "ended"]);
     expect(chats.map((l) => l.id)).toEqual(["started", "live"]);
+  });
+
+  it("breaks departure-time ties by id, matching the feed query order", () => {
+    const t = "2026-12-21T10:00:00Z";
+    const merged = mergeLoopPages([loop("b", t)], [loop("a", t), loop("c", t)]);
+    expect(merged.map((l) => l.id)).toEqual(["a", "b", "c"]);
+    expect(compareLoopsByDeparture(loop("a", t), loop("b", t))).toBeLessThan(0);
+  });
+
+  it("treats started/active/in_progress as live for Home", () => {
+    const t = "2026-12-21T10:00:00Z";
+    for (const status of ["open", "started", "active", "in_progress"] as const) {
+      expect(isLiveLoop(loop("x", t, { status }))).toBe(true);
+    }
+    for (const status of ["cancelled", "ended"] as const) {
+      expect(isLiveLoop(loop("x", t, { status }))).toBe(false);
+    }
+  });
+});
+
+
+describe("search term sanitizing and alias expansion", () => {
+  it("strips PostgREST syntax, wildcards, * and quotes", () => {
+    expect(sanitizeSearchTerm('bza*,("x")%_')).toBe("bza x");
+    expect(sanitizeSearchTerm("  vijayawada   station ")).toBe("vijayawada station");
+    expect(sanitizeSearchTerm("it's")).toBe("it s");
+  });
+
+  it("expands campus aliases both ways", () => {
+    const bza = expandSearchTerms("bza");
+    expect(bza).toContain("Vijayawada Railway Station");
+    expect(bza).toContain("bza");
+    const full = expandSearchTerms("Vijayawada Railway Station");
+    expect(full).toContain("bza");
+    expect(expandSearchTerms("pnbs")).toContain("Vijayawada Bus Stand");
+    expect(expandSearchTerms("gannavaram")).toContain("Airport");
+    expect(expandSearchTerms("vitap")).toContain("VIT-AP Campus");
+    expect(expandSearchTerms("tenali")).toEqual(["tenali", "Tenali"]);
+  });
+});
+
+describe("liveness filtering for cache and search snapshots", () => {
+  const now = Date.parse("2026-12-21T10:00:00Z");
+  const at = (iso: string, extra: Partial<Loop> = {}) => loop("x", iso, extra);
+
+  it("keeps live rides inside the departure window", () => {
+    expect(isLoopStillLive(at("2026-12-21T11:00:00Z", { status: "open" }), now)).toBe(true);
+    expect(isLoopStillLive(at("2026-12-21T09:00:00Z", { status: "started" }), now)).toBe(true);
+  });
+
+  it("drops departed, expired, cancelled and undated rides", () => {
+    expect(isLoopStillLive(at("2026-12-21T07:00:00Z", { status: "open" }), now)).toBe(false);
+    expect(
+      isLoopStillLive(
+        at("2026-12-21T11:00:00Z", { status: "open", expires_at: "2026-12-21T09:00:00Z" }),
+        now
+      )
+    ).toBe(false);
+    expect(isLoopStillLive(at("2026-12-21T11:00:00Z", { status: "cancelled" }), now)).toBe(false);
+    expect(isLoopStillLive(at("", { status: "open" }), now)).toBe(false);
+  });
+
+  it("filters cached rides and strips legacy creator reg_no", () => {
+    const cached = [
+      loop("live", "2026-12-21T11:00:00Z", {
+        status: "open",
+        creator: { display_name: "Host", reg_no: "23BCE1" },
+      }),
+      loop("gone", "2026-12-20T11:00:00Z", { status: "open" }),
+    ];
+    const filtered = filterCachedLoops(cached, now);
+    expect(filtered.map((l) => l.id)).toEqual(["live"]);
+    expect(filtered[0].creator?.reg_no).toBeUndefined();
+    expect(filtered[0].creator?.display_name).toBe("Host");
+  });
+
+  it("local feed wins over the server search snapshot on id clash", () => {
+    const local = [loop("a", "2026-12-21T11:00:00Z", { destination: "New Dest", member_count: 3 })];
+    const server = [
+      loop("a", "2026-12-21T11:00:00Z", { destination: "Old Dest", member_count: 1 }),
+      loop("b", "2026-12-21T12:00:00Z"),
+    ];
+    const merged = mergeSearchResults(local, server);
+    expect(merged.map((l) => l.id)).toEqual(["a", "b"]);
+    expect(merged[0].destination).toBe("New Dest");
+    expect(merged[0].member_count).toBe(3);
   });
 });

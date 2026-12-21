@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { formatLocation } from "@/lib/locationFormatter";
 import { MapPin, Search, X, Repeat } from "lucide-react";
@@ -9,6 +9,7 @@ import { triggerHaptic, haptic } from "@/lib/haptics";
 import { HandDrawnArrow, WashiTape, HandDrawnSearch } from "@/components/ui/HandDrawnIcons";
 import PullToRefresh from "@/components/ui/PullToRefresh";
 import type { Loop } from "@/lib/types";
+import { isLoopStillLive, mergeSearchResults, type SearchLoopsStatus } from "@/lib/loopFeed";
 
 const POPULAR_CAMPUS_ROUTES = [
   {
@@ -123,11 +124,15 @@ const LoopCard = React.memo(function LoopCard({
         </div>
 
         {/* Badges sub-row */}
-        {(isJoined || loop.is_female_only || (loop.purpose === "return" && isHost) || isHost) && (
+        {(isJoined || loop.is_female_only || (loop.purpose === "return" && isHost) || isHost || (loop.status && loop.status !== "open")) && (
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             {/* RETURN BADGE - only visible to the author (host) */}
             {loop.purpose === "return" && isHost && (
-              <span className="text-[8px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-400 border border-indigo-500/35 px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-1">
+              <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 flex items-center gap-1 ${
+                isDark
+                  ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/35"
+                  : "bg-indigo-600/10 text-indigo-800 border border-indigo-700/30"
+              }`}>
                 <Repeat size={8} strokeWidth={2.5} />
                 <span>Return</span>
               </span>
@@ -158,8 +163,24 @@ const LoopCard = React.memo(function LoopCard({
             )}
 
             {loop.is_female_only && (
-              <span className="text-[8px] font-black uppercase tracking-wider bg-pink-500/15 text-pink-400 border border-pink-500/25 px-1.5 py-0.5 rounded-full shrink-0">
+              <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 ${
+                isDark
+                  ? "bg-pink-500/15 text-pink-300 border border-pink-500/25"
+                  : "bg-pink-500/10 text-pink-800 border border-pink-700/30"
+              }`}>
                 Female
+              </span>
+            )}
+
+            {loop.status && loop.status !== "open" && (
+              <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shrink-0 ${
+                isPaper
+                  ? "bg-[#FAF8F5] text-[#2A2420] border border-[#2A2420]"
+                  : isDark
+                  ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/25"
+                  : "bg-emerald-600/10 text-emerald-800 border border-emerald-700/30"
+              }`}>
+                Started
               </span>
             )}
           </div>
@@ -177,7 +198,7 @@ const LoopCard = React.memo(function LoopCard({
         <div className="flex items-center gap-1 mt-1">
           <span className={`text-[9px] font-mono font-bold ${
             isFull
-              ? "text-red-400"
+              ? isDark ? "text-red-300" : "text-red-700"
               : isDark ? "text-zinc-400" : "text-stone-600"
           }`}>
             {currentSeats}/{maxSeats}
@@ -214,6 +235,9 @@ export default function HomeView() {
     setPendingAction,
     setCreatePrefill,
     fetchLoops,
+    searchLoops,
+    lastLoopsFetchAt,
+    loopsFetchFailed,
     fetchUserMemberships,
     loadMoreLoops,
     hasMoreLoops,
@@ -222,6 +246,79 @@ export default function HomeView() {
   const { border, cardBg, mutedText, isDark, isPaper } = theme;
 
   const [searchQuery, setSearchQuery] = useState("");
+  // Server-side search results (live rides you can see, not just the
+  // loaded page), tagged with the query they answer and a status so the
+  // UI never claims completeness on error/truncation.
+  const [serverSearch, setServerSearch] = useState<{
+    query: string;
+    results: Loop[];
+    status: SearchLoopsStatus;
+  }>({ query: "", results: [], status: "ok" });
+  const trimmedQuery = searchQuery.trim();
+  const isServerSearchCurrent =
+    trimmedQuery.length >= 2 && serverSearch.query === trimmedQuery;
+  const serverSearchResults = isServerSearchCurrent ? serverSearch.results : [];
+  const searchStatus: SearchLoopsStatus | null = isServerSearchCurrent
+    ? serverSearch.status
+    : null;
+  const isSearching =
+    trimmedQuery.length >= 2 && Boolean(searchLoops) && serverSearch.query !== trimmedQuery;
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2 || !searchLoops) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      searchLoops(q)
+        .then((res) => {
+          if (!cancelled) {
+            setServerSearch({ query: q, results: res.loops, status: res.status });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setServerSearch({ query: q, results: [], status: "error" });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // lastLoopsFetchAt: re-run the server search whenever the feed poll
+    // lands, so the snapshot cannot drift far from the live feed. Results
+    // are also filtered for liveness at render below.
+  }, [searchQuery, searchLoops, lastLoopsFetchAt]);
+
+  // Stale-data indicator: re-check age on a slow tick so a feed that stops
+  // refreshing (offline, realtime down) is labelled instead of shown as live.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(tick);
+  }, []);
+  const neverFetched = lastLoopsFetchAt == null;
+  const isStale =
+    Boolean(loopsFetchFailed) ||
+    neverFetched ||
+    (lastLoopsFetchAt != null && nowMs - lastLoopsFetchAt > 3 * 60 * 1000);
+  const staleBannerText =
+    neverFetched && !loopsFetchFailed
+      ? "Showing saved rides — checking for updates…"
+      : "Rides may be out of date — pull to refresh.";
+  const staleBanner = isStale && activeLoops.length > 0 ? (
+    <div
+      role="status"
+      data-testid="stale-data-banner"
+      className={`w-full px-3.5 py-2 rounded-2xl text-[11px] font-bold text-center ${
+        isPaper
+          ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
+          : isDark
+          ? "bg-amber-500/15 text-amber-200 border border-amber-500/30"
+          : "bg-amber-100 text-amber-900 border border-amber-700/30"
+      }`}
+    >
+      {staleBannerText}
+    </div>
+  ) : null;
 
   const handleRefresh = async () => {
     await Promise.all([
@@ -245,9 +342,13 @@ export default function HomeView() {
     setView("create");
   };
 
-  const openLoops = activeLoops.filter(l => l.status === 'open');
+  // Started/active rides stay on Home (they used to vanish: only 'open'
+  // was shown even though the feed query fetched them). Rides past expiry
+  // or the 2h departure window drop out at render, so a stale cache or
+  // search snapshot cannot present them as live.
+  const openLoops = activeLoops.filter((l) => isLoopStillLive(l, nowMs));
 
-  const feedLoops = openLoops.filter(l => {
+  const localMatches = openLoops.filter(l => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     const qClean = q.replace(/[-_\s]+/g, "");
@@ -265,7 +366,9 @@ export default function HomeView() {
     const matchDestination = checkMatch(l.destination);
     const matchStart = checkMatch(l.start_point);
     const matchPurpose = checkMatch(l.purpose);
-    const matchCreator = checkMatch(l.creator?.display_name) || checkMatch(l.creator?.reg_no);
+    // Host name matches only rides already loaded (local-only);
+    // creator reg_no is not in the feed payload at all.
+    const matchCreator = checkMatch(l.creator?.display_name);
     const matchVehicle = checkMatch(l.vehicle_type);
     const matchDriver = (q.includes("driver") || q.includes("offer") || q.includes("ride")) && l.is_driver_offering;
     const matchFemale = (q.includes("female") || q.includes("women") || q.includes("girl")) && l.is_female_only;
@@ -273,43 +376,216 @@ export default function HomeView() {
     return Boolean(matchDestination || matchStart || matchPurpose || matchCreator || matchVehicle || matchDriver || matchFemale);
   });
 
+  // While searching, union local matches with server results so rides
+  // beyond the loaded feed page are found too. The local feed is fresher
+  // than the search snapshot, so it wins on id clashes, and server rows
+  // that are no longer live are dropped at render.
+  const feedLoops = searchQuery.trim()
+    ? mergeSearchResults(
+        localMatches,
+        serverSearchResults.filter((l) => isLoopStillLive(l, nowMs))
+      )
+    : localMatches;
+
+  const isColdLoading = neverFetched && !loopsFetchFailed;
+  const searchActive = Boolean(searchQuery.trim());
+
+  const searchStatusLine = searchActive ? (
+    <p role="status" data-testid="search-status" className={`text-[11px] font-semibold ${mutedText} px-1`}>
+      {trimmedQuery.length < 2
+        ? "Type at least 2 characters to search live rides you can see."
+        : isSearching
+        ? "Searching live rides you can see…"
+        : searchStatus === "error"
+        ? "Search failed — showing only rides already loaded. Pull to refresh and try again."
+        : searchStatus === "truncated"
+        ? "Showing the first 50 matches among live rides you can see — refine your search to see more."
+        : "Showing live rides you can see."}
+    </p>
+  ) : null;
+
+  const searchBar = (
+    <div className={`relative w-full min-h-[48px] ${cardBg} rounded-full flex items-center px-3.5 gap-2.5 transition-all ${
+      isPaper
+        ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] focus-within:ring-1 focus-within:ring-[#FFC554]"
+        : `border ${border} shadow-sm ${
+            isDark
+              ? "focus-within:border-[#FFC554]/80 focus-within:ring-1 focus-within:ring-[#FFC554]/30"
+              : "focus-within:border-[#881337]/80 focus-within:ring-1 focus-within:ring-[#881337]/30"
+          }`
+    }`}>
+      {isPaper ? (
+        <HandDrawnSearch size={16} color="#2A2420" className="shrink-0" />
+      ) : (
+        <Search size={16} className={isDark ? "text-[#FFC554] shrink-0" : "text-[#881337] shrink-0"} />
+      )}
+      <input
+        value={searchQuery}
+        onChange={(e) => setSearchQuery(e.target.value)}
+        aria-label="Search loops"
+        placeholder="Search destination, pickup, purpose, or vehicle..."
+        className={`flex-1 bg-transparent text-[13px] font-medium outline-none placeholder:text-xs placeholder:font-normal ${
+          isDark ? "placeholder:text-zinc-400" : "placeholder:text-zinc-600"
+        }`}
+      />
+      {searchActive && (
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+            isPaper
+              ? "text-[#2A2420] bg-[#FFC554] border border-[#2A2420]"
+              : isDark
+              ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
+              : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
+          }`}>
+            {feedLoops.length} {feedLoops.length === 1 ? "loop" : "loops"}
+          </span>
+          <button
+            onClick={() => {
+              triggerHaptic(6);
+              setSearchQuery("");
+            }}
+            aria-label="Clear search"
+            className="min-w-[44px] min-h-[44px] -my-2 rounded-full bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 active:scale-90 transition-transform"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const loadMoreButton =
+    hasMoreLoops && !searchActive ? (
+      <button
+        type="button"
+        data-testid="load-more-loops-btn"
+        onClick={() => loadMoreLoops()}
+        disabled={isLoadingMoreLoops}
+        className={`w-full min-h-[44px] rounded-2xl text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${
+          isPaper
+            ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]"
+            : `${cardBg} border ${border} ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`
+        }`}
+      >
+        {isLoadingMoreLoops ? "Loading more rides…" : "Load more rides"}
+      </button>
+    ) : null;
+
+  const feedCards = feedLoops.map((loop, idx) => (
+    <LoopCard
+      key={loop.id}
+      loop={loop}
+      index={idx}
+      isJoined={userJoinedLoops.includes(loop.id)}
+      isHost={userLoops.includes(loop.id)}
+      isDark={isDark}
+      isPaper={isPaper}
+      cardBg={cardBg}
+      border={border}
+      timeFormatted={formatTime(loop.departure_time)}
+      onSelect={() => {
+        haptic.tap();
+        setSelectedLoop(loop);
+        setView("ride-details");
+      }}
+    />
+  ));
+
+  // Search no-matches vs search error are different states: an error must
+  // never read as "no rides exist".
+  const searchEmptyState =
+    feedLoops.length === 0 && searchActive && !isSearching ? (
+      <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
+        <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
+          <Search size={22} strokeWidth={1.75} />
+        </div>
+        <div>
+          <p className="text-sm font-bold tracking-tight">
+            {searchStatus === "error" ? "Search failed" : "No loops found"}
+          </p>
+          <p className={`text-xs ${mutedText} mt-1 max-w-[260px]`}>
+            {searchStatus === "error" ? (
+              <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none exist. Pull to refresh and try again.</>
+            ) : (
+              <>
+                No live rides you can see match{" "}
+                <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-semibold`}>&quot;{searchQuery}&quot;</span>.
+                Try another destination, pickup, purpose, or vehicle. Host names only match rides already loaded.
+              </>
+            )}
+          </p>
+        </div>
+        <button
+          onClick={() => setSearchQuery("")}
+          className="min-h-[44px] px-4 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold tracking-wide active:scale-95 transition-all"
+        >
+          Clear Search
+        </button>
+      </div>
+    ) : null;
+
   if (openLoops.length === 0) {
+    // The loaded page can be empty while more rides exist (e.g. a page of
+    // female-only rides filtered out for this viewer): search and Load
+    // More must stay reachable instead of a dead-end empty state.
     return (
       <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
-        <div className="w-full max-w-full overflow-x-hidden flex flex-col items-center justify-center min-h-[55vh] text-center space-y-4 px-2 py-4">
-          <div className={`w-14 h-14 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/60" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
-            <MapPin size={32} strokeWidth={1.5} />
-          </div>
-          <div>
-            <p className="text-sm font-black uppercase tracking-[0.2em]">No Active Loops</p>
-            <p className={`text-xs ${mutedText} mt-1 max-w-[220px] mx-auto`}>Start a new loop or check back soon for active rides.</p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={handleCreateClick}
-              className={`min-h-[44px] px-5 rounded-full ${
-                isPaper
-                  ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-                  : isDark
-                  ? "bg-[#FFC554] text-black"
-                  : "bg-[#881337] text-white"
-              } font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-transform cursor-pointer`}
-            >
-              + Create Loop
-            </button>
-            <button
-              data-testid="wants-board-empty-btn"
-              onClick={() => setView("wants")}
-              className={`min-h-[44px] px-4 rounded-full ${
-                isPaper
-                  ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-                  : `border ${border} ${cardBg}`
-              } font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer flex items-center gap-1.5`}
-            >
-              I Need a Ride
-            </button>
-          </div>
-
+        <div className="w-full max-w-full overflow-x-hidden flex flex-col space-y-3 px-2 py-4 pb-8">
+          {staleBanner}
+          {searchBar}
+          {searchStatusLine}
+          {searchActive ? (
+            <>
+              {searchEmptyState}
+              {feedCards}
+            </>
+          ) : isColdLoading ? (
+            <div role="status" data-testid="home-loading" className="flex flex-col items-center justify-center min-h-[40vh] text-center space-y-3">
+              <p className="text-sm font-black uppercase tracking-[0.2em]">Loading rides…</p>
+              <p className={`text-xs ${mutedText} max-w-[240px]`}>Checking for live rides you can see.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center text-center space-y-4 pt-6">
+              <div className={`w-14 h-14 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/60" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
+                <MapPin size={32} strokeWidth={1.5} />
+              </div>
+              <div>
+                <p className="text-sm font-black uppercase tracking-[0.2em]">
+                  {loopsFetchFailed && neverFetched ? "Couldn't load rides" : "No Active Loops"}
+                </p>
+                <p className={`text-xs ${mutedText} mt-1 max-w-[260px] mx-auto`}>
+                  {loopsFetchFailed && neverFetched
+                    ? "We couldn't check for live rides. Pull to refresh and try again."
+                    : hasMoreLoops
+                    ? "No rides on this page that you can see — load more to keep looking, or start a new loop."
+                    : "Start a new loop or check back soon for active rides."}
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  onClick={handleCreateClick}
+                  className={`min-h-[44px] px-5 rounded-full ${
+                    isPaper
+                      ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+                      : isDark
+                      ? "bg-[#FFC554] text-black"
+                      : "bg-[#881337] text-white"
+                  } font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-transform cursor-pointer`}
+                >
+                  + Create Loop
+                </button>
+                <button
+                  data-testid="wants-board-empty-btn"
+                  onClick={() => setView("wants")}
+                  className={`min-h-[44px] px-4 rounded-full ${
+                    isPaper
+                      ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+                      : `border ${border} ${cardBg}`
+                  } font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer flex items-center gap-1.5`}
+                >
+                  I Need a Ride
+                </button>
+              </div>
           {/* Popular Campus Routes Quick-Start (No timings, full destination names) */}
           <div className="w-full pt-4 text-left">
             <div className="flex items-center justify-between mb-2">
@@ -335,7 +611,7 @@ export default function HomeView() {
                       {hub.name}
                     </p>
                     <p className={`text-[10px] sm:text-[11px] mt-0.5 truncate ${
-                      isPaper ? "text-[#6B6660]" : "text-zinc-500"
+                      isPaper ? "text-[#57534E]" : isDark ? "text-zinc-400" : "text-zinc-600"
                     }`}>
                       {hub.subtitle}
                     </p>
@@ -361,6 +637,9 @@ export default function HomeView() {
               ))}
             </div>
           </div>
+            </div>
+          )}
+          {loadMoreButton}
         </div>
       </PullToRefresh>
     );
@@ -369,52 +648,9 @@ export default function HomeView() {
   return (
     <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
       <div className="w-full max-w-full overflow-x-hidden space-y-3 pt-1 pb-8">
-      {/* Pill Search Bar */}
-      <div className={`relative w-full min-h-[48px] ${cardBg} rounded-full flex items-center px-3.5 gap-2.5 transition-all ${
-        isPaper
-          ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] focus-within:ring-1 focus-within:ring-[#FFC554]"
-          : `border ${border} shadow-sm ${
-              isDark
-                ? "focus-within:border-[#FFC554]/80 focus-within:ring-1 focus-within:ring-[#FFC554]/30"
-                : "focus-within:border-[#881337]/80 focus-within:ring-1 focus-within:ring-[#881337]/30"
-            }`
-      }`}>
-        {isPaper ? (
-          <HandDrawnSearch size={16} color="#2A2420" className="shrink-0" />
-        ) : (
-          <Search size={16} className={isDark ? "text-[#FFC554] shrink-0" : "text-[#881337] shrink-0"} />
-        )}
-        <input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          aria-label="Search loops"
-          placeholder="Search destination, pickup, or tag..."
-          className="flex-1 bg-transparent text-[13px] font-medium outline-none placeholder:text-zinc-500 placeholder:text-xs placeholder:font-normal"
-        />
-        {searchQuery.trim() && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-              isPaper
-                ? "text-[#2A2420] bg-[#FFC554] border border-[#2A2420]"
-                : isDark
-                ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
-                : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
-            }`}>
-              {feedLoops.length} {feedLoops.length === 1 ? "loop" : "loops"}
-            </span>
-            <button
-              onClick={() => {
-                triggerHaptic(6);
-                setSearchQuery("");
-              }}
-              aria-label="Clear search"
-              className="min-w-[44px] min-h-[44px] -my-2 rounded-full bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 active:scale-90 transition-transform"
-            >
-              <X size={12} />
-            </button>
-          </div>
-        )}
-      </div>
+      {staleBanner}
+      {searchBar}
+      {searchStatusLine}
 
       {/* Demand / Co-travellers button */}
       <button
@@ -432,62 +668,9 @@ export default function HomeView() {
         </span>
       </button>
 
-      {/* Empty State when Search has no matches */}
-      {feedLoops.length === 0 && searchQuery && (
-        <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-          <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
-            <Search size={22} strokeWidth={1.75} />
-          </div>
-          <div>
-            <p className="text-sm font-bold tracking-tight">No loops found</p>
-            <p className={`text-xs ${mutedText} mt-1 max-w-[240px]`}>
-              No active rides match <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-semibold`}>&quot;{searchQuery}&quot;</span>. Try searching another destination, pickup, or user.
-            </p>
-          </div>
-          <button
-            onClick={() => setSearchQuery("")}
-            className="min-h-[44px] px-4 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold tracking-wide active:scale-95 transition-all"
-          >
-            Clear Search
-          </button>
-        </div>
-      )}
-
-      {feedLoops.map((loop, idx) => (
-        <LoopCard
-          key={loop.id}
-          loop={loop}
-          index={idx}
-          isJoined={userJoinedLoops.includes(loop.id)}
-          isHost={userLoops.includes(loop.id)}
-          isDark={isDark}
-          isPaper={isPaper}
-          cardBg={cardBg}
-          border={border}
-          timeFormatted={formatTime(loop.departure_time)}
-          onSelect={() => {
-            haptic.tap();
-            setSelectedLoop(loop);
-            setView("ride-details");
-          }}
-        />
-      ))}
-
-      {hasMoreLoops && !searchQuery && (
-        <button
-          type="button"
-          data-testid="load-more-loops-btn"
-          onClick={() => loadMoreLoops()}
-          disabled={isLoadingMoreLoops}
-          className={`w-full min-h-[44px] rounded-2xl text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${
-            isPaper
-              ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]"
-              : `${cardBg} border ${border} ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`
-          }`}
-        >
-          {isLoadingMoreLoops ? "Loading more rides…" : "Load more rides"}
-        </button>
-      )}
+      {searchEmptyState}
+      {feedCards}
+      {loadMoreButton}
       </div>
     </PullToRefresh>
   );

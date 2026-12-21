@@ -9,6 +9,14 @@ import { IndianRupee, X, Plus, MapPin, ArrowRight, Trash2, TrendingUp, ArrowLeft
 import type { ExpectedFare } from "@/lib/types";
 import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon, CarIcon } from "@/components/ui/VehicleIcons";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import {
+  EXPECTED_FARE_MAX,
+  FARE_BOARD_LIMIT,
+  FARE_LOCATION_MAX_LENGTH,
+  MAX_EXPECTED_FARES_PER_USER,
+  mapDbConstraintError,
+  validateExpectedFare,
+} from "@/lib/dbBounds";
 
 
 
@@ -18,6 +26,11 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
 
   const [viewMode, setViewMode] = useState<"list" | "add">("list");
   const [fares, setFares] = useState<ExpectedFare[]>([]);
+  // Own fares are fetched directly (owner-only table policy) so they are
+  // always visible/deletable even when the community board's newest-200
+  // window no longer includes them.
+  const [myFares, setMyFares] = useState<ExpectedFare[]>([]);
+  const [boardTruncated, setBoardTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -34,11 +47,20 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
     try {
       // The community fare board is served by a SECURITY DEFINER RPC: fare
       // rows are owner-only at the table level, and the RPC exposes only the
-      // safe display fields (no direct profile enumeration).
-      const { data, error } = await supabase.rpc("get_expected_fares");
+      // safe display fields (no direct profile enumeration). It returns the
+      // newest FARE_BOARD_LIMIT rows, so own fares are also read directly
+      // (allowed by the owner-only policy) and shown in their own section.
+      const [rpcRes, ownRes] = await Promise.all([
+        supabase.rpc("get_expected_fares"),
+        supabase
+          .from("expected_fares")
+          .select("id, user_id, from_location, to_location, expected_fare, vehicle_type, created_at")
+          .eq("user_id", session.user.id)
+          .order("created_at", { ascending: false }),
+      ]);
 
-      if (error) throw error;
-      const mapped: ExpectedFare[] = (data || []).map((row) => ({
+      if (rpcRes.error) throw rpcRes.error;
+      const mapped: ExpectedFare[] = (rpcRes.data || []).map((row) => ({
         id: row.id,
         user_id: row.user_id,
         from_location: row.from_location,
@@ -51,14 +73,28 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
           avatar_url: row.avatar_url ?? undefined,
         },
       }));
+      setBoardTruncated(mapped.length >= FARE_BOARD_LIMIT);
       setFares(mapped);
+      if (ownRes.error) {
+        logger.error("fetchFares own-fares error:", ownRes.error);
+        // Fall back to whatever own rows the board window included.
+        setMyFares(mapped.filter((f) => f.user_id === session.user.id));
+      } else {
+        setMyFares(
+          (ownRes.data || []).map((row) => ({
+            ...row,
+            vehicle_type: row.vehicle_type ?? undefined,
+            profiles: { display_name: "You", avatar_url: undefined },
+          })) as ExpectedFare[]
+        );
+      }
     } catch (err) {
       logger.error("fetchFares error:", err);
       toast.error("Failed to load expected fares");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [session.user.id]);
 
   useEffect(() => {
     if (isOpen) {
@@ -68,11 +104,13 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   }, [isOpen, fetchFares]);
 
   const handleAddFare = async () => {
-    if (!toLoc.trim()) return toast.error("Please enter a destination");
-    const num = parseInt(fareAmount);
-    if (!fareAmount.trim() || isNaN(num) || num <= 0) {
-      return toast.error("Please enter a valid fare amount");
-    }
+    const num = Number(fareAmount);
+    const validationError = validateExpectedFare({
+      fromLocation: fromLoc.trim() || "Campus",
+      toLocation: toLoc,
+      amount: fareAmount.trim() ? num : NaN,
+    });
+    if (validationError) return toast.error(validationError);
 
     setIsSubmitting(true);
     try {
@@ -92,6 +130,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
 
       toast.success("Expected fare added!");
       setFares([data as unknown as ExpectedFare, ...fares]);
+      setMyFares([data as unknown as ExpectedFare, ...myFares]);
       setViewMode("list");
       setFromLoc("Campus");
       setToLoc("");
@@ -99,7 +138,12 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       setVType("auto");
     } catch (err) {
       logger.error("handleAddFare error:", err);
-      toast.error("Failed to add fare. Please try again.");
+      toast.error(
+        mapDbConstraintError(
+          err as { message?: string },
+          "Failed to add fare. Please try again."
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -111,9 +155,10 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       if (error) throw error;
       toast.success("Fare entry removed");
       setFares(fares.filter(f => f.id !== id));
+      setMyFares(myFares.filter(f => f.id !== id));
     } catch (err) {
       logger.error("handleDeleteFare error:", err);
-      toast.error("Failed to delete");
+      toast.error(mapDbConstraintError(err as { message?: string }, "Failed to delete"));
     }
   };
 
@@ -123,7 +168,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
 
   if (!isOpen) return null;
 
-  const filteredFares = fares.filter(f => {
+  const matchesSearch = (f: ExpectedFare) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -131,7 +176,55 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       f.to_location?.toLowerCase().includes(q) ||
       f.vehicle_type?.toLowerCase().includes(q)
     );
-  });
+  };
+  const myFareIds = new Set(myFares.map((f) => f.id));
+  const filteredMyFares = myFares.filter(matchesSearch);
+  const filteredFares = fares.filter((f) => !myFareIds.has(f.id) && matchesSearch(f));
+
+  const renderFareRow = (f: ExpectedFare) => {
+    const isOwner = f.user_id === session.user.id;
+    return (
+      <div
+        key={f.id}
+        className={`p-3.5 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl flex items-center justify-between gap-3 shadow-sm`}
+      >
+        <div className="space-y-1.5 min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-xs font-black">
+            <MapPin size={12} className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`} />
+            <span className="truncate">{f.from_location}</span>
+            <ArrowRight size={11} className="shrink-0 opacity-40" />
+            <span className={`truncate ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>{f.to_location}</span>
+          </div>
+          <div className="flex items-center gap-2 text-[10px] font-bold opacity-60 uppercase tracking-wider">
+            <div className="flex items-center gap-1">
+              {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`)}
+              <span>{f.vehicle_type || "Auto"}</span>
+            </div>
+            <span>•</span>
+            <span>By {isOwner ? "You" : f.profiles?.display_name || "Student"}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className={`px-3 py-1 rounded-full text-xs font-black shadow-sm ${
+            isDark
+              ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/30"
+              : "text-[#881337] bg-[#881337]/10 border border-[#881337]/25"
+          }`}>
+            ₹{f.expected_fare}
+          </span>
+          {isOwner && (
+            <button
+              onClick={() => handleDeleteFare(f.id)}
+              aria-label="Delete fare"
+              className={`w-7 h-7 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in">
@@ -171,7 +264,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             <div className={`my-3 p-4 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-[24px] space-y-3 text-center shrink-0`}>
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold">
                 <TrendingUp size={14} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
-                <span>Add an expected fare from <strong className={isDark ? "text-[#FFC554]" : "text-[#881337]"}>A to B</strong> based on your experience</span>
+                <span>Add an expected fare from <strong className={isDark ? "text-[#FFC554]" : "text-[#881337]"}>A to B</strong> based on your experience — posted with your name and avatar, visible to signed-in users</span>
               </div>
               <button
                 onClick={() => setViewMode("add")}
@@ -199,63 +292,34 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               </div>
             )}
 
+            {boardTruncated && (
+              <p role="status" className={`text-[11px] font-semibold ${mutedText} pb-2 shrink-0`}>
+                Showing the newest {FARE_BOARD_LIMIT} community fares — older ones may not appear. Your fares are always shown below.
+              </p>
+            )}
+
             {/* Fares List - Scrollable */}
             <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 pb-2 scrollbar-hide">
               {loading ? (
                 <p className={`text-center text-xs font-bold ${mutedText} py-10`}>Loading expected fares...</p>
-              ) : filteredFares.length === 0 ? (
+              ) : filteredMyFares.length === 0 && filteredFares.length === 0 ? (
                 <div className="text-center py-10 space-y-1 opacity-60">
                   <p className="text-xs font-black uppercase tracking-wider">No Expected Fares Yet</p>
                   <p className={`text-[11px] ${mutedText}`}>Tap the button above to contribute standard campus rates.</p>
                 </div>
               ) : (
-                filteredFares.map((f) => {
-                  const isOwner = f.user_id === session.user.id;
-                  return (
-                    <div 
-                      key={f.id} 
-                      className={`p-3.5 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl flex items-center justify-between gap-3 shadow-sm`}
-                    >
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex items-center gap-2 text-xs font-black">
-                          <MapPin size={12} className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`} />
-                          <span className="truncate">{f.from_location}</span>
-                          <ArrowRight size={11} className="shrink-0 opacity-40" />
-                          <span className={`truncate ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>{f.to_location}</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 text-[10px] font-bold opacity-60 uppercase tracking-wider">
-                          <div className="flex items-center gap-1">
-                            {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`)}
-                            <span>{f.vehicle_type || "Auto"}</span>
-                          </div>
-                          <span>•</span>
-                          <span>By {isOwner ? "You" : f.profiles?.display_name || "Student"}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`px-3 py-1 rounded-full text-xs font-black shadow-sm ${
-                          isDark
-                            ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/30"
-                            : "text-[#881337] bg-[#881337]/10 border border-[#881337]/25"
-                        }`}>
-                          ₹{f.expected_fare}
-                        </span>
-
-                        {isOwner && (
-                          <button
-                            onClick={() => handleDeleteFare(f.id)}
-                            aria-label="Delete fare"
-                            className={`w-7 h-7 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
+                <>
+                  {filteredMyFares.length > 0 && (
+                    <>
+                      <p className={`text-[10px] font-black uppercase tracking-wider ${mutedText}`}>Your fares</p>
+                      {filteredMyFares.map(renderFareRow)}
+                    </>
+                  )}
+                  {filteredFares.length > 0 && filteredMyFares.length > 0 && (
+                    <p className={`text-[10px] font-black uppercase tracking-wider ${mutedText} pt-1`}>Community fares</p>
+                  )}
+                  {filteredFares.map(renderFareRow)}
+                </>
               )}
             </div>
 
@@ -336,6 +400,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 <MapPin size={16} className={mutedText} />
                 <input
                   value={fromLoc}
+                  maxLength={FARE_LOCATION_MAX_LENGTH}
                   onChange={(e) => setFromLoc(e.target.value)}
                   placeholder="e.g. Campus / Main Gate"
                   className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
@@ -350,6 +415,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 <MapPin size={16} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
                 <input
                   value={toLoc}
+                  maxLength={FARE_LOCATION_MAX_LENGTH}
                   onChange={(e) => setToLoc(e.target.value)}
                   placeholder="e.g. Railway Station / Airport"
                   className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
@@ -364,6 +430,8 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 <span className={`text-sm font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>₹</span>
                 <input
                   type="number"
+                  min={1}
+                  max={EXPECTED_FARE_MAX}
                   value={fareAmount}
                   onChange={(e) => setFareAmount(e.target.value)}
                   placeholder="e.g. 150 (standard rate)"
@@ -371,6 +439,10 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 />
               </div>
             </div>
+
+            <p className={`text-[11px] font-semibold ${mutedText}`}>
+              You can keep up to {MAX_EXPECTED_FARES_PER_USER} fare entries — delete an old one to add more.
+            </p>
 
             {/* Action Buttons */}
             <div className="pt-2 space-y-2">

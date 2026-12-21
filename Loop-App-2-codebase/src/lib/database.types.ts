@@ -79,6 +79,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"loop_bans": {
+                  Row: {
+                    "banned_by": string | null,"created_at": string | null,"loop_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "banned_by"?: string | null,"created_at"?: string | null,"loop_id": string,"user_id": string
+                  }
+                  Update: {
+                    "banned_by"?: string | null,"created_at"?: string | null,"loop_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "loop_bans_loop_id_fkey"
+      columns: ["loop_id"]
+isOneToOne: false
+      referencedRelation: "loops"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "loop_bans_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"loop_members": {
                   Row: {
                     "joined_at": string | null,"loop_id": string,"user_id": string
@@ -133,14 +159,14 @@ isOneToOne: false
                   ]
                 },"loops": {
                   Row: {
-                    "category": string | null,"created_at": string | null,"creator_id": string | null,"departure_time": string | null,"destination": string,"expires_at": string,"gender_preference": string,"id": string,"is_driver_offering": boolean | null,"is_female_only": boolean | null,"participants_limit": number,"purpose": string | null,"start_point": string | null,"start_time_type": string | null,"status": string | null,"total_fare": number | null,"vehicle_type": string | null
+                    "category": string | null,"created_at": string | null,"creator_id": string | null,"departure_time": string | null,"destination": string,"expires_at": string,"gender_preference": string,"id": string,"is_driver_offering": boolean | null,"is_female_only": boolean | null,"participants_limit": number,"purpose": string | null,"start_point": string | null,"start_time_type": string | null,"status": string | null,"status_changed_at": string,"total_fare": number | null,"vehicle_type": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination": string,"expires_at": string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"total_fare"?: number | null,"vehicle_type"?: string | null
+                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination": string,"expires_at": string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
                   }
                   Update: {
-                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination"?: string,"expires_at"?: string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"total_fare"?: number | null,"vehicle_type"?: string | null
+                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination"?: string,"expires_at"?: string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
                   }
                   Relationships: [
                     {
@@ -294,11 +320,14 @@ isOneToOne: false
 }[] },
 "get_ride_intent_board":
 { Args: Record<PropertyKey, never>; Returns: {
-              "destination_key": string,"depart_date": string,"intent_count": number,"has_mine": boolean,"first_depart_time": string | null,"is_creator": boolean
+              "destination_key": string,"depart_date": string,"intent_count": number,"has_mine": boolean,"first_depart_time": string | null,"is_creator": boolean,"note": string | null
             }[]
                            },
 "post_ride_intent":
 { Args: { "p_destination_key": string; "p_depart_date": string; "p_note"?: string | null; "p_depart_time"?: string | null }; Returns: number
+                           },
+"is_banned_from_loop":
+{ Args: { "p_loop_id": string }; Returns: boolean
                            },
 "get_unread_loop_ids":
 { Args: Record<PropertyKey, never>; Returns: {

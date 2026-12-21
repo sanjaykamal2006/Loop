@@ -74,6 +74,7 @@ const baseContext = {
     participants_limit: 4,
     member_count: 1,
     status: 'open',
+    expires_at: new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString(),
   },
   setSelectedLoop: vi.fn(),
   profile: { display_name: 'Sanjay Kamal S', reg_no: '24MIC7130', gender: 'male', avatar_url: null },
@@ -95,6 +96,7 @@ const baseContext = {
   emergencyContacts: [],
   isMessageSearchOpen: false,
   setIsMessageSearchOpen: vi.fn(),
+  markLoopAsRead: vi.fn(),
 };
 
 describe('ChatView Component', () => {
@@ -161,5 +163,27 @@ describe('ChatView Component', () => {
     });
 
     expect(baseContext.triggerSos).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the loop read on chat entry', async () => {
+    await act(async () => {
+      render(<ChatView />);
+    });
+    expect(baseContext.markLoopAsRead).toHaveBeenCalledWith('loop-1');
+  });
+
+  it('cancelled ride chat shows read-only banner and disabled composer', async () => {
+    mockUseLoop.mockReturnValue({
+      ...baseContext,
+      selectedLoop: { ...baseContext.selectedLoop, status: 'cancelled' },
+    });
+    await act(async () => {
+      render(<ChatView />);
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/cancelled.*read-only/i);
+    const input = screen.getByPlaceholderText('Chat is read-only');
+    expect(input).toBeDisabled();
+    expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled();
   });
 });

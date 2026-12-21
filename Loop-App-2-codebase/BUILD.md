@@ -29,11 +29,10 @@ bubblewrap --version
 ## 3. Prepare Your Production Domain
 Before building the APK/AAB for production, ensure your Next.js app is deployed to your production domain (production is `https://loop-app.runs-on.dev`).
 
-In `bubblewrap.json`, update:
-- `"host"`: `"your-domain.vercel.app"` (without `https://`)
-- `"iconUrl"`: `"https://your-domain.vercel.app/logo.png"`
-- `"maskableIconUrl"`: `"https://your-domain.vercel.app/icon-512.png"`
-- `"webManifestUrl"`: `"https://your-domain.vercel.app/manifest.webmanifest"`
+`bubblewrap.json` in this repo is already configured for production
+(`"host": "loop-app.runs-on.dev"`, icon/maskable/manifest URLs on the same
+origin). Verify those values still match the deployed domain before
+building; only change them if you are building against a different domain.
 
 ---
 
@@ -115,25 +114,33 @@ show your real fingerprint(s), never an empty array or a placeholder.
 ### Step 6.2: Set Up Store Listing
 Go to **Grow → Store presence → Main store listing**:
 - **App Name**: `LOOP`
-- **Short Description** (from `playstore/description.txt`):
-  `Real-time ride coordination for college students. Find rides instantly.`
-- **Full Description**: Paste content from `playstore/description.txt`.
+- **Short Description**:
+  `Coordinate shared autos/cabs with VIT-AP institutional-email account holders (students and faculty, plus approved whitelist addresses): post a ride, join one, chat, split the fare estimate.`
+- **Full Description**: Write it from the root `README.md` "What it does"
+  section, keeping its honest limits (SOS composes a message you send
+  yourself; fare split is an estimate, no payments; single campus,
+  VIT-AP only). There is no `playstore/` directory in this repo.
 - **App Icon**: Upload `public/icon-512.png` (512 x 512).
 - **Feature Graphic**: Upload `public/feature-graphic.png` (1024 x 500).
-- **Phone Screenshots**: Upload `screenshot-1.png` through `screenshot-6.png` from `playstore/screenshots/`.
+- **Phone Screenshots**: Upload `screenshot-1.png` through `screenshot-7.png` from `public/screenshots/`.
 
 ### Step 6.3: App Content & Policy Declarations
 In **Policy and programs → App content**:
 1. **Privacy Policy**: Enter `https://YOUR_PRODUCTION_DOMAIN/privacy`
-2. **App Access**: All functionality is available without special access (or provide a test student account email/password).
+2. **App Access**: Sign-in is required and signup is gated to VIT-AP institutional email domains plus approved whitelist addresses, so reviewers cannot self-register. Provide a test account (email/password) with reviewer access instructions; do not declare unrestricted reviewer access.
 3. **Ads**: Select "No, my app does not contain ads".
-4. **Content Rating**: Complete questionnaire (Select Utility/Communication/Social & Transport). Expected rating: PEGI 3 / Everyone.
-5. **Target Audience**: 18 and over (University Students).
-6. **Data Safety Section**:
-   - Collects: Email address, Name, optional Phone number, user messages in chat.
+4. **Content Rating**: Complete the questionnaire honestly (Utility/Communication/Social & Transport, user-generated chat, location sharing). The rating is whatever the questionnaire assigns — do not pre-declare a young-child/everyone rating for an app with open chat and location sharing; treat the rating as unknown until Play assigns it.
+5. **Target Audience**: Adults (institutional-email account holders; the app has no age check and does not verify age or student status).
+6. **Data Safety Section** — declare the full inventory, not a subset:
+   - Personal info: email address, display name, registration number, gender (self-reported), bio, profile photo (public bucket — anyone with the URL can view it while it exists; avatar objects are deleted via the Storage API on replace/account deletion, but service-worker-cached copies on other devices may persist). While a ride is live the host's profile fields are visible to all signed-in users; other members' fields to co-members until 7 days after the ride ends or its status last changes; expected-fares board shows name and avatar only. Ride bans (`loop_bans`) are stored when a host removes a member; the banned user can see their own ban.
+   - Phone numbers: the user's optional number, plus third-party emergency-contact and trusted-driver names/numbers the user saves.
+   - Location: one-time GPS pins the user posts in chat or includes in an SOS message (no live/background tracking; the SOS message also includes the ride host's name and registration number); ride origin/destination and ride-want destination/date/time/note (board shows top 20 wants plus the viewer's own posts).
+   - Messages: group chat content, including GPS pins that remain visible to later joiners, plus message reactions and server-side chat read state. Chat messages are also cached in on-device localStorage; there is no chat-message push (generic local alert with no message content while the app is open, plus an unread dot).
+   - App activity / device or other IDs: browser push endpoint and subscription keys (the join-alert push payload contains the joiner's display name and the ride destination); diagnostics (error message, stack trace, page path, user-agent) sent to server logs; rate-limit keys containing IP addresses and, for signed-in actions, user IDs; on-device localStorage including the Supabase auth token, profile/ride/chat caches and emergency contacts, and service-worker Cache Storage (avatars/images/app shell, not cleared on sign-out).
+   - Sharing: live ride routes and solo ride-wants are visible to signed-in users; phone numbers are visible to co-members only from 48 hours before departure through the ride window; emergency contacts and trusted drivers are owner-only; SOS content (including host name/registration number) goes to WhatsApp/SMS and Google Maps when the user sends it; push alerts go through the browser vendor's push service; data is processed by Supabase and Vercel.
    - Purpose: App functionality, Account management.
    - Encrypted in transit: Yes (HTTPS).
-   - Data deletion: Yes, users can delete their account and data within the app (`Profile → Settings → Delete Account`).
+   - Data deletion: Yes, in-app account deletion (`Profile → Delete Account`) — with the residue limits stated in the privacy policy (hosted-ride route/time/fare and scrubbed messages until purge; backups/logs not erased; localStorage caches cleared on that device, service-worker Cache Storage not cleared). Rides and messages are purged 7 days after the scheduled departure (cancelled rides kept until departure + 7 days), expired ride-wants are purged, and expected-fare posts are purged after 30 days — by scheduled jobs, which are a mechanism, not a guarantee.
 
 ### Step 6.4: Release & Rollout
 1. Go to **Release → Production** (or **Closed testing** for internal rollout first).

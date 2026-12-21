@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { sendWebPushNotification } from "@/lib/webPush";
 import { validatePushSendPayload } from "@/lib/pushValidation";
+import { readJsonBody } from "@/lib/requestBody";
 
 export const dynamic = "force-dynamic";
 
@@ -61,12 +62,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let rawBody: unknown;
-    try {
-      rawBody = await req.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    const parsedBody = await readJsonBody(req, 8192);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { error: parsedBody.error === "too_large" ? "Request body too large" : "Invalid JSON body" },
+        { status: parsedBody.error === "too_large" ? 413 : 400 }
+      );
     }
+    const rawBody: unknown = parsedBody.value;
 
     const validation = validatePushSendPayload(rawBody);
     if (!validation.ok) {

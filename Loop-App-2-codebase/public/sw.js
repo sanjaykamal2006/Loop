@@ -1,8 +1,8 @@
 // LOOP Service Worker: Web Push background delivery, local notifications, app shell & image caching.
-// Handles incoming VAPID Web Push payloads in background tabs/closed states for:
-// - passenger joined alerts
-// - ride departure countdowns
-// - ride chat updates
+// Handles incoming VAPID Web Push payloads in background tabs/closed states
+// for passenger-joined alerts to the ride host. Chat-message alerts are
+// local notifications raised by the open app, not pushes; there are no
+// departure countdown notifications.
 const IMAGE_CACHE_NAME = "loop-images-v3";
 const APP_SHELL_CACHE_NAME = "loop-app-shell-v3";
 const MAX_IMAGE_CACHE_ENTRIES = 80;
@@ -185,7 +185,7 @@ self.addEventListener("push", (event) => {
   }
   const title = data.title || "LOOP Ride Alert 🚗";
   const options = {
-    body: data.body || "A passenger joined your ride or sent a message.",
+    body: data.body || "A passenger joined your ride.",
     icon: "/logo.png",
     badge: "/icon.png",
     vibrate: [100, 50, 100],

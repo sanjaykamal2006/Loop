@@ -8,6 +8,7 @@ import type { AppTheme } from "@/lib/types";
 interface ProfileQuickActionsCardProps {
   onNavigate: (view: "past-loops" | "trusted-vehicles") => void;
   notifEnabled: boolean;
+  notifBusy?: boolean;
   onToggleNotifications: () => Promise<void>;
   onTestAlert: (e: React.MouseEvent) => Promise<void>;
   toggleTheme?: () => void;
@@ -22,6 +23,7 @@ interface ProfileQuickActionsCardProps {
 export default function ProfileQuickActionsCard({
   onNavigate,
   notifEnabled,
+  notifBusy = false,
   onToggleNotifications,
   onTestAlert,
   cardBg,
@@ -78,7 +80,9 @@ export default function ProfileQuickActionsCard({
         <ChevronRight size={16} className="opacity-40" />
       </button>
 
-      {/* Ride Notifications */}
+      {/* Notifications: join alerts (push, to the host) + chat messages
+          (local, while the app is open) share this one toggle, so the
+          label must cover both. */}
       <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -88,8 +92,13 @@ export default function ProfileQuickActionsCard({
           >
             <Bell size={18} strokeWidth={2.5} />
           </div>
-          <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-            Ride Notifications
+          <span className="flex flex-col">
+            <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
+              Notifications
+            </span>
+            <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+              Join alerts + generic chat alerts while the app is open (no message text)
+            </span>
           </span>
         </div>
 
@@ -98,7 +107,7 @@ export default function ProfileQuickActionsCard({
             <button
               type="button"
               onClick={onTestAlert}
-              className={`px-2.5 py-1 text-[10px] font-black uppercase tracking-wider rounded-full border active:scale-95 transition-all ${
+              className={`px-3 min-h-[44px] min-w-[44px] text-[10px] font-black uppercase tracking-wider rounded-full border active:scale-95 transition-all ${
                 isPaper
                   ? "bg-[#FFC554] text-[#2A2420] border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                   : isDark
@@ -106,40 +115,47 @@ export default function ProfileQuickActionsCard({
                   : "bg-black/5 text-[#881337] border-black/10"
               }`}
             >
-              Test
+              Test local
             </button>
           )}
           <button
             type="button"
             role="switch"
             aria-checked={notifEnabled}
-            aria-label="Enable notifications"
+            aria-label="Enable notifications: join alerts and chat messages while the app is open"
+            aria-busy={notifBusy}
+            disabled={notifBusy}
             onClick={onToggleNotifications}
-            className={`w-11 h-6.5 rounded-full p-0.5 transition-colors ease-in-out flex items-center cursor-pointer ${
-              notifEnabled
-                ? isPaper
-                  ? "bg-[#FFC554] border border-[#2A2420] justify-end"
-                  : isDark
-                  ? "bg-[#FFC554] justify-end"
-                  : "bg-[#881337] justify-end"
-                : isPaper
-                ? "bg-[#EFE8D8] border border-[#2A2420]/30 justify-start"
-                : isDark
-                ? "bg-white/15 justify-start"
-                : "bg-black/15 justify-start"
-            }`}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-wait"
           >
-            <div
-              className={`w-5.5 h-5.5 rounded-full shadow-sm ${
+            <span
+              aria-hidden="true"
+              className={`w-11 h-6.5 rounded-full p-0.5 transition-colors ease-in-out flex items-center ${
                 notifEnabled
                   ? isPaper
-                    ? "bg-[#2A2420]"
-                    : isDark ? "bg-black" : "bg-white"
+                    ? "bg-[#FFC554] border border-[#2A2420] justify-end"
+                    : isDark
+                    ? "bg-[#FFC554] justify-end"
+                    : "bg-[#881337] justify-end"
                   : isPaper
-                  ? "bg-[#8E887F]"
-                  : "bg-zinc-400"
+                  ? "bg-[#EFE8D8] border border-[#2A2420]/30 justify-start"
+                  : isDark
+                  ? "bg-white/15 justify-start"
+                  : "bg-black/15 justify-start"
               }`}
-            />
+            >
+              <span
+                className={`w-5.5 h-5.5 rounded-full shadow-sm ${
+                  notifEnabled
+                    ? isPaper
+                      ? "bg-[#2A2420]"
+                      : isDark ? "bg-black" : "bg-white"
+                    : isPaper
+                    ? "bg-[#8E887F]"
+                    : "bg-zinc-400"
+                }`}
+              />
+            </span>
           </button>
         </div>
       </div>

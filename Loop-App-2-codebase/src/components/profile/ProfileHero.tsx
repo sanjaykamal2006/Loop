@@ -63,7 +63,7 @@ export default function ProfileHero({
           </h2>
           {profile.is_student_verified && (
             <span className="text-[9px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded-full font-black uppercase tracking-wider shrink-0">
-              {email?.includes("vitap") ? "VIT-AP" : "Verified"}
+              "Institutional email"
             </span>
           )}
         </div>
@@ -73,7 +73,7 @@ export default function ProfileHero({
             isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#881337]"
           }`}
         >
-          {profile.reg_no || "Student / Tag"}
+          {profile.reg_no || "Reg. No. / Tag"}
         </p>
         <p className={`text-xs font-medium ${mutedText} truncate`}>{email}</p>
 

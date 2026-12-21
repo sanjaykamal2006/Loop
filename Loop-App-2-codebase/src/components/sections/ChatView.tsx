@@ -10,6 +10,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { MessageActionModal } from "@/components/chat/MessageActionModal";
 import { useChatRoom } from "@/components/chat/useChatRoom";
+import { REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
 
 export default function ChatView() {
   const {
@@ -28,6 +29,7 @@ export default function ChatView() {
     emergencyContacts = [],
     isMessageSearchOpen,
     setIsMessageSearchOpen,
+    markLoopAsRead,
   } = useLoop();
   const { isDark, border, cardBg, mutedText, text } = theme;
 
@@ -53,7 +55,7 @@ export default function ChatView() {
       // 4. If not in local cache, verify membership with database
       const { data, error } = await supabase
         .from("loop_members")
-        .select("id")
+        .select("loop_id")
         .eq("loop_id", selectedLoop.id)
         .eq("user_id", session.user.id)
         .maybeSingle();
@@ -63,7 +65,15 @@ export default function ChatView() {
       if (userJoinedLoops.includes(selectedLoop.id)) return;
 
       if (!data || error) {
-        toast.error("Access denied: You must join this ride to access the group chat.");
+        const { data: banned } = await supabase.rpc("is_banned_from_loop", {
+          p_loop_id: selectedLoop.id,
+        });
+        if (isCancelled) return;
+        toast.error(
+          banned === true
+            ? REMOVED_FROM_RIDE_MESSAGE
+            : "Access denied: You must join this ride to access the group chat."
+        );
         setView("home");
       }
     };
@@ -74,6 +84,12 @@ export default function ChatView() {
       isCancelled = true;
     };
   }, [selectedLoop?.id, selectedLoop?.creator_id, session.user.id, userJoinedLoops, userLoops, isJoining, setView]);
+
+  // Unread badges clear on chat entry only — opening ride details must
+  // not mark messages read.
+  useEffect(() => {
+    if (selectedLoop?.id) markLoopAsRead(selectedLoop.id);
+  }, [selectedLoop?.id, markLoopAsRead]);
 
   const room = useChatRoom({
     session,
@@ -136,9 +152,19 @@ export default function ChatView() {
         matchingCount={matchingMsgIds.size}
       />
 
+      {room.chatReadOnly && (
+        <div
+          role="status"
+          className="mx-4 mt-2 px-3.5 py-2.5 rounded-2xl bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-bold leading-relaxed"
+        >
+          {room.chatReadOnly}
+        </div>
+      )}
+
       <MessageList room={room} />
 
       <ChatComposer
+        readOnlyReason={room.chatReadOnly}
         newMessage={newMessage}
         onInputChange={handleInputChange}
         onSendMessage={sendMessage}

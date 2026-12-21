@@ -169,11 +169,7 @@ export default function ProfileEditCard({
       <div className="space-y-1">
         <div className="flex items-center gap-1.5">
           <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
-            {profile.is_student_verified
-              ? email?.includes("vitap")
-                ? "VIT-AP Reg. No"
-                : "Student Roll No."
-              : "Org / College / Roll No."}
+            {profile.is_student_verified ? "Reg. No. (from institutional email)" : "Org / College / Roll No."}
           </label>
           {profile.is_student_verified && (
             <span
@@ -182,7 +178,7 @@ export default function ProfileEditCard({
               }`}
             >
               <Lock size={10} strokeWidth={2.4} />
-              <span>Locked</span>
+              <span>Not editable here — contact support to correct</span>
             </span>
           )}
         </div>

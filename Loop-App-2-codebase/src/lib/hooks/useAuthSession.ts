@@ -53,7 +53,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     border: isPaper ? "border-[#8E887F]/40" : isDark ? "border-[#27272A]" : "border-[#DFD9CE]",
     cardBg: isPaper ? "bg-[#FBF6E9]" : isDark ? "bg-[#121212]" : "bg-[#FAF8F5]",
     mutedText: isPaper ? "text-[#6B6660]" : isDark ? "text-[#A1A1AA]" : "text-[#57534E]",
-    accentText: isPaper ? "text-[#B48208]" : isDark ? "text-[#FFC554]" : "text-[#881337]",
+    accentText: isPaper ? "text-[#8A6408]" : isDark ? "text-[#FFC554]" : "text-[#881337]",
     accentBg: isPaper ? "bg-[#FFC554]" : isDark ? "bg-[#FFC554]" : "bg-[#881337]",
     accentBgSubtle: isPaper ? "bg-[#F8DC4C]/35" : isDark ? "bg-[#FFC554]/15" : "bg-[#881337]/10",
     accentBorder: isPaper ? "border-[#2A2420]" : isDark ? "border-[#FFC554]" : "border-[#881337]",

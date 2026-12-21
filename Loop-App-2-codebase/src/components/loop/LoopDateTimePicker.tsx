@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import React, { useRef } from "react";
 import { Clock, Calendar } from "lucide-react";
 import { formatDDMMYYYY } from "@/lib/dateFormatter";
+import { getMaxTravelDateStr } from "@/lib/dbBounds";
 import { triggerHaptic } from "@/lib/haptics";
 
 interface LoopDateTimePickerProps {
@@ -147,6 +148,7 @@ export function LoopDateTimePicker({
             ref={dateInputRef}
             type="date"
             min={todayStr}
+            max={getMaxTravelDateStr()}
             value={travelDate}
             onChange={(e) => setTravelDate(e.target.value)}
             onClick={(e) => {

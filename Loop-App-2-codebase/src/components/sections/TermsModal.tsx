@@ -29,7 +29,7 @@ export default function TermsModal({ isOpen, onClose }: { isOpen: boolean; onClo
             </div>
             <div>
               <h2 className="text-sm font-black uppercase tracking-tight">Terms & Privacy Policy</h2>
-              <p className={`text-[10px] font-bold ${mutedText}`}>LOOP Platform & Data Guidelines</p>
+              <p className={`text-[10px] font-bold ${mutedText}`}>LOOP Platform & Data Guidelines • Last Updated: December 21, 2026</p>
             </div>
           </div>
           <button
@@ -46,43 +46,46 @@ export default function TermsModal({ isOpen, onClose }: { isOpen: boolean; onClo
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">1. Platform Nature & Non-Commercial Use</h3>
             <p className={mutedText}>
-              LOOP is a purpose-based, peer-to-peer coordination platform for students with institutional email accounts. LOOP does not operate commercial taxi or transportation services, does not own vehicles, and does not employ drivers. All ride-pooling is strictly voluntary, peer-to-peer cost sharing for fuel/tolls, and is non-commercial in compliance with Motor Vehicles Act principles.
+              LOOP is a purpose-based, peer-to-peer coordination platform for people with VIT-AP institutional email accounts (students and faculty) plus approved whitelist addresses. Loop does not verify age, gender, registration numbers, or student status, and has no age check — it is intended for adults. LOOP does not operate commercial taxi or transportation services, does not own vehicles, and does not employ drivers. Ride-pooling is voluntary, peer-to-peer, non-commercial cost sharing; fare figures are exact whole-rupee allocation estimates (e.g. ₹100 ÷ 3 = ₹34 + ₹33 + ₹33), not payments Loop collects or settles.
             </p>
           </section>
 
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">2. Data Privacy & DPDP Notice</h3>
             <p className={mutedText}>
-              In compliance with India&apos;s Digital Personal Data Protection (DPDP) Act 2023, data is collected solely for campus ride coordination:
+              Under India&apos;s Digital Personal Data Protection (DPDP) Act 2023, this notice summarises the data Loop collects for campus ride coordination (full notice: Privacy in Profile, or /privacy):
             </p>
             <ul className={`list-disc pl-4 space-y-1 mt-1 ${mutedText}`}>
-              <li><strong>Email:</strong> Account authentication via verified student domain</li>
-              <li><strong>Display Name &amp; Reg No:</strong> Peer identification and university student verification</li>
-              <li><strong>Password:</strong> Bcrypt encrypted by Supabase Auth (never stored in plaintext)</li>
-              <li><strong>Gender:</strong> Powers the female-only travel safety preference</li>
-              <li><strong>Emergency Contacts &amp; GPS:</strong> Used strictly for user-dispatched SOS safety notifications</li>
-              <li><strong>Ride Data:</strong> Temporary route demand, departure times, and coordination messages</li>
+              <li><strong>Email:</strong> Account authentication via an institutional email domain or approved whitelist address; this does not verify student status</li>
+              <li><strong>Profile visibility:</strong> While a ride is live, the host&apos;s profile fields (name, avatar, gender, reg no, bio) are visible to all signed-in users (female-only rides only to users whose self-reported gender is female); other members&apos; profile fields are visible to co-members, ending 7 days after the ride ends or its status last changes; on the expected-fares board only name and avatar are shown (reg no is not). Avatars are in a public bucket — anyone with the URL can fetch them while they exist; replacing/deleting an avatar deletes the stored object via the Storage API, but service-worker-cached copies on other devices may persist. Reg no is self-entered; not verified</li>
+              <li><strong>Password:</strong> Hashed by Supabase Auth; Loop does not store plaintext passwords</li>
+              <li><strong>Gender:</strong> Self-reported, editable in your profile, powers the female-only filter (female-only means self-reported female); not verified</li>
+              <li><strong>Phone:</strong> Optional; visible to co-members only from 48 hours before departure through the ride window</li>
+              <li><strong>Emergency/Trusted Contacts &amp; GPS:</strong> Other people&apos;s names/numbers you save — owner-only, other users cannot see them — used to compose an SOS message to one contact you choose; the message includes the ride host&apos;s name and reg no — you review it and hit send in WhatsApp/SMS yourself (the pin is a Google Maps link); Loop does not dispatch alerts automatically and does not track location live or in the background. GPS pins posted in chat remain in chat history for later joiners</li>
+              <li><strong>Ride &amp; Ride-Want Data:</strong> Live ride origin/destination visible to signed-in non-members; a solo ride-want&apos;s destination, date, time, and note visible to every signed-in user (name not shown; board shows top 20 wants plus your own posts). If a host removes you, a ban record (loop_bans) is stored: you cannot rejoin that ride unless the host lifts the ban, and you can see your own ban. Cancelled/ended rides cannot be reopened. Rides and messages are purged 7 days after the scheduled departure (cancelled rides kept until departure + 7 days), expired ride-wants are purged, expected-fare posts after 30 days — by scheduled jobs, a mechanism, not a guarantee</li>
+              <li><strong>Push, Chat Alerts &amp; Diagnostics:</strong> Push endpoint/keys if you enable notifications (best-effort fixed-template host join alert containing the joiner&apos;s display name and destination in the payload, via your browser&apos;s push service; turn off anytime in Profile). No chat-message push: while the app is open, chat messages raise a generic local alert (no message text, no sender name) plus an unread dot; chat read state and message reactions are stored. Error telemetry (message, stack, path, user-agent) goes to Vercel logs; rate-limit records contain keys with your IP and, for signed-in actions, your user ID. On-device: localStorage caches profile/rides/contacts/cached chat messages and your Supabase auth token (session tokens, not a cookie); service-worker Cache Storage holds avatars/images/app shell and is not cleared on sign-out</li>
+              <li><strong>Providers:</strong> Supabase, Vercel, browser push services, and — for SOS you send — WhatsApp/your carrier and Google Maps</li>
             </ul>
           </section>
 
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">3. Your Data Rights</h3>
             <p className={mutedText}>
-              Under the DPDP Act 2023, you have the right to access, edit, or erase your personal data at any time. You can edit your profile details or permanently delete your account and all associated data from the Profile settings.
+              Under the DPDP Act 2023, you have rights to access, correct, and erase your personal data, withdraw consent, nominate someone to exercise your rights if you die or are incapacitated, and raise grievances (then to the Data Protection Board of India). Most fields are editable in Profile; an email-derived reg no is not — contact us. Push consent can be withdrawn separately in Profile. Account deletion (Profile → Delete Account) erases your profile, memberships, contacts, avatar (via the Storage API), and login, scrubs your messages, and clears Loop&apos;s localStorage caches on that device, but a hosted ride&apos;s route/time/fare and scrubbed placeholders remain until the purge 7 days after departure, and backups, logs, and service-worker Cache Storage are not erased.
             </p>
           </section>
 
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">4. Limitation of Liability</h3>
             <p className={mutedText}>
-              LOOP and its operators assume zero liability for any personal injury, property damage, accidents, delays, financial disputes, or conduct occurring during or after coordinated rides. Users participate entirely at their own risk.
+              To the extent permitted by law, LOOP and its operators are not liable for personal injury, property damage, accidents, delays, financial disputes, or conduct occurring during or after coordinated rides. Loop does not monitor rides, verify members, or guarantee seats or notifications. Users participate at their own risk.
             </p>
           </section>
 
           <section className="space-y-1">
             <h3 className="font-black text-xs uppercase tracking-wider text-[#FFC554]">5. User Conduct & Misuse</h3>
             <p className={mutedText}>
-              Users must maintain respectful conduct. Any harassment, illegal activity, unsafe driving, misrepresentation, or misuse will result in immediate permanent account suspension.
+              Users must maintain respectful conduct. A host removing a member bans them from that ride — they cannot rejoin it unless the host lifts the ban (unban). Loop reserves the right to suspend or terminate accounts for harassment, illegal activity, unsafe driving, misrepresentation, or misuse, but does not promise to monitor content or to act on every report.
             </p>
           </section>
 

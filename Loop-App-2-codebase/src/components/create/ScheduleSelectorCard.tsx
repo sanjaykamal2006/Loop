@@ -4,6 +4,7 @@ import React, { useRef } from "react";
 import { Calendar, Clock } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import { logger } from "@/lib/logger";
+import { getMaxTravelDateStr } from "@/lib/dbBounds";
 
 interface ScheduleSelectorCardProps {
   travelDate: string;
@@ -142,6 +143,7 @@ export default function ScheduleSelectorCard({
           type="date"
           aria-label="Travel date"
           min={todayStr}
+          max={getMaxTravelDateStr()}
           value={travelDate}
           onChange={(e) => setTravelDate(e.target.value)}
           onClick={(e) => {

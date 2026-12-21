@@ -26,7 +26,29 @@ export default function DeleteAccountModal({
   isDark,
 }: DeleteAccountModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
-  const modalRef = useModalA11y(isOpen, onClose);
+  const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
+  const canDelete = confirmation === "DELETE" && !isDeleting;
+  // Never keep the typed confirmation or password around: clear both on
+  // every close path (Cancel, Escape/backdrop via useModalA11y, parent
+  // closing) and after every delete attempt, success or failure.
+  const clearSecrets = () => {
+    setConfirmation("");
+    setPassword("");
+  };
+  const handleClose = () => {
+    clearSecrets();
+    onClose();
+  };
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+    if (!isOpen) {
+      setConfirmation("");
+      setPassword("");
+    }
+  }
+  const modalRef = useModalA11y(isOpen, handleClose);
 
   if (!isOpen) return null;
 
@@ -41,7 +63,12 @@ export default function DeleteAccountModal({
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
         },
+        body: JSON.stringify({
+          confirmation,
+          ...(password ? { password } : {}),
+        }),
       });
 
       if (!res.ok) {
@@ -51,14 +78,20 @@ export default function DeleteAccountModal({
 
       await supabase.auth.signOut({ scope: "global" });
       clearUserStorage();
-      toast.success("Account permanently deleted.");
+      toast.success("Account deleted.");
+      handleClose();
+      // Force reload like sign-out: in-memory profile/ride state for the
+      // deleted account must not linger on screen (or on a shared device)
+      // waiting for an auth-state event that may never fire. Brief delay so
+      // the confirmation toast is actually readable before the reload.
+      setTimeout(() => window.location.reload(), 1200);
     } catch (error: unknown) {
       logger.error("Account delete error:", error);
       const message = error instanceof Error ? error.message : "Failed to delete account. Please try again.";
       toast.error(message);
     } finally {
       setIsDeleting(false);
-      onClose();
+      clearSecrets();
     }
   };
 
@@ -80,21 +113,43 @@ export default function DeleteAccountModal({
           <h3 className="text-base font-black">Delete Account?</h3>
         </div>
         <p className={`text-xs font-semibold leading-relaxed ${mutedText}`}>
-          This will permanently delete your profile, ride history, and trusted driver entries. This action cannot be
-          undone.
+          This deletes your profile, memberships, contacts, trusted driver entries, avatar, and login, and scrubs
+          your messages. A ride you hosted keeps its route, time, and fare visible to its members until the 7-day
+          purge, and backups, logs, and device caches are not erased. This action cannot be undone.
         </p>
+        <label className={`block text-xs font-semibold ${mutedText}`}>
+          Type DELETE to confirm
+          <input
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value)}
+            aria-label="Type DELETE to confirm"
+            autoComplete="off"
+            className={`mt-1 w-full min-h-[44px] px-3 rounded-xl border ${border} ${cardBg} text-sm font-bold outline-none`}
+          />
+        </label>
+        <label className={`block text-xs font-semibold ${mutedText}`}>
+          Password (required unless you signed in in the last 10 minutes)
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            aria-label="Password"
+            autoComplete="current-password"
+            className={`mt-1 w-full min-h-[44px] px-3 rounded-xl border ${border} ${cardBg} text-sm font-bold outline-none`}
+          />
+        </label>
         <div className="flex gap-2 pt-1">
           <button
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isDeleting}
-            className={`flex-1 py-2.5 ${cardBg} border ${border} rounded-xl text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
+            className={`flex-1 min-h-[44px] py-2.5 ${cardBg} border ${border} rounded-xl text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
           >
             Cancel
           </button>
           <button
             onClick={handleDelete}
-            disabled={isDeleting}
-            className="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+            disabled={!canDelete}
+            className="flex-1 min-h-[44px] py-2.5 bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 cursor-pointer"
           >
             {isDeleting ? "Deleting..." : "Delete"}
           </button>

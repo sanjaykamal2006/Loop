@@ -17,6 +17,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { from: vi.fn() } }));
 const interactions = {
   setView: vi.fn(),
   setSelectedLoop: vi.fn(),
+  setChatSource: vi.fn(),
   formatTime: vi.fn(() => "10:15 AM"),
 };
 
@@ -50,7 +51,7 @@ describe("PastLoopsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    mockUseLoop.mockReturnValue({ ...baseContext, setView: interactions.setView, setSelectedLoop: interactions.setSelectedLoop, formatTime: interactions.formatTime });
+    mockUseLoop.mockReturnValue({ ...baseContext, setView: interactions.setView, setSelectedLoop: interactions.setSelectedLoop, setChatSource: interactions.setChatSource, formatTime: interactions.formatTime });
   });
 
   it("shows the empty state with an Explore shortcut when no history exists", async () => {
@@ -72,6 +73,7 @@ describe("PastLoopsView", () => {
         select: vi.fn(() => q),
         eq: vi.fn(() => q),
         in: vi.fn(() => q),
+        or: vi.fn(() => q),
         order: vi.fn(() => q),
         then: (resolve: any, reject: any) => {
           const payload =
@@ -109,5 +111,34 @@ describe("PastLoopsView", () => {
     expect(screen.getByText("Ride History")).toBeInTheDocument();
     expect(screen.queryByText("No Past Loops Found")).not.toBeInTheDocument();
     expect(container.textContent).not.toContain("animate-pulse");
+  });
+
+  it("cards are keyboard-operable and chat opens read-only chat directly", async () => {
+    const created = makePastLoop({ id: "created-1", status: "cancelled" });
+    const mod = await import("@/lib/supabase");
+    const fromMock = (mod as any).supabase.from as ReturnType<typeof vi.fn>;
+    fromMock.mockImplementation((table: string) => {
+      const q: any = {
+        select: vi.fn(() => q),
+        eq: vi.fn(() => q),
+        in: vi.fn(() => q),
+        or: vi.fn(() => q),
+        order: vi.fn(() => q),
+        then: (resolve: any, reject: any) =>
+          Promise.resolve(
+            table === "loops" ? { data: [created], error: null } : { data: [], error: null }
+          ).then(resolve, reject),
+      };
+      return q;
+    });
+
+    render(<PastLoopsView />);
+    const card = await screen.findByRole("button", { name: /ride to vijayawada station, cancelled/i });
+    fireEvent.keyDown(card, { key: "Enter" });
+    expect(interactions.setView).toHaveBeenCalledWith("ride-details");
+
+    fireEvent.click(screen.getByRole("button", { name: /view read-only chat/i }));
+    expect(interactions.setSelectedLoop).toHaveBeenCalledWith(expect.objectContaining({ id: "created-1" }));
+    expect(interactions.setView).toHaveBeenCalledWith("chat");
   });
 });

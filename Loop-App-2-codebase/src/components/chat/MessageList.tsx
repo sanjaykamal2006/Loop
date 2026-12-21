@@ -111,7 +111,9 @@ export function MessageList({ room }: MessageListProps) {
               className={`flex flex-col ${isMe ? "items-end" : "items-start"} ${showSender ? "mt-4" : "mt-0.5"}`}
             >
               {showSender && (
-                <div
+                <button
+                  type="button"
+                  aria-label={`View profile of ${senderName}`}
                   onClick={() =>
                     setSelectedUser({
                       user_id: msg.user_id,
@@ -124,7 +126,7 @@ export function MessageList({ room }: MessageListProps) {
                       is_student_verified: isMe ? profile.is_student_verified : msg.profiles?.is_student_verified,
                     })
                   }
-                  className={`flex items-center gap-1.5 mb-1 px-1 cursor-pointer hover:opacity-80 active:scale-95 transition-all ${
+                  className={`flex items-center gap-1.5 mb-1 px-1 cursor-pointer hover:opacity-80 active:scale-95 transition-all rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFC554] ${
                     isMe ? "flex-row-reverse" : ""
                   }`}
                 >
@@ -144,7 +146,7 @@ export function MessageList({ room }: MessageListProps) {
                   >
                     {isMe ? "You" : msg.profiles?.display_name || "Member"}
                   </p>
-                </div>
+                </button>
               )}
 
               {isEditing ? (
@@ -160,6 +162,7 @@ export function MessageList({ room }: MessageListProps) {
                     className="flex-1 bg-transparent text-[13px] font-medium outline-none"
                   />
                   <button
+                    aria-label="Save edited message"
                     onClick={saveEditMessage}
                     className={`w-7 h-7 rounded-lg ${
                       isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
@@ -168,6 +171,7 @@ export function MessageList({ room }: MessageListProps) {
                     <Check size={13} strokeWidth={3} />
                   </button>
                   <button
+                    aria-label="Cancel editing message"
                     onClick={onCancelEdit}
                     className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0 active:scale-90"
                   >
@@ -313,18 +317,19 @@ export function MessageList({ room }: MessageListProps) {
                   {/* Desktop Hover 3-Dots Button */}
                   {!isOptimistic && (
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setActionMenuMsg(msg);
                       }}
-                      aria-label="Message options"
+                      aria-label={`Message options for message from ${senderName}`}
                       className={`absolute ${
                         isMe ? "-left-8" : "-right-8"
                       } top-1/2 -translate-y-1/2 w-6 h-6 rounded-full ${
                         isDark
                           ? "bg-white/10 hover:bg-white/20 text-white/80 hover:text-white"
                           : "bg-black/5 hover:bg-black/10 text-black/70 hover:text-black"
-                      } hidden md:group-hover:flex items-center justify-center transition-all opacity-0 md:group-hover:opacity-100 shadow-sm`}
+                      } flex items-center justify-center transition-all opacity-0 pointer-events-none focus:opacity-100 focus:pointer-events-auto focus-visible:outline-2 focus-visible:outline-[#FFC554] md:group-hover:opacity-100 md:group-hover:pointer-events-auto shadow-sm`}
                     >
                       <MoreHorizontal size={13} />
                     </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
 import { useLoop } from "@/lib/LoopContext";
@@ -16,8 +16,31 @@ import { openWhatsApp } from "@/lib/whatsapp";
 import { FareSplitterCard } from "@/components/ride/FareSplitterCard";
 import { PassengerList } from "@/components/ride/PassengerList";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
+import { isRideInProgress, isRidePast } from "@/lib/rideState";
+import { Ban, Undo2 } from "lucide-react";
 
+interface BannedMember {
+  user_id: string;
+  created_at: string | null;
+  profiles: { display_name: string | null; avatar_url: string | null } | null;
+}
+
+// Keyed by `${userId}:${loopId}` and phone-stripped: a module-level cache
+// keyed by loopId alone could serve one account's roster (with phone
+// numbers) to the next account on a shared device if sign-out did not
+// reload the page.
 const membersCache = new LRUCache<string, LoopMember[]>({ maxSize: 30 });
+
+function membersCacheKey(userId: string | undefined, loopId: string): string | null {
+  return userId ? `${userId}:${loopId}` : null;
+}
+
+function stripMemberPhones(members: LoopMember[]): LoopMember[] {
+  return members.map((m) => ({
+    ...m,
+    profiles: m.profiles ? { ...m.profiles, phone_number: "" } : m.profiles,
+  }));
+}
 
 export default function RideDetailsView() {
   const {
@@ -46,7 +69,8 @@ export default function RideDetailsView() {
 
   const getOfflineFallbackMembers = useCallback((loopId?: string): LoopMember[] => {
     if (!loopId) return [];
-    const fromMem = membersCache.get(loopId);
+    const cacheKey = membersCacheKey(currentUserId, loopId);
+    const fromMem = cacheKey ? membersCache.get(cacheKey) : undefined;
     if (fromMem && fromMem.length > 0) return fromMem;
     if (typeof window !== "undefined" && currentUserId) {
       try {
@@ -95,6 +119,8 @@ export default function RideDetailsView() {
   const [selectedUser, setSelectedUser] = useState<UserProfileData | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [removeConfirm, setRemoveConfirm] = useState<{ userId: string; name: string } | null>(null);
+  const [bannedMembers, setBannedMembers] = useState<BannedMember[]>([]);
 
   // A one-minute heartbeat keeps the "past departure" derivation reactive and
   // pure: Date.now() is read inside a timer callback / initializer, never
@@ -105,18 +131,11 @@ export default function RideDetailsView() {
     return () => clearInterval(heartbeat);
   }, []);
 
-  const isTimePast = useMemo(
-    () =>
-      selectedLoop?.departure_time
-        ? new Date(selectedLoop.departure_time).getTime() < nowMs
-        : false,
-    [selectedLoop?.departure_time, nowMs]
-  );
-
-  const isPast =
-    selectedLoop?.status === "ended" ||
-    selectedLoop?.status === "cancelled" ||
-    isTimePast;
+  // "Past" = terminal status or expiry (departure + 5h), matching the DB
+  // live definition. A ride that has merely departed is in progress:
+  // join/chat/leave/cancel/fare entry stay available.
+  const isPast = selectedLoop ? isRidePast(selectedLoop, nowMs) : false;
+  const isInProgress = selectedLoop ? isRideInProgress(selectedLoop, nowMs) : false;
 
   useEffect(() => {
     if (selectedLoop) {
@@ -131,7 +150,7 @@ export default function RideDetailsView() {
     }
     const isCreator = selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id);
     if (selectedLoop.is_female_only && profile.gender && profile.gender !== "female" && !isCreator) {
-      toast.error("This ride is restricted to female students only.");
+      toast.error("This ride is female-only (based on self-reported gender).");
       setView("home");
     }
   }, [selectedLoop, session?.user?.id, userLoops, profile.gender, setView]);
@@ -177,16 +196,14 @@ export default function RideDetailsView() {
           };
         });
 
-        membersCache.set(loopId, mems);
+        const cacheKey = membersCacheKey(session?.user?.id, loopId);
+        if (cacheKey) membersCache.set(cacheKey, stripMemberPhones(mems));
         setLoopMembers(mems);
         if (typeof window !== "undefined" && session?.user?.id) {
           try {
             // Never persist phone numbers to localStorage; cache the roster
             // shape only, scoped to the signed-in user.
-            const cacheable = mems.map((m) => ({
-              ...m,
-              profiles: m.profiles ? { ...m.profiles, phone_number: "" } : m.profiles,
-            }));
+            const cacheable = stripMemberPhones(mems);
             localStorage.setItem(
               `loop_members_${session.user.id}_${loopId}`,
               JSON.stringify(cacheable)
@@ -237,38 +254,89 @@ export default function RideDetailsView() {
   }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers]);
 
 
+  const fetchBannedMembers = useCallback(async (loopId: string) => {
+    const { data, error } = await supabase
+      .from("loop_bans")
+      .select("user_id, created_at, profiles:user_id (display_name, avatar_url)")
+      .eq("loop_id", loopId);
+    if (!error && data) {
+      setBannedMembers(data as unknown as BannedMember[]);
+    }
+  }, []);
+
+  useEffect(() => {
+    const isHost =
+      selectedLoop &&
+      (selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id));
+    if (selectedLoop?.id && isHost) {
+      fetchBannedMembers(selectedLoop.id);
+    } else {
+      setBannedMembers([]);
+    }
+  }, [selectedLoop, session?.user?.id, userLoops, fetchBannedMembers]);
+
   const enterChat = () => {
     if (!selectedLoop) return;
     setChatSource("ride-details");
     setView("chat");
   };
 
+  const requestRemoveMember = (userId: string) => {
+    const member = loopMembers.find((m) => m.user_id === userId);
+    setRemoveConfirm({
+      userId,
+      name: member?.profiles?.display_name || "this member",
+    });
+  };
+
   const removeMember = async (userId: string) => {
     if (!selectedLoop || !isCreator || isPast) return;
-    const { error } = await supabase
+    setRemoveConfirm(null);
+    // Host removal also bans (DB trigger): the member cannot rejoin this
+    // ride unless unbanned below. The confirm dialog states this first.
+    const { data: removedRows, error } = await supabase
       .from("loop_members")
       .delete()
-      .match({ loop_id: selectedLoop.id, user_id: userId });
-    
-    if (error) {
+      .match({ loop_id: selectedLoop.id, user_id: userId })
+      .select("user_id");
+
+    if (error || !removedRows || removedRows.length === 0) {
       toast.error("Failed to remove member");
     } else {
-      toast.success("Member removed");
+      toast.success("Member removed and banned — they cannot rejoin this ride.");
       fetchLoopMembers(selectedLoop.id);
+      fetchBannedMembers(selectedLoop.id);
+    }
+  };
+
+  const unbanMember = async (userId: string) => {
+    if (!selectedLoop || !isCreator) return;
+    const { data: deletedRows, error } = await supabase
+      .from("loop_bans")
+      .delete()
+      .match({ loop_id: selectedLoop.id, user_id: userId })
+      .select("user_id");
+    if (error || !deletedRows || deletedRows.length === 0) {
+      toast.error("Failed to unban member");
+    } else {
+      toast.success("Ban lifted — they can join this ride again.");
+      fetchBannedMembers(selectedLoop.id);
     }
   };
 
   const saveTotalFare = async () => {
-    if (!selectedLoop || !isCreator || isPast) return;
+    // Fare entry after the trip must work: only a cancelled ride blocks it.
+    if (!selectedLoop || !isCreator || selectedLoop.status === "cancelled") return;
     const val = parseInt(fareInput);
     if (isNaN(val) || val < 0) return toast.error("Invalid fare amount");
-    
-    const { error } = await supabase
+
+    const { data: updatedRows, error } = await supabase
       .from("loops")
       .update({ total_fare: val })
-      .eq("id", selectedLoop.id);
-      
-    if (error) {
+      .eq("id", selectedLoop.id)
+      .select("id");
+
+    if (error || !updatedRows || updatedRows.length === 0) {
       toast.error("Failed to update fare");
     } else {
       toast.success("Fare updated");
@@ -315,6 +383,24 @@ export default function RideDetailsView() {
 
   return (
     <div className="space-y-2.5 pt-1">
+      {/* In-progress banner: departed but still live */}
+      {isInProgress && (
+        <div className={`p-3.5 ${cardBg} border border-[#FFC554]/25 rounded-[24px] flex items-center justify-between shadow-sm`} role="status">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#FFC554]/10 flex items-center justify-center text-[#FFC554]">
+              <Clock size={18} />
+            </div>
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider">Ride in progress</h4>
+              <p className={`text-[10px] font-bold ${mutedText}`}>Departure time has passed — chat, joining and fare entry are still open until the ride expires.</p>
+            </div>
+          </div>
+          <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-[#FFC554]/10 text-[#FFC554]">
+            Live
+          </span>
+        </div>
+      )}
+
       {/* Archived / Past Status Banner */}
       {isPast && (
         <div className={`p-3.5 ${cardBg} border ${selectedLoop.status === 'cancelled' ? 'border-red-500/20' : 'border-emerald-500/20'} rounded-[24px] flex items-center justify-between shadow-sm`}>
@@ -332,7 +418,7 @@ export default function RideDetailsView() {
               <h4 className="text-xs font-black uppercase tracking-wider">
                 {selectedLoop.status === 'cancelled' ? 'Ride Cancelled' : 'Ride Completed'}
               </h4>
-              <p className={`text-[10px] font-bold ${mutedText}`}>Archived ride (read-only)</p>
+              <p className={`text-[10px] font-bold ${mutedText}`}>Archived ride — chat is read-only for members</p>
             </div>
           </div>
           <span className={`text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${selectedLoop.status === 'cancelled' ? 'bg-red-500/10 text-red-400' : 'bg-emerald-500/10 text-emerald-400'}`}>
@@ -350,7 +436,7 @@ export default function RideDetailsView() {
           <div className="flex-1 min-w-0">
             <span className="text-xs font-black uppercase tracking-wider text-pink-400">Female-Only Ride</span>
             <p className="text-[10px] text-pink-300/80 font-medium leading-relaxed mt-0.5">
-              Based on self-reported gender at signup. Not independently verified.
+              Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
             </p>
           </div>
         </div>
@@ -411,6 +497,7 @@ export default function RideDetailsView() {
         loop={selectedLoop}
         isCreator={isCreator}
         isPast={isPast}
+        canEditFare={selectedLoop.status !== "cancelled"}
         memberCount={loopMembers.length}
         fareInput={fareInput}
         setFareInput={setFareInput}
@@ -446,7 +533,7 @@ export default function RideDetailsView() {
         isJoined={isJoined}
         isPast={isPast}
         onSelectUser={setSelectedUser}
-        onRemoveMember={removeMember}
+        onRemoveMember={requestRemoveMember}
         theme={theme}
       />
 
@@ -480,6 +567,86 @@ export default function RideDetailsView() {
         onBackToHistory={() => setView("past-loops")}
         theme={theme}
       />
+
+      {/* Banned members (host only): removal bans permanently until lifted */}
+      {isCreator && bannedMembers.length > 0 && (
+        <div className={`p-4 ${cardBg} border ${border} rounded-[28px] space-y-3`}>
+          <div className="flex items-center gap-2">
+            <Ban size={14} className="text-red-400" strokeWidth={2.5} />
+            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
+              Banned from this ride
+            </p>
+          </div>
+          <div className="space-y-2">
+            {bannedMembers.map((banned) => (
+              <div
+                key={banned.user_id}
+                className="flex items-center justify-between gap-3 px-3 py-2.5 border border-red-500/15 bg-red-500/5 rounded-2xl"
+              >
+                <span className="text-sm font-bold truncate">
+                  {banned.profiles?.display_name || "Former member"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => unbanMember(banned.user_id)}
+                  aria-label={`Unban ${banned.profiles?.display_name || "member"}`}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/5 border border-white/10 text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer shrink-0"
+                >
+                  <Undo2 size={12} strokeWidth={2.5} />
+                  Unban
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className={`text-[10px] font-medium ${mutedText}`}>
+            Banned members cannot rejoin this ride. Unban to let them join again.
+          </p>
+        </div>
+      )}
+
+      {/* Remove-member confirmation: removal is a permanent ban for this ride */}
+      {removeConfirm && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setRemoveConfirm(null);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="remove-member-title"
+            aria-describedby="remove-member-desc"
+            className={`w-full max-w-sm ${cardBg} border ${border} rounded-[28px] p-5 space-y-4 shadow-2xl`}
+          >
+            <h2 id="remove-member-title" className="text-sm font-black uppercase tracking-wider">
+              Remove {removeConfirm.name}?
+            </h2>
+            <p id="remove-member-desc" className={`text-xs font-medium leading-relaxed ${mutedText}`}>
+              They will be removed from this ride and banned from it — they
+              cannot rejoin this ride unless you unban them from the banned
+              list on this screen.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setRemoveConfirm(null)}
+                className={`h-11 rounded-[20px] border ${border} text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
+              >
+                Keep member
+              </button>
+              <button
+                type="button"
+                onClick={() => removeMember(removeConfirm.userId)}
+                className="h-11 rounded-[20px] bg-red-500 hover:bg-red-600 text-white text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer"
+              >
+                Remove &amp; ban
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} />
 

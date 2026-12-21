@@ -4,13 +4,13 @@ import React, { useState, useEffect, useCallback } from "react";
 import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
-import { History, MapPin, Clock, Users, ArrowRight, ArrowLeft, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
+import { History, MapPin, Clock, Users, ArrowRight, ArrowLeft, RefreshCw, CheckCircle2, XCircle, MessageSquare } from "lucide-react";
 import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic } from "@/lib/haptics";
 import type { Loop } from "@/lib/types";
 
 export default function PastLoopsView() {
-  const { session, setView, setSelectedLoop, formatTime, theme } = useLoop();
+  const { session, setView, setSelectedLoop, formatTime, theme, setChatSource } = useLoop();
   const { isDark, cardBg, border, mutedText } = theme;
 
   // 1. Instant 0ms SWR Local Storage Cache Initialization
@@ -56,7 +56,9 @@ export default function PastLoopsView() {
             .from("loops")
             .select("*")
             .eq("creator_id", session.user.id)
-            .in("status", ["ended", "cancelled"])
+            // Ended/cancelled, plus expired rides whose status cron has
+            // not flipped yet — both are past and chat-read-only.
+            .or(`status.in.(ended,cancelled),expires_at.lt.${new Date().toISOString()}`)
             .order("created_at", { ascending: false }),
           supabase
             .from("loop_members")
@@ -67,9 +69,18 @@ export default function PastLoopsView() {
         const createdLoops = (createdRes.data || []) as unknown as Loop[];
         const memberRows = memberRes.data || [];
 
+        const nowMs = Date.now();
         const memberLoops = memberRows
           .map((r) => r.loops as unknown as Loop | null)
-          .filter((l): l is Loop => Boolean(l && (l.status === "ended" || l.status === "cancelled")));
+          .filter(
+            (l): l is Loop =>
+              Boolean(
+                l &&
+                  (l.status === "ended" ||
+                    l.status === "cancelled" ||
+                    (l.expires_at && new Date(l.expires_at).getTime() < nowMs))
+              )
+          );
 
         // Combine and deduplicate
         const allLoopsMap = new Map<string, Loop>();
@@ -106,6 +117,13 @@ export default function PastLoopsView() {
     triggerHaptic(12);
     setSelectedLoop(loop);
     setView("ride-details");
+  };
+
+  const handleOpenChat = (loop: Loop) => {
+    triggerHaptic(12);
+    setSelectedLoop(loop);
+    setChatSource("ride-details");
+    setView("chat");
   };
 
   return (
@@ -178,7 +196,7 @@ export default function PastLoopsView() {
           <div className="space-y-1">
             <h3 className="text-base font-black uppercase tracking-tight">No Past Loops Found</h3>
             <p className={`text-xs font-medium ${mutedText} max-w-[240px] leading-relaxed`}>
-              Once you finish or complete a ride in LOOP, it will be safely archived here for your records.
+              Finished rides appear here until they are purged, 7 days after the scheduled departure — this is not a permanent archive.
             </p>
           </div>
           <button
@@ -209,9 +227,18 @@ export default function PastLoopsView() {
             return (
               <div
                 key={loop.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Ride to ${loop.destination}, ${isCompleted ? "completed" : loop.status === "cancelled" ? "cancelled" : "ended"}. View details.`}
                 style={{ "--stagger-delay": `${Math.min(idx, 8) * 45}ms` } as React.CSSProperties}
                 onClick={() => handleSelectLoop(loop)}
-                className={`p-3.5 sm:p-4 ${cardBg} border ${border} rounded-[24px] space-y-3 shadow-sm hover:border-[#FFC554]/40 transition-all duration-150 cursor-pointer active:scale-[0.965] animate-card-enter`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleSelectLoop(loop);
+                  }
+                }}
+                className={`p-3.5 sm:p-4 ${cardBg} border ${border} rounded-[24px] space-y-3 shadow-sm hover:border-[#FFC554]/40 transition-all duration-150 cursor-pointer active:scale-[0.965] animate-card-enter focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
               >
                 {/* Route Header */}
                 <div className="flex items-start justify-between gap-3">
@@ -237,7 +264,7 @@ export default function PastLoopsView() {
 
                   {/* Status Badge */}
                   <div className="shrink-0">
-                    {isCompleted ? (
+                    {isCompleted || loop.status !== "cancelled" ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         <CheckCircle2 size={11} /> Completed
                       </span>
@@ -260,6 +287,18 @@ export default function PastLoopsView() {
                   </div>
 
                   <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      aria-label={`View read-only chat for ride to ${loop.destination}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenChat(loop);
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFC554]/10 border border-[#FFC554]/25 text-[#FFC554] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <MessageSquare size={11} strokeWidth={2.5} />
+                      Chat
+                    </button>
                     {loop.total_fare ? (
                       <span className="text-[#FFC554] font-black">₹{loop.total_fare}</span>
                     ) : null}

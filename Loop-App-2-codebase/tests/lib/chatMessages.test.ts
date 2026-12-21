@@ -76,20 +76,20 @@ describe("insertChatMessage", () => {
 });
 
 describe("postChatAnnouncement", () => {
-  it("posts the system message and never throws (fire-and-forget)", async () => {
+  it("posts the system message, reports success, and never throws", async () => {
     insertResult.data = { id: "m-9", loop_id: "loop-1", user_id: "host-1", content: "[Update] Ride updated by host", created_at: "2026-10-19T09:00:00Z", reactions: {} };
     await expect(
       postChatAnnouncement("loop-1", "host-1", "[Update] Ride updated by host")
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(true);
     const upserts = callLog.filter((c) => c.kind === "upsert");
     expect(upserts).toHaveLength(0);
   });
 
-  it("swallows failures instead of failing the surrounding ride action", async () => {
+  it("reports failure (false) instead of throwing or swallowing silently", async () => {
     insertResult.error = { message: "PostgREST down" };
     const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
 
-    await expect(postChatAnnouncement("loop-2", "author-1", "Return trip available!")).resolves.toBeUndefined();
+    await expect(postChatAnnouncement("loop-2", "author-1", "Return trip available!")).resolves.toBe(false);
     expect(warnSpy).toHaveBeenCalled();
   });
 });

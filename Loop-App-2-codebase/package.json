@@ -17,8 +17,7 @@
     "test:e2e": "playwright test",
     "verify:deps": "npm ls --all --omit=optional",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "check:secrets": "node scripts/check-secrets.cjs",
-    "sync-repo": "node scripts/sync-repo.js"
+    "check:secrets": "node scripts/check-secrets.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.91.0",

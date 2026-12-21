@@ -105,5 +105,9 @@ describe('BottomNav Component', () => {
     const { container } = render(<BottomNav />);
     const radar = container.querySelector('span.animate-ping');
     expect(radar).toBeInTheDocument();
+    // Badge is announced, not just a visual dot.
+    expect(
+      screen.getByRole('button', { name: /chat tab, unread messages in 1 ride/i })
+    ).toBeInTheDocument();
   });
 });

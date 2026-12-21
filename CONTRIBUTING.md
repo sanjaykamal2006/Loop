@@ -24,15 +24,13 @@ npm run lint
 npm run typecheck
 npm run test:run
 npm run test:coverage
+node scripts/run-migrations.js   # apply all migrations to a scratch Postgres 17 (TEST_DATABASE_URL)
+npm run test:db                  # live DB contract tests against that scratch database
 npm run build
 npm run test:e2e
 ```
 
-Database changes also need:
-
-```bash
-npm run test:db   # requires TEST_DATABASE_URL
-```
+CI runs the migration application and `test:db` on every pull request, not only for database changes — a migration that does not apply cleanly from scratch, or a contract test failure, blocks merge. Never point `TEST_DATABASE_URL` at production.
 
 ## Rules
 

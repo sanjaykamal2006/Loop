@@ -9,6 +9,7 @@ import {
 } from '@/lib/authConfig';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { logger } from '@/lib/logger';
+import { readJsonBody } from '@/lib/requestBody';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,15 +38,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
+    const parsedBody = await readJsonBody(request, 2048);
+    if (!parsedBody.ok) {
       return NextResponse.json(
-        { allowed: false, reason: 'Please enter a valid email address.' },
-        { status: 400 }
+        {
+          allowed: false,
+          reason:
+            parsedBody.error === 'too_large'
+              ? 'Request body too large.'
+              : 'Please enter a valid email address.',
+        },
+        { status: parsedBody.error === 'too_large' ? 413 : 400 }
       );
     }
+    const body: unknown = parsedBody.value;
     const rawEmail =
       body && typeof body === 'object' ? (body as { email?: unknown }).email : undefined;
     if (typeof rawEmail !== 'string') {

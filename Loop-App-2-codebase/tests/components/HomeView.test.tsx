@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import HomeView from '@/components/sections/HomeView';
 import type { Loop } from '@/lib/types';
@@ -85,6 +85,12 @@ const defaultContext = {
   setPendingAction: vi.fn(),
   setCreatePrefill: vi.fn(),
   fetchLoops: vi.fn().mockResolvedValue([]),
+  searchLoops: vi.fn().mockResolvedValue({ loops: [], status: 'ok' }),
+  hasMoreLoops: false,
+  isLoadingMoreLoops: false,
+  loadMoreLoops: vi.fn(),
+  lastLoopsFetchAt: Date.now(),
+  loopsFetchFailed: false,
   fetchUserMemberships: vi.fn().mockResolvedValue([]),
   theme: {
     isDark: true,
@@ -182,13 +188,13 @@ describe('HomeView Component', () => {
     expect(defaultContext.setView).not.toHaveBeenCalledWith('create');
   });
 
-  it('displays friendly search empty state and allows resetting query', () => {
+  it('displays friendly search empty state and allows resetting query', async () => {
     render(<HomeView />);
 
     const searchInput = screen.getByPlaceholderText(/Search destination/i);
     fireEvent.change(searchInput, { target: { value: 'NonExistentDestination999' } });
 
-    expect(screen.getByText(/No loops found/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No loops found/i)).toBeInTheDocument();
     const clearBtn = screen.getByText('Clear Search');
     fireEvent.click(clearBtn);
 
@@ -265,5 +271,122 @@ describe('HomeView Component', () => {
     expect(defaultContext.setPendingAction).toHaveBeenCalledWith({ type: 'create' });
     expect(defaultContext.setShowGenderSelect).toHaveBeenCalledWith(true);
     expect(defaultContext.setView).not.toHaveBeenCalledWith('create');
+  });
+
+  it('keeps started rides on Home instead of vanishing', () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      activeLoops: [{ ...sampleLoops[0], status: 'started' }],
+    });
+    render(<HomeView />);
+    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getByText('Started')).toBeInTheDocument();
+  });
+
+  it('shows a stale-data banner when the feed fetch failed', () => {
+    mockUseLoop.mockReturnValue({ ...defaultContext, loopsFetchFailed: true });
+    render(<HomeView />);
+    expect(screen.getByTestId('stale-data-banner')).toHaveTextContent(/out of date/i);
+  });
+
+  it('finds rides beyond the loaded page via server-side search', async () => {
+    const beyondPage: Loop = {
+      ...sampleLoops[0],
+      id: 'loop-99',
+      destination: 'Tenali Railway Station',
+    };
+    const searchLoops = vi.fn().mockResolvedValue({ loops: [beyondPage], status: 'ok' });
+    mockUseLoop.mockReturnValue({ ...defaultContext, searchLoops });
+    render(<HomeView />);
+
+    fireEvent.change(screen.getByPlaceholderText(/Search destination/i), {
+      target: { value: 'Tenali' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Tenali Railway Station')).toBeInTheDocument();
+    });
+    expect(searchLoops).toHaveBeenCalledWith('Tenali');
+    expect(screen.getByTestId('search-status')).toHaveTextContent(/live rides you can see/i);
+  });
+
+  it('shows search bar and Load More even when the loaded page is empty', () => {
+    const loadMoreLoops = vi.fn();
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      activeLoops: [],
+      hasMoreLoops: true,
+      loadMoreLoops,
+    });
+    render(<HomeView />);
+    expect(screen.getByLabelText('Search loops')).toBeInTheDocument();
+    expect(screen.getByText(/No rides on this page/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('load-more-loops-btn'));
+    expect(loadMoreLoops).toHaveBeenCalled();
+  });
+
+  it('finds server rides from the empty-feed branch', async () => {
+    const beyondPage: Loop = { ...sampleLoops[0], id: 'loop-99', destination: 'Tenali Railway Station' };
+    const searchLoops = vi.fn().mockResolvedValue({ loops: [beyondPage], status: 'ok' });
+    mockUseLoop.mockReturnValue({ ...defaultContext, activeLoops: [], searchLoops });
+    render(<HomeView />);
+    fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'Tenali' } });
+    expect(await screen.findByText('Tenali Railway Station')).toBeInTheDocument();
+  });
+
+  it('cold start shows loading, not an empty feed', () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      activeLoops: [],
+      lastLoopsFetchAt: null,
+      loopsFetchFailed: false,
+    });
+    render(<HomeView />);
+    expect(screen.getByTestId('home-loading')).toHaveTextContent(/Loading rides/i);
+    expect(screen.queryByText(/No Active Loops/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search loops')).toBeInTheDocument();
+  });
+
+  it('labels cached rides as saved until the first fetch lands', () => {
+    mockUseLoop.mockReturnValue({ ...defaultContext, lastLoopsFetchAt: null });
+    render(<HomeView />);
+    expect(screen.getByTestId('stale-data-banner')).toHaveTextContent(/saved rides/i);
+  });
+
+  it('search error is distinct from no matches', async () => {
+    const searchLoops = vi.fn().mockResolvedValue({ loops: [], status: 'error' });
+    mockUseLoop.mockReturnValue({ ...defaultContext, searchLoops });
+    render(<HomeView />);
+    fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'Tenali' } });
+    expect(await screen.findByText('Search failed')).toBeInTheDocument();
+    expect(screen.getByTestId('search-status')).toHaveTextContent(/Search failed/i);
+    expect(screen.queryByText(/No loops found/i)).not.toBeInTheDocument();
+  });
+
+  it('truncated search says first 50 instead of claiming completeness', async () => {
+    const searchLoops = vi.fn().mockResolvedValue({ loops: [sampleLoops[0]], status: 'truncated' });
+    mockUseLoop.mockReturnValue({ ...defaultContext, searchLoops });
+    render(<HomeView />);
+    fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'Vijayawada' } });
+    await waitFor(() => {
+      expect(screen.getByTestId('search-status')).toHaveTextContent(/first 50 matches/i);
+    });
+  });
+
+  it('drops server results that are no longer live and lets local rows win', async () => {
+    const staleServer: Loop = {
+      ...sampleLoops[0],
+      destination: 'Vijayawada Junction',
+      member_count: 1,
+      status: 'cancelled',
+    };
+    const searchLoops = vi.fn().mockResolvedValue({ loops: [staleServer], status: 'ok' });
+    mockUseLoop.mockReturnValue({ ...defaultContext, searchLoops });
+    render(<HomeView />);
+    fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'Vijayawada' } });
+    await waitFor(() => expect(searchLoops).toHaveBeenCalled());
+    // Local (live) copy of loop-1 still shows with its local seat count.
+    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.getByText('2/4')).toBeInTheDocument();
   });
 });

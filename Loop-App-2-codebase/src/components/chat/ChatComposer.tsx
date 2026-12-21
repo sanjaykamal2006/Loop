@@ -4,6 +4,8 @@ import React from "react";
 import { Send } from "lucide-react";
 
 interface ChatComposerProps {
+  /** When set, the ride is cancelled/ended: composer is disabled with this reason. */
+  readOnlyReason?: string | null;
   newMessage: string;
   onInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSendMessage: () => void;
@@ -13,6 +15,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
+  readOnlyReason,
   newMessage,
   onInputChange,
   onSendMessage,
@@ -45,12 +48,15 @@ export function ChatComposer({
           inputMode="text"
           value={newMessage}
           onChange={onInputChange}
-          placeholder="Message..."
+          disabled={Boolean(readOnlyReason)}
+          aria-label={readOnlyReason ? "Message input disabled: chat is read-only" : "Message"}
+          placeholder={readOnlyReason ? "Chat is read-only" : "Message..."}
           className="flex-1 bg-transparent px-4 text-sm font-medium outline-none border-none ring-0 [&::-webkit-search-cancel-button]:hidden"
         />
         <button
           type="submit"
-          disabled={!newMessage.trim()}
+          aria-label="Send message"
+          disabled={!newMessage.trim() || Boolean(readOnlyReason)}
           className={`w-10 h-10 ${
             isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
           } rounded-[16px] flex items-center justify-center active:scale-90 shrink-0 disabled:opacity-40`}

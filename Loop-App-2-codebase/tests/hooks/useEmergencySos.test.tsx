@@ -198,4 +198,59 @@ describe('useEmergencySos Hook', () => {
 
     await waitFor(() => expect(localStorage.getItem(leaseKey)).toBeNull());
   });
+
+  it('migrates legacy local contacts to the cloud exactly once', async () => {
+    localStorage.setItem(
+      cacheKey,
+      JSON.stringify([{ id: 'c1', name: 'Mom', phone: '9999900001', relation: 'Parent' }])
+    );
+    const insertSelect = vi.fn().mockResolvedValue({
+      data: [{ id: 'cloud-1', name: 'Mom', phone: '9999900001', relation: 'Parent' }],
+      error: null,
+    });
+    const insertMock = vi.fn(() => ({ select: insertSelect }));
+    fromMock.mockImplementation(() => ({
+      ...fetchChain({ data: [], error: null }),
+      insert: insertMock,
+    }));
+
+    const { result } = renderSos();
+
+    await waitFor(() => expect(insertMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.emergencyContacts[0]?.id).toBe('cloud-1'));
+    expect(localStorage.getItem(`loop_emergency_migration_done_${uid}`)).toBe('1');
+  });
+
+  it('never resurrects deleted contacts from a stale cache after migration', async () => {
+    // User deleted contacts (cloud empty, migration already done) but this
+    // device still holds a stale cache copy.
+    localStorage.setItem(`loop_emergency_migration_done_${uid}`, '1');
+    localStorage.setItem(
+      cacheKey,
+      JSON.stringify([{ id: 'c1', name: 'Mom', phone: '9999900001', relation: 'Parent' }])
+    );
+    const insertMock = vi.fn(() => ({ select: vi.fn() }));
+    fromMock.mockImplementation(() => ({
+      ...fetchChain({ data: [], error: null }),
+      insert: insertMock,
+    }));
+
+    const { result } = renderSos();
+
+    await waitFor(() => expect(result.current.emergencyContacts).toHaveLength(0));
+    expect(insertMock).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(cacheKey) || '[]')).toEqual([]);
+  });
+
+  it('explicitly deleting all contacts marks migration done', async () => {
+    fromMock.mockImplementation(() => fetchChain({ data: [], error: null }));
+    rpcMock.mockResolvedValue({ data: [], error: null });
+
+    const { result } = renderSos();
+    await act(async () => {
+      await result.current.saveEmergencyContacts([]);
+    });
+
+    expect(localStorage.getItem(`loop_emergency_migration_done_${uid}`)).toBe('1');
+  });
 });

@@ -6,7 +6,13 @@
  * (notification opt-in) are intentionally preserved across sign-outs.
  */
 
-export const DEVICE_PREFERENCE_KEYS: readonly string[] = ["loop_notifications_enabled"];
+export const DEVICE_PREFERENCE_KEYS: readonly string[] = [
+  "loop_notifications_enabled",
+  // Who turned notifications on on this device. Preserved with the flag so a
+  // different account signing in on a shared device is never shown as
+  // subscribed just because the previous user opted in.
+  "loop_notifications_enabled_owner",
+];
 
 const APP_KEY_PREFIX = "loop_";
 
@@ -42,25 +48,42 @@ export const CACHE_OWNER_FIELD = "__owner";
 export function writeOwnedCache(key: string, value: unknown, ownerId: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(key, JSON.stringify({ [CACHE_OWNER_FIELD]: ownerId, v: value }));
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({ [CACHE_OWNER_FIELD]: ownerId, v: value, savedAt: Date.now() })
+    );
   } catch {
     // Private mode / quota — cache is best-effort.
   }
 }
 
-export function readOwnedCache<T>(key: string, ownerId: string): T | null {
+export interface OwnedCacheEntry<T> {
+  value: T;
+  /** Epoch ms when the snapshot was written; null for legacy entries. */
+  savedAt: number | null;
+}
+
+export function readOwnedCacheWithMeta<T>(key: string, ownerId: string): OwnedCacheEntry<T> | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { __owner?: string; v?: T };
+    const parsed = JSON.parse(raw) as { __owner?: string; v?: T; savedAt?: unknown };
     if (!parsed || parsed.__owner !== ownerId) {
       // Owner mismatch (shared device) — clear the stale entry.
       window.localStorage.removeItem(key);
       return null;
     }
-    return parsed.v ?? null;
+    if (parsed.v === undefined || parsed.v === null) return null;
+    return {
+      value: parsed.v,
+      savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : null,
+    };
   } catch {
     return null;
   }
+}
+
+export function readOwnedCache<T>(key: string, ownerId: string): T | null {
+  return readOwnedCacheWithMeta<T>(key, ownerId)?.value ?? null;
 }

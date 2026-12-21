@@ -83,7 +83,7 @@ export function parseStudentEmail(email: string): ParsedStudentInfo {
 }
 
 /**
- * Validates if the email is an authorized college student email or whitelisted account.
+ * Validates if the email is an authorized institutional email (student/faculty) or whitelisted account. This does not verify student status.
  */
 export function isAllowedStudentEmail(email: string): { allowed: boolean; reason?: string } {
   if (hasPlusAddressing(email)) {

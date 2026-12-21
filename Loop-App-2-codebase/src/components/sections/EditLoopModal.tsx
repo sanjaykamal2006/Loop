@@ -13,6 +13,11 @@ import { getLocalTodayStr, buildDepartureDate, formatDepartureFull } from "@/lib
 import { LoopDateTimePicker } from "@/components/loop/LoopDateTimePicker";
 import { LoopCapacityPicker } from "@/components/loop/LoopCapacityPicker";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import {
+  ADVANCE_LIMIT_MESSAGE,
+  isDepartureBeyondAdvanceLimit,
+  mapDbConstraintError,
+} from "@/lib/dbBounds";
 
 interface EditLoopModalProps {
   isOpen: boolean;
@@ -100,6 +105,10 @@ export default function EditLoopModal({
         setIsSaving(false);
         return toast.error("Departure time has already passed for today.");
       }
+      if (isDepartureBeyondAdvanceLimit(departure)) {
+        setIsSaving(false);
+        return toast.error(ADVANCE_LIMIT_MESSAGE);
+      }
 
       const expiresAt = new Date(departure);
       expiresAt.setHours(expiresAt.getHours() + 5);
@@ -109,6 +118,17 @@ export default function EditLoopModal({
           ? limit + 1
           : 2
         : limit;
+
+      // Vehicle/capacity downgrade below current membership would strand
+      // joined riders over the limit (e.g. car with 3 passengers switched
+      // to bike = 2 total). Block it here; the seat picker alone cannot,
+      // because switching vehicle resets the limit.
+      if (finalLimit < (currentMemberCount || 1)) {
+        setIsSaving(false);
+        return toast.error(
+          `This ride already has ${currentMemberCount} members — the new vehicle/seat count only fits ${finalLimit}. Remove members first or pick a bigger vehicle.`
+        );
+      }
 
       // Track changes for announcement
       const changes: string[] = [];
@@ -143,27 +163,30 @@ export default function EditLoopModal({
           expires_at: expiresAt.toISOString(),
         })
         .eq("id", loop.id)
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
         .single();
 
       if (error || !updated) {
         logger.error("Error updating loop:", error);
-        toast.error(
-          error?.message?.includes("female-only")
-            ? error.message
-            : "Failed to update loop details."
-        );
+        toast.error(mapDbConstraintError(error, "Failed to update loop details."));
         setIsSaving(false);
         return;
       }
 
-      // Send chat announcement if there were any changes
+      // Send chat announcement if there were any changes. The edit itself
+      // saved either way, but a failed announcement must be told to the
+      // host — riders may otherwise never learn about the change.
       if (changes.length > 0) {
-        await postChatAnnouncement(
+        const announced = await postChatAnnouncement(
           loop.id,
           loop.creator_id,
           `[Update] Ride updated by host:\n• ${changes.join("\n• ")}`
         );
+        if (!announced) {
+          toast.error(
+            "Ride updated, but the chat announcement failed to send — please tell your riders about the change."
+          );
+        }
       }
 
       const updatedData = updated as unknown as {
@@ -288,14 +311,17 @@ export default function EditLoopModal({
               </p>
               {isFemaleOnly && (
                 <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1 animate-fade-in">
-                  Based on self-reported gender at signup. Not independently verified.
+                  Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
                 </p>
               )}
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={isFemaleOnly}
+              aria-label="Female only ride"
               onClick={() => setIsFemaleOnly(!isFemaleOnly)}
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
+              className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-400 ${
                 isFemaleOnly ? "bg-pink-500" : "bg-white/20"
               }`}
             >

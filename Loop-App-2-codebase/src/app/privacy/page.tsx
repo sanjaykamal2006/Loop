@@ -30,13 +30,13 @@ export default function PrivacyPolicyPage() {
         <div className="space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFC554]/10 border border-[#FFC554]/25 text-[#FFC554] text-xs font-bold uppercase tracking-wider">
             <ShieldCheck size={14} />
-            <span>DPDP Act 2023 Compliant</span>
+            <span>DPDP Act 2023 Notice</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
             Privacy Policy
           </h1>
           <p className="text-zinc-400 text-sm">
-            Last Updated: September 9, 2026 • Effective Date: Immediate
+            Last Updated: December 21, 2026 • Effective Date: Immediate
           </p>
         </div>
 
@@ -44,7 +44,7 @@ export default function PrivacyPolicyPage() {
         <section className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
           <h2 className="text-base font-bold text-[#FFC554]">1. Overview & Platform Mission</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            LOOP is a real-time, purpose-based ride coordination platform developed for university students and commuters, founded by Sanjay Kamal S (VIT-AP University). LOOP is designed strictly for peer-to-peer ride pooling and cost sharing. We respect your personal privacy and collect only the absolute minimum information required to safely coordinate shared rides.
+            LOOP is a ride coordination platform for people with VIT-AP institutional email accounts (students and faculty), plus a small number of approved whitelist addresses, founded by Sanjay Kamal S (VIT-AP University). LOOP is designed for peer-to-peer ride pooling and cost-sharing estimates — it does not book seats, collect payments, or dispatch vehicles. This notice describes the information Loop collects and who can see it. Loop does not verify age, gender, registration numbers, or student status against university records.
           </p>
         </section>
 
@@ -57,37 +57,67 @@ export default function PrivacyPolicyPage() {
             <h2>2. Information We Collect</h2>
           </div>
           <p className="text-sm text-zinc-400 leading-relaxed">
-            When you register, create a ride, or join a group on LOOP, we collect the following categories of information:
+            When you register, create a ride, or join a group on LOOP, we collect the categories of information listed below — this is the full inventory, including on-device storage, ride bans, chat read state and reactions, and rate-limit records:
           </p>
           <div className="grid sm:grid-cols-2 gap-3 text-sm">
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Email Address</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Used for account creation, one-time authentication code (OTP) verification, password resets, and preventing spam.
+                Used for account creation, one-time authentication code (OTP) verification, password resets, and preventing spam. Signup is limited to institutional email domains plus approved whitelist addresses; that shows control of an email inbox, not verified student status.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Display Name & Avatar</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Displayed in ride listings and group chats so co-passengers can identify who they are coordinating with.
+                Visibility: while a ride is live, the host's profile fields (name, avatar, gender, registration number, bio) are visible to all signed-in users (female-only rides only to users whose self-reported gender is female); other members' profile fields are visible to co-members, and co-member visibility ends 7 days after the ride ends or its status last changes; on the expected-fares board only your name and avatar are shown. Avatar images sit in a public storage bucket: anyone who has the image URL can fetch the image while it exists, even without a Loop account. Replacing or deleting your avatar deletes the stored object via the Storage API, but copies cached by the service worker on other devices may persist after deletion.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Phone Number (Optional)</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Optional contact detail shared solely with confirmed ride members for emergency coordination.
+                Optional. Your number is visible to co-members of your ride only from 48 hours before departure through the ride window — not before that window opens. Your number is also cached on your own device (see On-Device Storage).
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Campus Reg. Number & Gender</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Registration number helps co-riders identify you. Gender is self-reported (Loop does not verify it) and powers the optional "Female Only" ride filter, which relies on members reporting honestly.
+                Both are self-reported; Loop does not verify either against university records. As host, your gender, registration number, and bio are visible to all signed-in users while your ride is live; as a member, they are visible to co-members (ending 7 days after the ride ends or its status last changes). Gender is editable in your profile and powers the optional "Female Only" ride filter, which relies on members reporting honestly — female-only means self-reported female, not verified.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5 sm:col-span-2">
               <span className="font-semibold text-white">Ride Coordination & Location Data</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                When you share a meeting spot or a one-time GPS pin in a ride chat or SOS alert, that location is shared only with the people you send it to. Loop does not do live location tracking and does not track your location in the background.
+                A live ride's origin and destination are visible to signed-in users who are not members. On the ride-wants board, a solo request's destination, date, time, and note are visible to every signed-in user (your name is not shown there); the board shows the top 20 wants, and your own posts are always shown to you. Expected-fare posts show only your name and avatar and are purged after 30 days. A GPS pin or meeting spot you post in a ride chat stays in that chat's history, so members who join later can see pins posted before they joined. Loop does not do live location tracking or background tracking; a pin is a one-time snapshot you choose to send.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">Emergency & Trusted Contacts</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Names, relationships, and phone numbers of emergency contacts and trusted drivers you save. These lists are owner-only: other Loop users cannot see them. These are other people&apos;s details that you enter; Loop does not verify them. When you use SOS, Loop composes a message that includes the ride host&apos;s name and registration number and hands it to WhatsApp or SMS on your phone — you review it and press send, and the message (including a Google Maps link for your GPS pin) then goes through WhatsApp/your carrier and Google Maps.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">Push Notification Data</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                If you enable notifications, Loop stores your browser push endpoint and subscription keys. The only push Loop sends is a fixed-template alert to a ride host when someone joins their ride; the template includes the joiner&apos;s display name and the ride destination, so those travel in the push payload to the host&apos;s device. Alerts are delivered through your browser vendor&apos;s push service (for example Google, Mozilla, or Apple), which sees the endpoint and delivery metadata. There is no chat-message push: while the app is open, a new chat message raises a generic local alert on your device (no message text, no sender name) plus an in-app unread dot. You can turn notifications off in your profile at any time, separately from your account.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">Diagnostics & Telemetry</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                When the app hits an error, it sends the error message, stack trace, page path, and timestamp to Loop&apos;s server, where they are written to Vercel function logs together with your browser&apos;s user-agent string. Your IP address is used as a rate-limiting key, and rate-limit records for signed-in actions contain keys with your user ID. Loop does not attach your user ID, cookies, or tokens to these reports, but a stack trace or path could still contain text from your session.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">On-Device Storage</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Loop caches data in your browser&apos;s localStorage so screens load fast and SOS works on a poor connection: your profile, joined/created/past rides, ride members, emergency contacts, a ride manifest for SOS, notification preference, an offline session snapshot, cached chat messages, and your Supabase auth token (the session access/refresh tokens that keep you signed in — that is what they are, stored in localStorage, not in a cookie). Separately, the service worker keeps Cache Storage copies of avatars, images, and the app shell; that cache is not cleared when you sign out. Anyone with access to your unlocked browser profile can read these caches; clearing site data removes them.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">Ride Bans, Chat Read State & Reactions</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                If a host removes you from a ride, Loop stores a ban record (in the loop_bans table) for that ride: you cannot rejoin that ride unless the host lifts the ban, and you can see your own ban record. Loop also stores your chat read state (which chats you have read, for the unread dot) and any reactions you add to chat messages.
               </p>
             </div>
           </div>
@@ -97,10 +127,10 @@ export default function PrivacyPolicyPage() {
         <section className="space-y-4">
           <h2 className="text-lg font-bold text-white">3. How We Use Your Data</h2>
           <ul className="text-sm text-zinc-300 space-y-2.5 list-disc pl-5 leading-relaxed">
-            <li>Facilitate real-time ride discovery, matching, and seat booking between students.</li>
-            <li>Enable temporary group chat, fare splitting calculations, and coordinate meeting points.</li>
-            <li>Maintain trust and safety through student verification and female-only filters.</li>
-            <li>Deliver essential local notifications when co-passengers message or join your ride, and device-level app badges you control from your profile.</li>
+            <li>Facilitate ride discovery and joining between account holders (Loop coordinates peers; it does not book or guarantee seats, and it does not monitor rides).</li>
+            <li>Enable group chat (messages are kept until the ride is purged, 7 days after the scheduled departure), fare-split estimates, and meeting-point coordination.</li>
+            <li>Limit signups to institutional email domains (students and faculty) plus approved whitelist addresses, and offer a female-only filter based on self-reported gender (Loop does not verify gender, age, or identity against university records).</li>
+            <li>If you enable notifications in your profile, send a best-effort push alert to the ride host when someone joins their ride, using a fixed template containing the joiner&apos;s display name and the destination. That join alert is the only push Loop sends — there is no chat-message push (while the app is open, chat messages raise a generic local alert with no message content, plus an in-app unread dot) — and delivery is not guaranteed.</li>
             <li><strong className="text-white">We never sell, monetize, rent, or lease your personal information to third parties, advertising networks, or data brokers.</strong></li>
           </ul>
         </section>
@@ -114,19 +144,25 @@ export default function PrivacyPolicyPage() {
             <h2>4. Third-Party Service Providers & Storage</h2>
           </div>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            LOOP relies on world-class infrastructure providers to operate securely:
+            LOOP relies on these infrastructure providers:
           </p>
           <div className="space-y-2 text-sm">
             <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-zinc-800/60">
               <span className="font-bold text-[#FFC554]">Supabase (Database, Auth & Realtime):</span>
               <p className="text-xs text-zinc-400 mt-1">
-                Data is stored in encrypted PostgreSQL databases with Postgres Row Level Security (RLS) enforcing strict access boundaries. Passwords are salted and hashed with bcrypt.
+                Database, authentication, realtime chat, and avatar storage. Access is controlled with Postgres Row Level Security (RLS) policies. Passwords are hashed by Supabase Auth; Loop does not store plaintext passwords.
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-zinc-800/60">
               <span className="font-bold text-[#FFC554]">Vercel (Web Hosting & Edge Delivery):</span>
               <p className="text-xs text-zinc-400 mt-1">
-                Our responsive web application and API routes run on secure, global edge servers with HTTPS SSL/TLS encryption in transit.
+                Hosting and API routes, over HTTPS. Server and telemetry logs (see Diagnostics above) are held in Vercel&apos;s logging infrastructure.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-zinc-800/60">
+              <span className="font-bold text-[#FFC554]">Push services, WhatsApp/SMS & Google Maps:</span>
+              <p className="text-xs text-zinc-400 mt-1">
+                Join alerts (whose payload contains the joiner&apos;s display name and the destination) travel through your browser vendor&apos;s push service. SOS messages you choose to send travel through WhatsApp or your mobile carrier, and the GPS pin inside is a Google Maps link, so Google sees the coordinates when the recipient opens it.
               </p>
             </div>
           </div>
@@ -143,10 +179,10 @@ export default function PrivacyPolicyPage() {
           <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-sm text-zinc-300 space-y-2 leading-relaxed">
             <p className="font-semibold text-white">In-App Account & Data Deletion:</p>
             <p className="text-xs text-zinc-300">
-              You maintain full control over your personal data. At any time, you can navigate to <strong className="text-white">Profile → Settings → Delete Account</strong> to permanently erase your profile, memberships, contact cards, uploaded photos (including your avatar), and authentication records immediately. Message bodies you sent are scrubbed in place and replaced with an anonymised placeholder so ride history stays intact for the remaining members without keeping your words.
+              At any time, you can go to <strong className="text-white">Profile → Delete Account</strong>. Deletion erases your profile, memberships, phone contact card, emergency contacts, trusted-driver entries, expected-fare posts, push subscriptions, uploaded avatar (deleted via the Storage API), and authentication record, and clears Loop&apos;s localStorage caches on that device. Message bodies you sent are scrubbed in place and replaced with an anonymised placeholder.
             </p>
             <p className="text-xs text-zinc-400">
-              Past completed loops are automatically expired and cleaned up by scheduled database procedures.
+              What deletion does not erase: a ride you hosted that still has passengers is cancelled and detached from you, but its route, time, and fare estimate remain visible to its members until the ride is purged; scrubbed message placeholders remain in chat history until purge; and copies in database backups, server/telemetry logs, other members&apos; devices (including service-worker-cached avatar copies), and your own service-worker Cache Storage are not erased by account deletion — localStorage caches on that device are cleared, the service-worker cache is not. Retention: rides and their messages are purged 7 days after the scheduled departure time (a cancelled ride is kept until departure + 7 days), expired ride-wants are purged after they expire, and expected-fare posts are purged after 30 days, whether or not you delete your account. Purging is done by scheduled jobs (pg_cron and/or a daily GitHub Action) — a mechanism, not a guarantee: if those jobs stop running, data can remain longer.
             </p>
           </div>
         </section>
@@ -160,13 +196,28 @@ export default function PrivacyPolicyPage() {
             <h2>6. Security Measures</h2>
           </div>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            We implement comprehensive security safeguards:
+            Measures Loop uses include:
           </p>
           <ul className="text-xs text-zinc-400 space-y-1.5 list-disc pl-5 leading-relaxed">
-            <li>Strict PostgreSQL Row Level Security (RLS) policies on every database table.</li>
-            <li>Enforced HTTPS on all client and server transmissions.</li>
-            <li>Cryptographic JSON Web Tokens (JWT) for session authentication.</li>
-            <li>Zero client-side storage of raw passwords.</li>
+            <li>PostgreSQL Row Level Security (RLS) policies on the public database tables.</li>
+            <li>HTTPS for client and server traffic.</li>
+            <li>JSON Web Tokens (JWT) for session authentication, handled by Supabase Auth.</li>
+            <li>Passwords are not stored by Loop in plaintext; password hashing is handled by Supabase Auth.</li>
+          </ul>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            No system is perfectly secure, and some data is visible by design (live ride routes to signed-in users, avatars to anyone with the URL) as described above.
+          </p>
+        </section>
+
+        {/* Your Rights */}
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-white">7. Your Rights (DPDP Act 2023)</h2>
+          <ul className="text-sm text-zinc-300 space-y-2.5 list-disc pl-5 leading-relaxed">
+            <li><strong className="text-white">Access:</strong> your profile page shows the personal data Loop holds about you; for anything not shown there, contact us below. Access does not extend to other members&apos; data or to data already purged.</li>
+            <li><strong className="text-white">Correction:</strong> profile fields (name, gender, bio, phone, contacts) are editable in the app. Some fields, such as a registration number taken from your institutional email, cannot be edited in the app — contact us to correct those.</li>
+            <li><strong className="text-white">Erasure & consent withdrawal:</strong> delete your account via Profile → Delete Account (limits described in section 5). Push-notification consent can be withdrawn separately at any time by turning notifications off in your profile, without deleting your account.</li>
+            <li><strong className="text-white">Nomination:</strong> you may nominate another person to exercise your rights in the event of your death or incapacity by writing to the contact below.</li>
+            <li><strong className="text-white">Grievance redressal:</strong> contact us below; if unresolved, you may complain to the Data Protection Board of India.</li>
           </ul>
         </section>
 
@@ -174,7 +225,7 @@ export default function PrivacyPolicyPage() {
         <section className="p-6 rounded-2xl bg-zinc-900 border border-zinc-800 space-y-3">
           <div className="flex items-center gap-2 text-[#FFC554] font-bold text-base">
             <Mail size={18} />
-            <h2>7. Contact Us & Grievance Redressal</h2>
+            <h2>8. Contact Us & Grievance Redressal</h2>
           </div>
           <p className="text-xs text-zinc-400 leading-relaxed">
             If you have questions, feedback, or grievance redressal requests regarding this Privacy Policy or your personal information, please contact:

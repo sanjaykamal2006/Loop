@@ -146,7 +146,7 @@ describe("MessageList", () => {
     );
     const bubble = container.querySelector("div.opacity-60");
     expect(bubble).toBeInTheDocument();
-    expect(screen.queryByLabelText("Message options")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/message options/i)).not.toBeInTheDocument();
   });
 
   it("offers message options only for persisted rows", () => {
@@ -154,9 +154,17 @@ describe("MessageList", () => {
     const { container } = render(
       <MessageList room={makeRoom({ messages: [msg("m-1", "user-1", "settled")], setActionMenuMsg })} />
     );
-    expect(screen.getByLabelText("Message options")).toBeInTheDocument();
-    fireEvent.contextMenu(screen.getByText("settled").closest(".relative") as HTMLElement);
+    const optionsBtn = screen.getByLabelText(/message options/i);
+    expect(optionsBtn).toBeInTheDocument();
+    // Keyboard-operable: a real button, not display:none until hover.
+    expect(optionsBtn.tagName).toBe("BUTTON");
+    expect(optionsBtn.className).not.toContain("hidden");
+    optionsBtn.focus();
+    expect(document.activeElement).toBe(optionsBtn);
+    fireEvent.click(optionsBtn);
     expect(setActionMenuMsg).toHaveBeenCalledTimes(1);
+    fireEvent.contextMenu(screen.getByText("settled").closest(".relative") as HTMLElement);
+    expect(setActionMenuMsg).toHaveBeenCalledTimes(2);
     expect(setActionMenuMsg).toHaveBeenCalledWith(expect.objectContaining({ id: "m-1" }));
   });
 

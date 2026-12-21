@@ -20,6 +20,66 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { useSosLocation } from "@/lib/hooks/useSosLocation";
 import { openWhatsApp } from "@/lib/whatsapp";
+import type { Loop } from "@/lib/types";
+
+/**
+ * Ride window for SOS claims: from 2 hours before departure (heading to
+ * pickup / boarding) until 5 hours after departure (the ride's expires_at
+ * horizon). A ride outside this window is never claimed in an SOS, however
+ * recently it was viewed or booked.
+ */
+export const SOS_RIDE_WINDOW_BEFORE_MS = 2 * 60 * 60 * 1000;
+export const SOS_RIDE_WINDOW_AFTER_MS = 5 * 60 * 60 * 1000;
+
+export interface SosRideCandidate {
+  id: string;
+  destination?: string | null;
+  start_point?: string | null;
+  departure_time?: string | null;
+  status?: string | null;
+  creator?: { display_name?: string | null; reg_no?: string | null } | null;
+}
+
+/** True when `ride` is live/near departure at `nowMs` and not cancelled/ended. */
+export function isRideInSosWindow(
+  ride: SosRideCandidate | null | undefined,
+  nowMs: number
+): boolean {
+  if (!ride?.departure_time) return false;
+  if (ride.status === "cancelled" || ride.status === "ended") return false;
+  const depMs = new Date(ride.departure_time).getTime();
+  if (!Number.isFinite(depMs)) return false;
+  if (nowMs > depMs + SOS_RIDE_WINDOW_AFTER_MS) return false;
+  if (nowMs >= depMs - SOS_RIDE_WINDOW_BEFORE_MS) return true;
+  // Host already started the ride early: it is live even if the scheduled
+  // departure is still more than 2 hours away.
+  return ride.status === "started" || ride.status === "in_progress";
+}
+
+/**
+ * Picks the one ride an SOS may claim: only rides the user is a member of
+ * (joined or hosted) AND inside the ride window; among those, the nearest
+ * departure. A merely-viewed ride is never eligible. Returns null for a
+ * location-only SOS.
+ */
+export function selectSosRide<T extends SosRideCandidate>(
+  candidates: readonly (T | null | undefined)[],
+  memberLoopIds: ReadonlySet<string>,
+  nowMs: number
+): T | null {
+  let best: T | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const ride of candidates) {
+    if (!ride || !memberLoopIds.has(ride.id)) continue;
+    if (!isRideInSosWindow(ride, nowMs)) continue;
+    const distance = Math.abs(new Date(ride.departure_time as string).getTime() - nowMs);
+    if (distance < bestDistance) {
+      best = ride;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
 
 export default function SosModal() {
   const {
@@ -52,61 +112,95 @@ export default function SosModal() {
 
   if (!showSosModal) return null;
 
-  // Resolve the active ride manifest (from selected joined ride, active joined/created loop, or local manifest lease buffer)
-  const resolveActiveRideManifest = () => {
-    if (selectedLoop && (userJoinedLoops.includes(selectedLoop.id) || userLoops.includes(selectedLoop.id))) {
-      return selectedLoop;
-    }
-    const fromActiveList = activeLoops.find(
-      (l) => userJoinedLoops.includes(l.id) || userLoops.includes(l.id)
+  // Resolve the one ride this SOS may claim: a ride the user is a member
+  // of (joined or hosted) AND that is live/near departure, nearest
+  // departure first. A merely-viewed selectedLoop is never claimed, and
+  // neither is a joined ride hours/days away — those produce a
+  // location-only SOS instead of a false "I am on a ride" claim.
+  const resolveActiveRideManifest = (): SosRideCandidate | null => {
+    const nowMs = Date.now();
+    const memberIds = new Set<string>([...userJoinedLoops, ...userLoops]);
+    const fromLists = selectSosRide<Loop>(
+      [selectedLoop, ...activeLoops],
+      memberIds,
+      nowMs
     );
-    if (fromActiveList) return fromActiveList;
+    if (fromLists) return fromLists;
 
-    if (typeof window !== "undefined" && session?.user?.id) {
+    // Offline manifest lease: written only for a member ride (see
+    // useEmergencySos), so it is membership evidence from lease time. Use
+    // it only when membership lists have not loaded (both empty) and the
+    // leased ride is itself inside the SOS window; a loaded list that no
+    // longer contains the ride means the user left it.
+    if (
+      memberIds.size === 0 &&
+      typeof window !== "undefined" &&
+      session?.user?.id
+    ) {
       try {
         const rawLease = localStorage.getItem(`loop_manifest_lease_${session.user.id}`);
         if (rawLease) {
-          const parsed = JSON.parse(rawLease);
-          if (!parsed.lease_ttl || Date.now() < parsed.lease_ttl) {
+          const parsed = JSON.parse(rawLease) as SosRideCandidate & { lease_ttl?: number };
+          if (
+            (!parsed.lease_ttl || nowMs < parsed.lease_ttl) &&
+            isRideInSosWindow(parsed, nowMs)
+          ) {
             return parsed;
           }
         }
       } catch (err) { logger.error("src/components/sections/SosModal.tsx: swallowed non-fatal error", err); }
     }
-    return selectedLoop;
+    return null;
   };
+
+  const sosRide = resolveActiveRideManifest();
+  const sosRideDeparted = Boolean(
+    sosRide?.departure_time &&
+      (Date.now() >= new Date(sosRide.departure_time).getTime() ||
+        sosRide.status === "started" ||
+        sosRide.status === "in_progress")
+  );
 
   // Build the standardized emergency dispatch message
   const buildSosMessage = () => {
-    const targetLoop = resolveActiveRideManifest();
-    const sender = profile.display_name?.trim() || "A student";
+    const targetLoop = sosRide;
+    const sender = profile.display_name?.trim() || "A Loop member";
     const senderReg = profile.reg_no ? ` (${profile.reg_no})` : "";
-    const destination = targetLoop?.destination || "Destination";
-    const startPoint = targetLoop?.start_point || "Campus";
-    const departureTime = targetLoop?.departure_time 
-      ? new Date(targetLoop.departure_time).toLocaleString("en-US", {
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-          hour12: true,
-        })
-      : "Current Ride";
-    const host = targetLoop?.creator?.display_name || "Co-riders";
-    const hostReg = targetLoop?.creator?.reg_no ? ` (${targetLoop.creator.reg_no})` : "";
 
     let text = `[EMERGENCY SOS ALERT] from ${sender}${senderReg}\n`;
-    text += `I need immediate help! I am on a LOOP ride:\n`;
-    text += `Destination: ${destination}\n`;
-    text += `Starting Point: ${startPoint}\n`;
-    text += `Departure: ${departureTime}\n`;
-    text += `Ride Host: ${host}${hostReg}\n`;
+    if (targetLoop) {
+      const destination = targetLoop.destination || "Destination";
+      const startPoint = targetLoop.start_point || "Campus";
+      const departureTime = targetLoop.departure_time
+        ? new Date(targetLoop.departure_time).toLocaleString("en-US", {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          })
+        : "Current Ride";
+      const host = targetLoop.creator?.display_name || "Co-riders";
+      const hostReg = targetLoop.creator?.reg_no ? ` (${targetLoop.creator.reg_no})` : "";
+
+      // Honest tense: before departure the user may not have boarded yet.
+      text += sosRideDeparted
+        ? `I need immediate help! I am on a LOOP ride:\n`
+        : `I need immediate help! I have a LOOP ride departing soon (I may not have boarded yet):\n`;
+      text += `Destination: ${destination}\n`;
+      text += `Starting Point: ${startPoint}\n`;
+      text += `Departure: ${departureTime}\n`;
+      text += `Ride Host: ${host}${hostReg}\n`;
+    } else {
+      text += `I need immediate help!\n`;
+      text += `No LOOP ride is active for me right now — this alert is location-only.\n`;
+    }
 
     if (location) {
       text += `My current GPS pin (one-time location, not live tracking): https://maps.google.com/?q=${location.lat},${location.lng}\n`;
       text += `GPS Accuracy: ~${location.accuracy}m\n`;
     } else {
-      text += `GPS pin: Unavailable (location permission denied on phone)\n`;
+      text += `GPS pin: Unavailable (no location fix on this phone)\n`;
     }
 
     text += `\nPlease check on me immediately or contact authorities if I do not answer!`;
@@ -223,9 +317,9 @@ export default function SosModal() {
         {location && (
           <div className="p-2.5 px-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
             <div className="flex flex-col">
-              <span className={`text-[9px] font-bold uppercase tracking-wider ${mutedText}`}>Exact Coordinates</span>
+              <span className={`text-[9px] font-bold uppercase tracking-wider ${mutedText}`}>Approximate Coordinates</span>
               <span className="text-[11px] font-mono font-bold text-white tracking-tight mt-0.5">
-                {location.lat.toFixed(5)}° N, {location.lng.toFixed(5)}° E
+                {Math.abs(location.lat).toFixed(5)}° {location.lat >= 0 ? "N" : "S"}, {Math.abs(location.lng).toFixed(5)}° {location.lng >= 0 ? "E" : "W"}
               </span>
             </div>
             <button
@@ -237,12 +331,29 @@ export default function SosModal() {
                   toast.success("GPS Coordinates copied to clipboard!");
                 }
               }}
-              className="text-[10px] font-black uppercase tracking-wider px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 active:scale-95 transition-transform cursor-pointer"
+              className="text-[10px] font-black uppercase tracking-wider px-3 min-h-[44px] min-w-[44px] rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 active:scale-95 transition-transform cursor-pointer"
             >
               Copy GPS
             </button>
           </div>
         )}
+
+        {/* What the SOS will claim, stated before composing: a member ride
+            inside its window, or location-only. Never a viewed/future ride. */}
+        <div
+          data-testid="sos-ride-disclosure"
+          className={`p-2.5 px-3 rounded-xl border text-[11px] font-bold leading-snug ${
+            sosRide
+              ? "bg-white/5 border-white/10"
+              : "bg-amber-500/10 border-amber-500/25 text-amber-300"
+          }`}
+        >
+          {sosRide
+            ? sosRideDeparted
+              ? `This SOS will say you are on your LOOP ride to ${sosRide.destination || "your destination"}.`
+              : `This SOS will mention your LOOP ride to ${sosRide.destination || "your destination"} departing soon — it will not claim you have boarded yet.`
+            : "No active LOOP ride found for you right now — this SOS will be location-only, with no ride details."}
+        </div>
 
         {/* Multiple Contact Selector Tabs if > 1 */}
         {emergencyContacts.length > 1 && (
@@ -255,7 +366,7 @@ export default function SosModal() {
                   triggerHaptic(6);
                   setSelectedContactIdx(i);
                 }}
-                className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-black transition-all cursor-pointer truncate ${
+                className={`flex-1 min-h-[44px] px-2 rounded-lg text-xs font-black transition-all cursor-pointer truncate ${
                   selectedContactIdx === i
                     ? "bg-red-600 text-white shadow-xs"
                     : `${isDark ? "text-zinc-400 hover:text-white" : "text-stone-600 hover:text-black"}`
@@ -292,7 +403,7 @@ export default function SosModal() {
                 setShowEmergencyContactModal(true);
               }}
               aria-label="Manage contacts"
-              className={`px-2.5 py-1.5 rounded-xl border ${border} ${isDark ? "hover:bg-white/10" : "hover:bg-black/5"} active:scale-90 transition-all cursor-pointer flex items-center gap-1 text-[11px] font-bold`}
+              className={`px-3 min-h-[44px] min-w-[44px] rounded-xl border ${border} ${isDark ? "hover:bg-white/10" : "hover:bg-black/5"} active:scale-90 transition-all cursor-pointer flex items-center gap-1 text-[11px] font-bold`}
             >
               <Edit3 size={12} className={mutedText} />
               <span className={mutedText}>Manage</span>
@@ -309,7 +420,7 @@ export default function SosModal() {
                 setShowSosModal(false);
                 setShowEmergencyContactModal(true);
               }}
-              className="px-3.5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer shadow-md shadow-red-600/20"
+              className="px-3.5 min-h-[44px] min-w-[44px] bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-black uppercase tracking-wider active:scale-95 transition-all cursor-pointer shadow-md shadow-red-600/20"
             >
               + Add Contact Now
             </button>
@@ -335,7 +446,7 @@ export default function SosModal() {
             className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black rounded-2xl text-xs uppercase tracking-wider shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Send size={16} strokeWidth={2.5} />
-            <span>Alert {currentContact ? currentContact.name : "Contact"} via WhatsApp</span>
+            <span>Compose WhatsApp SOS to {currentContact ? currentContact.name : "Contact"}</span>
           </button>
 
           {/* 3. SMS Alert & Call Contact in 2-column grid */}
@@ -346,7 +457,7 @@ export default function SosModal() {
               className={`h-11 border ${border} ${isDark ? "bg-white/5 hover:bg-white/10 text-white" : "bg-black/5 hover:bg-black/10 text-black"} disabled:opacity-30 disabled:cursor-not-allowed font-bold rounded-2xl text-xs uppercase tracking-wider active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer`}
             >
               <MessageSquare size={15} />
-              <span>SMS Alert</span>
+              <span>Compose SMS SOS</span>
             </button>
 
             <button
@@ -368,7 +479,7 @@ export default function SosModal() {
 
           {/* Honest in-modal explanation note directly under buttons */}
           <p className={`text-[10px] text-center font-bold ${mutedText} pt-1 leading-snug`}>
-            Loop only composes the alert — WhatsApp/SMS opens with it ready and you must hit send there. Only the one selected contact ({currentContact ? currentContact.name : "your contact"}) is alerted, with a one-time GPS pin (not live tracking). WhatsApp needs internet; SMS and calls work without data.
+            Loop only composes the alert — WhatsApp/SMS opens with it ready and you must hit send there. It is addressed to the one selected contact ({currentContact ? currentContact.name : "your contact"}){location ? ", with a one-time GPS pin (not live tracking)" : ", without a GPS pin because no location fix is available"}. WhatsApp needs internet; SMS and calls work without data.
           </p>
         </div>
       </div>
