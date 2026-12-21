@@ -3,7 +3,7 @@
 // for passenger-joined alerts to the ride host. Chat-message alerts are
 // local notifications raised by the open app, not pushes; there are no
 // departure countdown notifications.
-const IMAGE_CACHE_NAME = "loop-images-v3";
+const IMAGE_CACHE_NAME = "loop-images-v4";
 const APP_SHELL_CACHE_NAME = "loop-app-shell-v3";
 const MAX_IMAGE_CACHE_ENTRIES = 80;
 

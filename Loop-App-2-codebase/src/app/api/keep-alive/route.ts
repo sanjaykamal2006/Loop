@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // 1. Least-privilege check: public.health_check() RPC
+    // Least-privilege check: public.health_check() RPC
     // Tests database connectivity without querying sensitive user/ride tables
     const rpcResult = await withUpstreamTimeout(supabase.rpc('health_check'));
     if (rpcResult === TIMEOUT) {
@@ -66,29 +66,10 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 2. Fallback: Ping public loops table using standard client (least privilege, no service role key)
-    const pingResult = await withUpstreamTimeout(
-      supabase.from('loops').select('id').limit(1)
-    );
-    if (pingResult === TIMEOUT) {
-      return NextResponse.json(
-        { status: 'unhealthy', message: 'Database health check timed out' },
-        { status: 503 }
-      );
-    }
-    const { error: pingError } = pingResult;
-
-    if (!pingError) {
-      const duration = Date.now() - start;
-      return NextResponse.json({
-        status: 'healthy',
-        message: 'Database ping successful',
-        durationMs: duration,
-        timestamp: new Date().toISOString(),
-      });
-    }
-
-    // If both failed, return safe failure without leaking internal details
+    // No fallback ping: an anon SELECT on loops can never succeed under RLS
+    // (live rides are signed-in-only), so the old fallback only masked the
+    // real failure. health_check() is anon-executable by design; if it does
+    // not report healthy, say so without leaking internal details.
     return NextResponse.json(
       {
         status: 'unhealthy',

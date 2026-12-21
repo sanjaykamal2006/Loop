@@ -18,11 +18,11 @@ This document covers production operations for `https://loop-app.runs-on.dev` an
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase REST/Realtime endpoint |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public RLS-enforced key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only key for account deletion, admin routes, and the shared rate limiter |
-| `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup`. The service-role key is accepted **only while `CLEANUP_CRON_SECRET` is unset** in the deployment; once the dedicated secret is set, the service-role key no longer works on this route |
+| `CLEANUP_CRON_SECRET` | Bearer secret for `/api/cleanup` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Must be set in Vercel **and** as the matching GitHub Actions secret before deploying, or the cleanup Action fails |
 | `ADMIN_STATS_SECRET` | Bearer secret for `/api/admin/stats` (falls back to `CLEANUP_CRON_SECRET`) |
 | `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. Syncing revokes previously env-synced rows removed from this list. |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. The only wired event is a best-effort alert to the ride host when someone joins their ride (no chat-message push; delivery not guaranteed), triggered by the joining member via `POST /api/push/notify-join` with a fixed template that includes the joiner's display name and the ride destination in the push payload. `POST /api/push/send` is a separate service-role-only dispatch route, not used by the join alert. |
-| `CRON_SECRET` | Bearer secret for `/api/admin/sync-whitelist` (falls back to the service-role key) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Exactly two fixed-template events are wired, both best-effort (no chat-message push; delivery not guaranteed): an alert to the ride host when someone joins their ride, triggered by the joining member via `POST /api/push/notify-join`, whose template includes the joiner's display name and the ride destination in the push payload; and an alert to joined members when the host cancels, triggered via `POST /api/push/notify-cancel`, whose template includes the destination only, no host name. `POST /api/push/send` is a separate service-role-only dispatch route, not used by either alert. |
+| `CRON_SECRET` | Bearer secret for `/api/admin/sync-whitelist` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Must be set in Vercel before deploying |
 | `NEXT_PUBLIC_SITE_URL` | Canonical public origin for robots/sitemap/OpenGraph |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | Support/grievance email shown in the Terms modal, Privacy surfaces, and the /terms and /privacy pages (there is no in-app Help surface) |
 | `DATABASE_URL` | Server-only direct Postgres URL for manual ops (`psql`/`pg_dump`, ledger checks). The app itself never reads it, and DB tests deliberately use `TEST_DATABASE_URL` instead so a production string can never be picked up by tests. Never expose to the browser. |
@@ -116,7 +116,7 @@ Migration `20261024_ride_lifecycle_and_privacy.sql` introduced real ride lifecyc
    select jobname, schedule, active from cron.job;
    select status, count(*) from cron.job_run_details where jobname='loop-expire-rides' group by status;
    ```
-2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC; the endpoint expires rides past their window and purges old data (it does not merely delete stale ride-wants). Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and the repo secret `CLEANUP_CRON_SECRET` matching the deployment. The route accepts the service-role key only while `CLEANUP_CRON_SECRET` is unset in the deployment, so the workflow's retry with `SUPABASE_SERVICE_ROLE_KEY` after a 401 only helps in that unset case — it does **not** cover a cron secret rotated in the deployment without updating the repo secret (that stays 401 until the repo secret is updated). A red run is actionable — check the workflow log for the HTTP status.
+2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC; the endpoint expires rides past their window and purges old data (it does not merely delete stale ride-wants). Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and the repo secret `CLEANUP_CRON_SECRET` matching the deployment. `CLEANUP_CRON_SECRET` is the only credential `/api/cleanup` accepts — there is no service-role fallback, and the route returns 503 if the secret is unset in Vercel — so set it in both Vercel and GitHub Actions before deploying. A 401 means the two values disagree (e.g. rotated in one place only) and stays 401 until they match again. A red run is actionable — check the workflow log for the HTTP status.
 3. **Manual:** trigger the workflow from the Actions tab, or call the endpoint yourself:
    ```bash
    curl -X POST "https://loop-app.runs-on.dev/api/cleanup" \
@@ -158,7 +158,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (40 rows after the 2026-12-20 round-2 application; 43 migrations exist in the repo once the current fix round lands — the newest must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (45 migrations exist in the repo; any not yet in the ledger — e.g. round 4's `20261119` and `20261120` — must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -174,10 +174,10 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 15 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — the 16 public tables plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
-   `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data (41/41 at the last measured run).
+   `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.
 4. **Log the drill** (date, dump size, restore result) in this file or the team channel. If a step fails, treat it as a P2 incident.
 5. Do not assume Supabase automatic backups exist on the current plan — verify backup/PITR availability and retention in the Supabase dashboard for this project; on plans without them, this manual dump is the only backup. Either way, this drill validates that a restore actually works.
 

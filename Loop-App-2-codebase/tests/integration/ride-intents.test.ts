@@ -231,7 +231,30 @@ describe.skipIf(!hasDb)("ride intents demand board (20261026)", () => {
         const boardAfterJoinerUndo = await tx`SELECT * FROM public.get_ride_intent_board() WHERE destination_key = 'vijayawada'`;
         expect(boardAfterJoinerUndo[0].intent_count).toBe(2);
 
-        // Creator User A can delete their spot (count drops 2 -> 1, remaining member stays)
+        // Creator User A cannot delete their spot while User B remains
+        // (20261120 server guard matching the disabled Delete button).
+        await impersonate(userA);
+        await tx`SAVEPOINT creator_delete_blocked`;
+        let creatorBlocked = false;
+        try {
+          await tx`
+            SELECT public.undo_ride_intent('vijayawada', ${futureDate}::date) AS d
+          `;
+        } catch (err) {
+          creatorBlocked = /others have joined this ride plan/i.test(
+            String((err as Error)?.message)
+          );
+        } finally {
+          await tx`ROLLBACK TO SAVEPOINT creator_delete_blocked`;
+        }
+        expect(creatorBlocked).toBe(true);
+
+        // Once the last joiner undoes, the creator can delete (count 1 -> 0).
+        await impersonate(userB);
+        const undoneB = await tx`
+          SELECT public.undo_ride_intent('vijayawada', ${futureDate}::date) AS d
+        `;
+        expect(Number(undoneB[0].d)).toBe(1);
         await impersonate(userA);
         const undoneCreator = await tx`
           SELECT public.undo_ride_intent('vijayawada', ${futureDate}::date) AS d
@@ -239,8 +262,7 @@ describe.skipIf(!hasDb)("ride intents demand board (20261026)", () => {
         expect(Number(undoneCreator[0].d)).toBe(1);
 
         const boardAfterCreatorDelete = await tx`SELECT * FROM public.get_ride_intent_board() WHERE destination_key = 'vijayawada'`;
-        expect(boardAfterCreatorDelete[0].intent_count).toBe(1);
-        expect(boardAfterCreatorDelete[0].has_mine).toBe(false);
+        expect(boardAfterCreatorDelete).toHaveLength(0);
 
         // Calling undo when caller has no row in group returns 0
         const undoneZero = await tx`

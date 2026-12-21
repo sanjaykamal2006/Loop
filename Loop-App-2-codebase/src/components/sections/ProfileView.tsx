@@ -6,6 +6,7 @@ import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/NativeToast";
 import { compressAvatarImage } from "@/lib/imageOptimization";
+import { parseAvatarObjectPath, invalidateAvatarUrl } from "@/lib/avatarUrl";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import {
   getNotificationPermission,
@@ -18,9 +19,10 @@ import {
 } from "@/lib/notifications";
 
 /**
- * Extracts the storage object path from an avatars-bucket public URL, but
- * only when the object belongs to `userId` (own prefix: `<id>-<ts>.<ext>`
- * or `<id>/...`). Returns null for foreign/external URLs so replace-cleanup
+ * Extracts the storage object path from a stored avatar value (bare path
+ * since 20261119, or a legacy avatars-bucket public URL), but only when
+ * the object belongs to `userId` (own prefix: `<id>-<ts>.<ext>` or
+ * `<id>/...`). Returns null for foreign/external values so replace-cleanup
  * can never delete someone else's avatar.
  */
 export function extractOwnAvatarObjectPath(
@@ -28,15 +30,8 @@ export function extractOwnAvatarObjectPath(
   userId: string
 ): string | null {
   if (!avatarUrl || !userId) return null;
-  const marker = "/storage/v1/object/public/avatars/";
-  const idx = avatarUrl.indexOf(marker);
-  if (idx < 0) return null;
-  let path = avatarUrl.slice(idx + marker.length).split(/[?#]/)[0];
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    return null;
-  }
+  const path = parseAvatarObjectPath(avatarUrl);
+  if (!path) return null;
   if (path.startsWith(`${userId}-`) || path.startsWith(`${userId}/`)) {
     return path;
   }
@@ -240,15 +235,22 @@ export default function ProfileView() {
       if (uploadError) throw uploadError;
       uploadedFileName = fileName;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(fileName);
-
+      // Private bucket (20261119): store the bare object path, never a
+      // public URL. Display surfaces sign it on render.
       const previousAvatarPath = extractOwnAvatarObjectPath(
         profile.avatar_url,
         session.user.id
       );
-      const success = await updateProfile({ avatar_url: publicUrl });
+      let success = await updateProfile({ avatar_url: fileName });
+      if (success === false) {
+        // Pre-20261119 databases reject the bare-path shape (the old CHECK
+        // only allows public URLs). Retry with the legacy public URL,
+        // which both constraint versions accept and display code signs.
+        const { data: { publicUrl } } = supabase.storage
+          .from("avatars")
+          .getPublicUrl(fileName);
+        success = await updateProfile({ avatar_url: publicUrl });
+      }
       if (success === false) {
         throw new Error("Profile photo could not be saved. Please try again.");
       }
@@ -256,10 +258,11 @@ export default function ProfileView() {
       toast.success("Profile photo updated!");
 
       // Replace means replace: delete the previous avatar object via the
-      // Storage API (own prefix only) so old photos do not stay publicly
-      // reachable at their old URL forever. Best-effort: a cleanup failure
-      // does not undo the successful update, but it is logged.
+      // Storage API (own prefix only) so old photos do not stay reachable
+      // at a previously signed URL. Best-effort: a cleanup failure does
+      // not undo the successful update, but it is logged.
       if (previousAvatarPath && previousAvatarPath !== fileName) {
+        invalidateAvatarUrl(previousAvatarPath);
         const { error: removeError } = await supabase.storage
           .from("avatars")
           .remove([previousAvatarPath]);
@@ -368,13 +371,13 @@ export default function ProfileView() {
       <div className="flex items-center gap-2.5 pt-1 shrink-0">
         <button
           onClick={handleSignOut}
-          className={`flex-1 h-12 ${cardBg} border border-red-500/25 rounded-[20px] text-red-500 font-black text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-red-500/10 transition-colors cursor-pointer`}
+          className={`flex-1 h-12 ${cardBg} border border-red-500/25 rounded-[20px] ${isDark ? "text-red-500" : "text-red-700"} font-black text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-red-500/10 transition-colors cursor-pointer`}
         >
           Sign Out
         </button>
         <button
           onClick={() => setShowDeleteConfirm(true)}
-          className={`flex-1 h-12 ${cardBg} border ${border} rounded-[20px] text-zinc-400 hover:text-red-400 font-bold text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-white/5 transition-colors cursor-pointer`}
+          className={`flex-1 h-12 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-zinc-400 hover:text-red-400" : "text-zinc-600 hover:text-red-700"} font-bold text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-white/5 transition-colors cursor-pointer`}
         >
           Delete Account
         </button>

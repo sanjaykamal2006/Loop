@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { avatarLoadedCache } from "@/lib/imageOptimization";
+import { resolveAvatarUrl, invalidateAvatarUrl, isStoredAvatarValue, safeAvatarRenderUrl } from "@/lib/avatarUrl";
 
 interface FastAvatarProps {
   src?: string | null;
@@ -31,28 +32,49 @@ export default function FastAvatar({
   title,
 }: FastAvatarProps) {
   const cleanSrc = src?.trim();
-  const alreadyCached = cleanSrc ? avatarLoadedCache.has(cleanSrc) : false;
+  // Stored avatar values (bare object path / legacy public URL) resolve to
+  // a signed URL because the avatars bucket is private (20261119). Blob
+  // previews and external URLs render as-is.
+  const needsSigning = isStoredAvatarValue(cleanSrc);
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(
+    needsSigning ? null : safeAvatarRenderUrl(cleanSrc)
+  );
+  const retriedRef = useRef(false);
 
+  const alreadyCached = resolvedSrc ? avatarLoadedCache.has(resolvedSrc) : false;
   const [isLoaded, setIsLoaded] = useState(alreadyCached);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
+    retriedRef.current = false;
+    setHasError(false);
     if (!cleanSrc) {
+      setResolvedSrc(null);
       setIsLoaded(false);
-      setHasError(false);
       return;
     }
-
-    if (avatarLoadedCache.has(cleanSrc)) {
-      setIsLoaded(true);
-      setHasError(false);
-    } else {
-      setIsLoaded(false);
-      setHasError(false);
+    if (!isStoredAvatarValue(cleanSrc)) {
+      const safe = safeAvatarRenderUrl(cleanSrc);
+      setResolvedSrc(safe);
+      setIsLoaded(safe ? avatarLoadedCache.has(safe) : false);
+      if (!safe) setHasError(true);
+      return;
     }
+    let cancelled = false;
+    resolveAvatarUrl(cleanSrc).then((url) => {
+      if (cancelled) return;
+      setResolvedSrc(url);
+      setIsLoaded(url ? avatarLoadedCache.has(url) : false);
+      if (!url) setHasError(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [cleanSrc]);
 
   const initials = initialsText || (name ? name.trim().substring(0, 2).toUpperCase() : "U");
+  // Final allowlist before the value reaches the DOM as an img src.
+  const renderSrc = safeAvatarRenderUrl(resolvedSrc);
 
   return (
     <div
@@ -67,20 +89,35 @@ export default function FastAvatar({
       </div>
 
       {/* 2. Optimized Image Layer with Progressive Smooth Fade */}
-      {cleanSrc && !hasError && (
+      {renderSrc && !hasError && (
         <img
-          src={cleanSrc}
+          src={renderSrc}
           alt={name}
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : "auto"}
 
           onLoad={() => {
-            avatarLoadedCache.add(cleanSrc);
+            avatarLoadedCache.add(renderSrc);
             setIsLoaded(true);
           }}
           onError={() => {
-            setHasError(true);
             setIsLoaded(false);
+            // A cached signed/public URL can go stale (expiry, bucket
+            // flipped private): re-resolve once before giving up to
+            // initials.
+            if (cleanSrc && isStoredAvatarValue(cleanSrc) && !retriedRef.current) {
+              retriedRef.current = true;
+              invalidateAvatarUrl(cleanSrc);
+              resolveAvatarUrl(cleanSrc).then((url) => {
+                if (url && url !== resolvedSrc) {
+                  setResolvedSrc(url);
+                } else {
+                  setHasError(true);
+                }
+              });
+              return;
+            }
+            setHasError(true);
           }}
           className={`absolute inset-0 w-full h-full object-cover ${roundedClassName} transition-opacity duration-150 ${
             isLoaded ? "opacity-100" : "opacity-0"

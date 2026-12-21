@@ -69,7 +69,7 @@ export default function PrivacyPolicyPage() {
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Display Name & Avatar</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Visibility: while a ride is live, the host's profile fields (name, avatar, gender, registration number, bio) are visible to all signed-in users (female-only rides only to users whose self-reported gender is female); other members' profile fields are visible to co-members, and co-member visibility ends 7 days after the ride ends or its status last changes; on the expected-fares board only your name and avatar are shown. Avatar images sit in a public storage bucket: anyone who has the image URL can fetch the image while it exists, even without a Loop account. Replacing or deleting your avatar deletes the stored object via the Storage API, but copies cached by the service worker on other devices may persist after deletion.
+                Visibility: before joining a live ride, signed-in users see only display fields — the host's and members' name, avatar, and verified badge (female-only rides only to users whose self-reported gender is female) — not registration number, gender, or bio. Full profile fields are visible only to yourself and your co-members, and co-member visibility ends 7 days after the ride ends or its status last changes; on the expected-fares board only your name and avatar are shown. Avatar images sit in a private storage bucket and are served via signed URLs that expire after 1 hour, minted only for users who can already see you in a ride context or on the fare board; anyone handed a signed URL can fetch the image until it expires. Replacing or deleting your avatar deletes the stored object via the Storage API, but cached copies on other devices (including service-worker caches) may persist after deletion.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
@@ -81,7 +81,7 @@ export default function PrivacyPolicyPage() {
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Campus Reg. Number & Gender</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Both are self-reported; Loop does not verify either against university records. As host, your gender, registration number, and bio are visible to all signed-in users while your ride is live; as a member, they are visible to co-members (ending 7 days after the ride ends or its status last changes). Gender is editable in your profile and powers the optional "Female Only" ride filter, which relies on members reporting honestly — female-only means self-reported female, not verified.
+                Both are self-reported; Loop does not verify either against university records. Your gender, registration number, and bio are visible only to yourself and your co-members (ending 7 days after the ride ends or its status last changes) — users who have not joined your ride see only your name, avatar, and verified badge. Gender is editable in your profile and powers the optional "Female Only" ride filter, which relies on members reporting honestly — female-only means self-reported female, not verified.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5 sm:col-span-2">
@@ -99,7 +99,7 @@ export default function PrivacyPolicyPage() {
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
               <span className="font-semibold text-white">Push Notification Data</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                If you enable notifications, Loop stores your browser push endpoint and subscription keys. The only push Loop sends is a fixed-template alert to a ride host when someone joins their ride; the template includes the joiner&apos;s display name and the ride destination, so those travel in the push payload to the host&apos;s device. Alerts are delivered through your browser vendor&apos;s push service (for example Google, Mozilla, or Apple), which sees the endpoint and delivery metadata. There is no chat-message push: while the app is open, a new chat message raises a generic local alert on your device (no message text, no sender name) plus an in-app unread dot. You can turn notifications off in your profile at any time, separately from your account.
+                If you enable notifications, Loop stores your browser push endpoint and subscription keys. Loop sends exactly two fixed-template pushes: an alert to a ride host when someone joins their ride (the template includes the joiner&apos;s display name and the ride destination, so those travel in the push payload to the host&apos;s device) and an alert to joined members when the host cancels their ride (the template includes the destination only, no host name). Alerts are delivered through your browser vendor&apos;s push service (for example Google, Mozilla, or Apple), which sees the endpoint and delivery metadata. There is no chat-message push: while the app is open, a new chat message raises a generic local alert on your device (no message text, no sender name) plus an in-app unread dot. You can turn notifications off in your profile at any time, separately from your account.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
@@ -112,6 +112,12 @@ export default function PrivacyPolicyPage() {
               <span className="font-semibold text-white">On-Device Storage</span>
               <p className="text-xs text-zinc-400 leading-relaxed">
                 Loop caches data in your browser&apos;s localStorage so screens load fast and SOS works on a poor connection: your profile, joined/created/past rides, ride members, emergency contacts, a ride manifest for SOS, notification preference, an offline session snapshot, cached chat messages, and your Supabase auth token (the session access/refresh tokens that keep you signed in — that is what they are, stored in localStorage, not in a cookie). Separately, the service worker keeps Cache Storage copies of avatars, images, and the app shell; that cache is not cleared when you sign out. Anyone with access to your unlocked browser profile can read these caches; clearing site data removes them.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
+              <span className="font-semibold text-white">Account-Deletion Tombstone</span>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Only if you delete your account while a daily cap or a ride ban is still active: Loop keeps a SHA-256 hash of your email (the email itself is not stored), the still-active cap counts, and the IDs of live rides you are banned from, for at most 62 days (less if the caps/bans expire sooner), so re-registering with the same email restores them. It is deleted once restored or expired. If no cap or ban is active when you delete, nothing is stored.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-1.5">
@@ -130,7 +136,7 @@ export default function PrivacyPolicyPage() {
             <li>Facilitate ride discovery and joining between account holders (Loop coordinates peers; it does not book or guarantee seats, and it does not monitor rides).</li>
             <li>Enable group chat (messages are kept until the ride is purged, 7 days after the scheduled departure), fare-split estimates, and meeting-point coordination.</li>
             <li>Limit signups to institutional email domains (students and faculty) plus approved whitelist addresses, and offer a female-only filter based on self-reported gender (Loop does not verify gender, age, or identity against university records).</li>
-            <li>If you enable notifications in your profile, send a best-effort push alert to the ride host when someone joins their ride, using a fixed template containing the joiner&apos;s display name and the destination. That join alert is the only push Loop sends — there is no chat-message push (while the app is open, chat messages raise a generic local alert with no message content, plus an in-app unread dot) — and delivery is not guaranteed.</li>
+            <li>If you enable notifications in your profile, send two best-effort fixed-template push alerts: to the ride host when someone joins their ride (template contains the joiner&apos;s display name and the destination) and to joined members when the host cancels their ride (template contains the destination only, no host name). Those are the only pushes Loop sends — there is no chat-message push (while the app is open, chat messages raise a generic local alert with no message content, plus an in-app unread dot) — and delivery is not guaranteed.</li>
             <li><strong className="text-white">We never sell, monetize, rent, or lease your personal information to third parties, advertising networks, or data brokers.</strong></li>
           </ul>
         </section>
@@ -162,7 +168,7 @@ export default function PrivacyPolicyPage() {
             <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-zinc-800/60">
               <span className="font-bold text-[#FFC554]">Push services, WhatsApp/SMS & Google Maps:</span>
               <p className="text-xs text-zinc-400 mt-1">
-                Join alerts (whose payload contains the joiner&apos;s display name and the destination) travel through your browser vendor&apos;s push service. SOS messages you choose to send travel through WhatsApp or your mobile carrier, and the GPS pin inside is a Google Maps link, so Google sees the coordinates when the recipient opens it.
+                Push alerts travel through your browser vendor&apos;s push service (join alert payload contains the joiner&apos;s display name and the destination; cancel alert payload contains the destination only). SOS messages you choose to send travel through WhatsApp or your mobile carrier, and the GPS pin inside is a Google Maps link, so Google sees the coordinates when the recipient opens it.
               </p>
             </div>
           </div>
@@ -182,7 +188,7 @@ export default function PrivacyPolicyPage() {
               At any time, you can go to <strong className="text-white">Profile → Delete Account</strong>. Deletion erases your profile, memberships, phone contact card, emergency contacts, trusted-driver entries, expected-fare posts, push subscriptions, uploaded avatar (deleted via the Storage API), and authentication record, and clears Loop&apos;s localStorage caches on that device. Message bodies you sent are scrubbed in place and replaced with an anonymised placeholder.
             </p>
             <p className="text-xs text-zinc-400">
-              What deletion does not erase: a ride you hosted that still has passengers is cancelled and detached from you, but its route, time, and fare estimate remain visible to its members until the ride is purged; scrubbed message placeholders remain in chat history until purge; and copies in database backups, server/telemetry logs, other members&apos; devices (including service-worker-cached avatar copies), and your own service-worker Cache Storage are not erased by account deletion — localStorage caches on that device are cleared, the service-worker cache is not. Retention: rides and their messages are purged 7 days after the scheduled departure time (a cancelled ride is kept until departure + 7 days), expired ride-wants are purged after they expire, and expected-fare posts are purged after 30 days, whether or not you delete your account. Purging is done by scheduled jobs (pg_cron and/or a daily GitHub Action) — a mechanism, not a guarantee: if those jobs stop running, data can remain longer.
+              What deletion does not erase: the account-deletion tombstone described in section 2, if a daily cap or ride ban was still active when you deleted (hashed email only, kept at most 62 days); a ride you hosted that still has passengers is cancelled and detached from you, but its route, time, and fare estimate remain visible to its members until the ride is purged; scrubbed message placeholders remain in chat history until purge; and copies in database backups, server/telemetry logs, other members&apos; devices (including service-worker-cached avatar copies), and your own service-worker Cache Storage are not erased by account deletion — localStorage caches on that device are cleared, the service-worker cache is not. Retention: rides and their messages are purged 7 days after the scheduled departure time (a cancelled ride is kept until departure + 7 days), expired ride-wants are purged after they expire, and expected-fare posts are purged after 30 days, whether or not you delete your account. Purging is done by scheduled jobs (pg_cron and/or a daily GitHub Action) — a mechanism, not a guarantee: if those jobs stop running, data can remain longer.
             </p>
           </div>
         </section>
@@ -205,7 +211,7 @@ export default function PrivacyPolicyPage() {
             <li>Passwords are not stored by Loop in plaintext; password hashing is handled by Supabase Auth.</li>
           </ul>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            No system is perfectly secure, and some data is visible by design (live ride routes to signed-in users, avatars to anyone with the URL) as described above.
+            No system is perfectly secure, and some data is visible by design (live ride routes and display name/avatar/verified badge to signed-in users; avatars via 1-hour signed URLs scoped to users who can already see you) as described above.
           </p>
         </section>
 

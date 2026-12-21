@@ -8,6 +8,8 @@ import {
   isRecentSignIn,
   parseDeleteBody,
 } from "@/lib/accountDeleteAuth";
+import { dispatchRideCancelledPush } from "@/lib/notifyRideCancelled";
+import { isRideExpired } from "@/lib/pushNotifyJoin";
 import type { Database } from "@/lib/database.types";
 
 export const dynamic = "force-dynamic";
@@ -229,7 +231,7 @@ export async function POST(req: NextRequest) {
     //    the creator would orphan them.
     const hostedLoopsRes = await adminClient
       .from("loops")
-      .select("id, status")
+      .select("id, status, destination, expires_at")
       .eq("creator_id", userId);
     assertOk(hostedLoopsRes, "load hosted loops");
     const hostedLoops = hostedLoopsRes.data ?? [];
@@ -270,6 +272,25 @@ export async function POST(req: NextRequest) {
             .eq("id", loop.id),
           "cancel shared loop"
         );
+        // Push the passengers too, not just the chat notice: they may not
+        // open the app until departure. Same fixed template + per-ride
+        // dedupe as a host-initiated cancel. Non-fatal by design — a push
+        // failure must never abort account deletion (the notice above is
+        // already in place). Note a deletion retry cannot re-attempt this
+        // push: the ride is already detached from the host by then.
+        if (!isRideExpired(loop.expires_at)) {
+          try {
+            await dispatchRideCancelledPush({
+              loopId: loop.id,
+              destination: loop.destination,
+              recipientIds: (otherMembersRes.data ?? [])
+                .map((m) => m.user_id)
+                .filter((id): id is string => Boolean(id)),
+            });
+          } catch (pushErr) {
+            logger.warn("Account delete: cancel push failed (non-fatal):", pushErr);
+          }
+        }
       } else {
         // Shared-but-finished rides, and solo/empty rides: detach the creator
         // and mark an active ride cancelled. Rows are never hard-deleted here;

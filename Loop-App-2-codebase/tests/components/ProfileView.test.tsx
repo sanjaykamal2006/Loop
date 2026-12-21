@@ -62,6 +62,10 @@ vi.mock('@/lib/supabase', () => ({
               'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-999.webp',
           },
         }),
+        createSignedUrl: vi.fn().mockResolvedValue({
+          data: { signedUrl: 'https://mock.supabase.co/storage/v1/object/sign/avatars/x?token=t' },
+          error: null,
+        }),
         remove: (...args: any[]) => profileMocks.storageRemove(...args),
       })),
     },
@@ -175,6 +179,14 @@ describe('ProfileView Component', () => {
     expect(extractOwnAvatarObjectPath(`${base}user-2-123.webp`, 'user-1')).toBeNull();
     expect(extractOwnAvatarObjectPath('https://example.com/avatar.webp', 'user-1')).toBeNull();
     expect(extractOwnAvatarObjectPath(null, 'user-1')).toBeNull();
+    // Bare object path (20261119 storage shape), own prefix only.
+    const uid = '11111111-2222-3333-4444-555555555555';
+    expect(extractOwnAvatarObjectPath(`${uid}-1712345678901.webp`, uid)).toBe(
+      `${uid}-1712345678901.webp`
+    );
+    expect(
+      extractOwnAvatarObjectPath('99999999-8888-7777-6666-555555555555-1712345678901.webp', uid)
+    ).toBeNull();
   });
 
   it('replacing the avatar deletes the old object via the Storage API', async () => {
@@ -196,9 +208,9 @@ describe('ProfileView Component', () => {
     });
 
     await waitFor(() => {
+      // Private bucket: the bare object path is stored, not a public URL.
       expect(defaultContext.updateProfile).toHaveBeenCalledWith({
-        avatar_url:
-          'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-999.webp',
+        avatar_url: expect.stringMatching(/^user-1-\d+\.webp$/),
       });
       expect(profileMocks.storageRemove).toHaveBeenCalledWith(['user-1-111.webp']);
     });

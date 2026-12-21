@@ -401,9 +401,16 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           `,
           /check_profiles_avatar_url_own_storage/i
         );
+        // Round 4 tightened the shape to the owner's own object: legacy
+        // own public URL and bare own path both pass.
         await tx`
           UPDATE public.profiles
-          SET avatar_url = 'https://example.supabase.co/storage/v1/object/public/avatars/u-1.webp'
+          SET avatar_url = 'https://example.supabase.co/storage/v1/object/public/avatars/' || ${avatarUser}::text || '-1.webp'
+          WHERE id = ${avatarUser}
+        `;
+        await tx`
+          UPDATE public.profiles
+          SET avatar_url = ${avatarUser}::text || '-1712345678901.webp'
           WHERE id = ${avatarUser}
         `;
         await tx`

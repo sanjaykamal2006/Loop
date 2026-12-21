@@ -4,8 +4,9 @@ import postgres from "postgres";
 /**
  * Live-database contract tests for the 20261025 server-side chat read state:
  *
- *   1. chat_read_state — owner-only RLS: read your own rows, upsert your own
- *      user_id only; nobody else's rows are visible; anon has no grants.
+ *   1. chat_read_state — owner-only SELECT RLS; nobody else's rows are
+ *      visible; anon has no grants. Direct client writes are revoked
+ *      (20261120): last_read_at is stamped server-side by mark_chat_read.
  *   2. get_unread_loop_ids() mirrors the client badge rules exactly:
  *        - participant loops only (member or creator),
  *        - still reachable: status open/started/active/in_progress, departure
@@ -98,12 +99,14 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
         };
 
         // --- chat_read_state RLS -------------------------------------------
-        await impersonate(hostB);
+        // Seed the 6-minute-old mark as owner: clients can no longer
+        // write last_read_at directly (20261120 server mark-read RPC).
         await tx`
           INSERT INTO public.chat_read_state (user_id, loop_id, last_read_at)
           VALUES (${hostB}, ${liveLoop}, now() - interval '6 minutes')
           ON CONFLICT (user_id, loop_id) DO UPDATE SET last_read_at = EXCLUDED.last_read_at
         `;
+        await impersonate(hostB);
         const hostRows = await tx`SELECT user_id, loop_id FROM public.chat_read_state`;
         expect(hostRows).toHaveLength(1); // sees exactly its own mark
         expect(hostRows[0].user_id).toBe(hostB);
@@ -114,7 +117,7 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
         const strangerRows = await tx`SELECT * FROM public.chat_read_state`;
         expect(strangerRows).toHaveLength(0);
 
-        // ...nor write under another user_id (WITH CHECK rejects it).
+        // ...nor write at all, under any user_id (write grants revoked).
         await tx`SAVEPOINT foreign_insert_attempt`;
         try {
           await tx`
@@ -152,16 +155,14 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
         expect(hostUnreadStill.map((r) => r.loop_id)).toEqual([liveLoop]);
 
         // Reading the loop clears the badge — even for the ride creator
-        // (regression lock: no creator bypass in the RPC).
-        // clock_timestamp(), not now(): message created_at is now forced to
-        // the server wall clock (20261114), and now() inside this long
-        // transaction is the transaction-start time, which predates them.
-        // A real client marks read at wall-clock time.
-        await tx`
-          INSERT INTO public.chat_read_state (user_id, loop_id, last_read_at)
-          VALUES (${hostB}, ${liveLoop}, clock_timestamp())
-          ON CONFLICT (user_id, loop_id) DO UPDATE SET last_read_at = EXCLUDED.last_read_at
+        // (regression lock: no creator bypass in the RPC). The mark goes
+        // through mark_chat_read, which stamps the server clock
+        // (clock_timestamp), so it lands after the wall-clock-forced
+        // message timestamps even inside this long transaction.
+        const [marked] = await tx<{ ts: Date | null }[]>`
+          SELECT public.mark_chat_read(${liveLoop}) AS ts
         `;
+        expect(marked.ts).not.toBeNull();
         const hostReadUp: { loop_id: string }[] = await tx`
           SELECT loop_id FROM get_unread_loop_ids()
         `;
@@ -174,11 +175,13 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
           INSERT INTO public.messages (loop_id, user_id, content, created_at)
           VALUES (${liveLoop}, ${riderC}, 'another ping', now())
         `;
-        await impersonate(hostB);
+        // Rewind the mark as owner (clients cannot write it directly).
+        await tx`RESET ROLE`;
         await tx`
           UPDATE public.chat_read_state SET last_read_at = now() - interval '1 minute'
           WHERE user_id = ${hostB} AND loop_id = ${liveLoop}
         `;
+        await impersonate(hostB);
         const hostUnreadAgain: { loop_id: string }[] = await tx`
           SELECT loop_id FROM get_unread_loop_ids()
         `;
@@ -221,13 +224,28 @@ describe.skipIf(!hasDb)("server read state (20261025)", () => {
     expect(granted[0].anon_rpc).toBe(false);
   });
 
-  it("grants the table and RPC to authenticated callers", async () => {
-    const granted = await sql<{ authed_table: boolean; authed_rpc: boolean }[]>`
+  it("grants SELECT and the RPCs to authenticated callers, not direct writes", async () => {
+    const granted = await sql<
+      {
+        authed_select: boolean;
+        authed_insert: boolean;
+        authed_rpc: boolean;
+        authed_mark: boolean;
+        anon_mark: boolean;
+      }[]
+    >`
       SELECT
-        has_table_privilege('authenticated', 'public.chat_read_state', 'INSERT') AS authed_table,
-        has_function_privilege('authenticated', 'public.get_unread_loop_ids()', 'EXECUTE') AS authed_rpc
+        has_table_privilege('authenticated', 'public.chat_read_state', 'SELECT') AS authed_select,
+        has_table_privilege('authenticated', 'public.chat_read_state', 'INSERT') AS authed_insert,
+        has_function_privilege('authenticated', 'public.get_unread_loop_ids()', 'EXECUTE') AS authed_rpc,
+        has_function_privilege('authenticated', 'public.mark_chat_read(uuid)', 'EXECUTE') AS authed_mark,
+        has_function_privilege('anon', 'public.mark_chat_read(uuid)', 'EXECUTE') AS anon_mark
     `;
-    expect(granted[0].authed_table).toBe(true);
+    expect(granted[0].authed_select).toBe(true);
+    // 20261120: last_read_at is server-stamped only.
+    expect(granted[0].authed_insert).toBe(false);
     expect(granted[0].authed_rpc).toBe(true);
+    expect(granted[0].authed_mark).toBe(true);
+    expect(granted[0].anon_mark).toBe(false);
   });
 });

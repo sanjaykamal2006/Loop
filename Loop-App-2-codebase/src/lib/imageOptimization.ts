@@ -1,5 +1,7 @@
 // Client-side image optimization utility for zero-latency avatar loading
 
+import { resolveAvatarUrl } from "@/lib/avatarUrl";
+
 export interface CompressedImageResult {
   file: File;
   previewUrl: string;
@@ -148,17 +150,23 @@ export async function compressAvatarImage(
 export function preloadAvatars(urls: (string | null | undefined)[]) {
   if (typeof window === "undefined") return;
 
-  const validUrls = urls.filter((url): url is string => Boolean(url && url.startsWith("http")));
+  const validUrls = urls.filter(
+    (url): url is string =>
+      Boolean(url && url.trim()) && !url!.startsWith("blob:") && !url!.startsWith("data:")
+  );
 
-  for (const url of validUrls) {
-    if (avatarLoadedCache.has(url)) continue;
-
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => avatarLoadedCache.add(url);
-    img.onerror = () => {
-      // Ignore preload errors silently
-    };
-    img.src = url;
+  for (const value of validUrls) {
+    // Stored avatar values are bare paths / legacy public URLs for a
+    // private bucket: resolve to a signed URL first (cached, deduped).
+    void resolveAvatarUrl(value).then((url) => {
+      if (!url || avatarLoadedCache.has(url)) return;
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => avatarLoadedCache.add(url);
+      img.onerror = () => {
+        // Ignore preload errors silently
+      };
+      img.src = url;
+    });
   }
 }

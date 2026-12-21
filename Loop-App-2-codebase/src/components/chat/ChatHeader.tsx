@@ -124,7 +124,7 @@ export function ChatHeader({
             onClick={onTriggerSos}
             aria-label="Emergency SOS"
             title={!hasEmergencyContacts ? "Add emergency contact to enable SOS" : "Emergency SOS"}
-            className="relative min-h-[36px] px-3 rounded-full bg-red-600 hover:bg-red-500 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm shadow-red-600/30 transition-all shrink-0 cursor-pointer before:absolute before:-inset-1.5 before:content-['']"
+            className={`relative min-h-[36px] px-3 rounded-full bg-red-600 hover:bg-red-500 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm shadow-red-600/30 transition-all shrink-0 cursor-pointer before:absolute before:-inset-1.5 before:content-['']`}
           >
             <ShieldAlert size={14} strokeWidth={2.6} />
             <span>SOS</span>
@@ -149,7 +149,7 @@ export function ChatHeader({
             type="button"
             onClick={onShareInvite}
             aria-label="Share ride invite"
-            className="relative min-h-[36px] px-3 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm hover:bg-emerald-500/25 transition-all shrink-0 cursor-pointer before:absolute before:-inset-1.5 before:content-['']"
+            className={`relative min-h-[36px] px-3 rounded-full bg-emerald-500/15 ${isDark ? "text-emerald-400" : "text-emerald-800"} border border-emerald-500/30 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-sm hover:bg-emerald-500/25 transition-all shrink-0 cursor-pointer before:absolute before:-inset-1.5 before:content-['']`}
           >
             <Share2 size={13} strokeWidth={2.5} />
             <span>Share</span>

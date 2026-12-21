@@ -17,6 +17,7 @@ import { FareSplitterCard } from "@/components/ride/FareSplitterCard";
 import { PassengerList } from "@/components/ride/PassengerList";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
 import { isRideInProgress, isRidePast } from "@/lib/rideState";
+import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { Ban, Undo2 } from "lucide-react";
 
 interface BannedMember {
@@ -163,17 +164,17 @@ export default function RideDetailsView() {
           userLoops.includes(selectedLoop.id) ||          userJoinedLoops.includes(selectedLoop.id))
       );
 
-      const [membersRes, contactsRes] = await Promise.all([
-        supabase
-          .from("loop_members")
-          .select("user_id, profiles:user_id (display_name, avatar_url, gender, reg_no, bio, is_student_verified)")
-          .eq("loop_id", loopId),
+      // Roster via display RPC (20261119): creator/members get full
+      // fields, pre-join viewers display fields only. Direct loop_members
+      // / profiles reads are member-scoped at the table level now.
+      const [roster, contactsRes] = await Promise.all([
+        fetchLoopRoster(loopId),
         isAuthorized
           ? supabase.rpc("get_loop_contacts", { target_loop_id: loopId })
           : Promise.resolve({ data: null, error: null }),
       ]);
 
-      if (!membersRes.error && membersRes.data) {
+      if (roster) {
         const contactsMap = new Map<string, string>();
         if (contactsRes?.data && Array.isArray(contactsRes.data)) {
           contactsRes.data.forEach((c) => {
@@ -183,7 +184,7 @@ export default function RideDetailsView() {
           });
         }
 
-        const mems = (membersRes.data as unknown as LoopMember[]).map((m) => {
+        const mems = roster.map((m) => {
           const phone = contactsMap.get(m.user_id) || "";
           return {
             ...m,
@@ -257,10 +258,24 @@ export default function RideDetailsView() {
   const fetchBannedMembers = useCallback(async (loopId: string) => {
     const { data, error } = await supabase
       .from("loop_bans")
-      .select("user_id, created_at, profiles:user_id (display_name, avatar_url)")
+      .select("user_id, created_at")
       .eq("loop_id", loopId);
     if (!error && data) {
-      setBannedMembers(data as unknown as BannedMember[]);
+      // Banned users are not co-members, so their profile rows are not
+      // directly readable; display fields come from the RPC (20261119).
+      const profiles = await fetchDisplayProfiles(data.map((b) => b.user_id));
+      setBannedMembers(
+        data.map((b) => {
+          const p = profiles.get(b.user_id);
+          return {
+            user_id: b.user_id,
+            created_at: b.created_at,
+            profiles: p
+              ? { display_name: p.display_name, avatar_url: p.avatar_url }
+              : null,
+          } as BannedMember;
+        })
+      );
     }
   }, []);
 

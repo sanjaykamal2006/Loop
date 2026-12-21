@@ -103,6 +103,7 @@ vi.mock("@/lib/syncWhitelist", () => ({
 vi.mock("@/lib/rateLimit", () => ({
   getClientIp: vi.fn(() => "127.0.0.1"),
   checkRateLimit: vi.fn(() => Promise.resolve({ allowed: true, resetInSeconds: 60, resetAt: Date.now() + 60000 })),
+  releaseRateLimit: vi.fn(() => Promise.resolve()),
 }));
 
 describe("API Routes Test Suite", () => {
@@ -129,7 +130,7 @@ describe("API Routes Test Suite", () => {
       expect(body.message).toContain("Database connection ping successful");
     });
 
-    it("falls back to loops query if rpc fails", async () => {
+    it("returns 503 if rpc fails (no anon loops fallback: RLS can never allow it)", async () => {
       const { supabase } = await import("@/lib/supabase");
       vi.mocked(supabase.rpc).mockResolvedValueOnce({
         data: null,
@@ -140,23 +141,16 @@ describe("API Routes Test Suite", () => {
       const res = await GET(new NextRequest("http://localhost/api/keep-alive"));
       const body = await res.json();
 
-      expect(res.status).toBe(200);
-      expect(body.status).toBe("healthy");
-      expect(body.message).toContain("Database ping successful");
+      expect(res.status).toBe(503);
+      expect(body.status).toBe("unhealthy");
     });
 
-    it("returns 503 when both rpc and fallback loops query fail", async () => {
+    it("returns 503 when the rpc health check fails", async () => {
       const { supabase } = await import("@/lib/supabase");
       vi.mocked(supabase.rpc).mockResolvedValueOnce({
         data: null,
         error: { message: "RPC failed" } as any,
       } as any);
-      vi.mocked(supabase.from).mockReturnValueOnce({
-        select: vi.fn(() => ({
-          limit: vi.fn(() => Promise.resolve({ error: { message: "DB unreachable" } })),
-        })),
-      } as any);
-
       const { GET } = await import("@/app/api/keep-alive/route");
       const res = await GET(new NextRequest("http://localhost/api/keep-alive"));
       const body = await res.json();
@@ -305,6 +299,34 @@ describe("API Routes Test Suite", () => {
       expect(body.success).toBe(true);
       expect(body.count).toBe(1);
     });
+
+    it("fails closed (503) with the service-role key when CRON_SECRET is unset", async () => {
+      delete process.env.CRON_SECRET;
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
+      const { POST } = await import("@/app/api/admin/sync-whitelist/route");
+      const req = new NextRequest("http://localhost/api/admin/sync-whitelist", {
+        method: "POST",
+        headers: { authorization: "Bearer mock_service_key" },
+      });
+
+      const res = await POST(req);
+      const body = await res.json();
+      expect(res.status).toBe(503);
+      expect(body.error).toBe("Service unavailable");
+    });
+
+    it("rejects the service-role key when CRON_SECRET is configured", async () => {
+      process.env.CRON_SECRET = "test-valid_cron_secret_123456";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
+      const { POST } = await import("@/app/api/admin/sync-whitelist/route");
+      const req = new NextRequest("http://localhost/api/admin/sync-whitelist", {
+        method: "POST",
+        headers: { authorization: "Bearer mock_service_key" },
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(401);
+    });
   });
 
   describe("POST /api/cleanup", () => {
@@ -335,7 +357,7 @@ describe("API Routes Test Suite", () => {
       process.env.SUPABASE_SERVICE_ROLE_KEY = origService;
     });
 
-    it("accepts SUPABASE_SERVICE_ROLE_KEY as fallback only while no dedicated secret is set", async () => {
+    it("fails closed (503) with the service-role key when no dedicated secret is set", async () => {
       delete process.env.CLEANUP_CRON_SECRET;
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
@@ -348,8 +370,8 @@ describe("API Routes Test Suite", () => {
 
       const res = await POST(req);
       const body = await res.json();
-      expect(res.status).toBe(200);
-      expect(body.success).toBe(true);
+      expect(res.status).toBe(503);
+      expect(body.error).toBe("Service unavailable");
     });
 
     it("returns 401 on unauthorized request", async () => {
@@ -427,7 +449,7 @@ describe("API Routes Test Suite", () => {
       expect(rpcSpy).toHaveBeenCalledWith("cleanup_unconfirmed_users");
     });
 
-    it("rejects the service-role key once CLEANUP_CRON_SECRET is configured", async () => {
+    it("rejects the service-role key even when CLEANUP_CRON_SECRET is configured", async () => {
       process.env.CLEANUP_CRON_SECRET = "test-valid_cleanup_secret_123";
       process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";

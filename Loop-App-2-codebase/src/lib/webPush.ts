@@ -20,6 +20,13 @@ export interface SendPushResult {
   sent: number;
   failed: number;
   pruned: number;
+  /**
+   * False when push could not even be attempted (VAPID keys or service
+   * credentials missing). Lets callers distinguish "nobody subscribed"
+   * (sent 0, failed 0, configured true) from a total send failure whose
+   * dedupe slot should be released for retry.
+   */
+  configured: boolean;
 }
 
 /**
@@ -54,7 +61,7 @@ export async function sendWebPushNotification({
   userIds,
   payload,
 }: SendPushOptions): Promise<SendPushResult> {
-  const result: SendPushResult = { sent: 0, failed: 0, pruned: 0 };
+  const result: SendPushResult = { sent: 0, failed: 0, pruned: 0, configured: true };
 
   if (!userIds || userIds.length === 0) {
     return result;
@@ -62,6 +69,7 @@ export async function sendWebPushNotification({
 
   const isConfigured = configureWebPush();
   if (!isConfigured) {
+    result.configured = false;
     return result;
   }
 
@@ -70,6 +78,7 @@ export async function sendWebPushNotification({
 
   if (!supabaseUrl || !supabaseServiceKey) {
     logger.error("Supabase service role credentials not configured for web push");
+    result.configured = false;
     return result;
   }
 
@@ -84,6 +93,9 @@ export async function sendWebPushNotification({
   if (error || !subscriptions || subscriptions.length === 0) {
     if (error) {
       logger.error("Failed to query push_subscriptions:", error.message);
+      // A lookup failure is a total send failure, not "nobody subscribed":
+      // count it so dedupe slots are released for retry.
+      result.failed = userIds.length;
     }
     return result;
   }

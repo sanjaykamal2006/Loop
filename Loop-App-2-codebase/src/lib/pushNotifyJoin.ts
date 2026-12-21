@@ -18,7 +18,7 @@ export type NotifyJoinBodyResult =
   | { ok: true; loopId: string }
   | { ok: false; error: string };
 
-export function parseNotifyJoinBody(body: unknown): NotifyJoinBodyResult {
+export function parseLoopIdBody(body: unknown): NotifyJoinBodyResult {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, error: "Invalid request body" };
   }
@@ -35,6 +35,24 @@ export function parseNotifyJoinBody(body: unknown): NotifyJoinBodyResult {
     return { ok: false, error: "loopId must be a UUID" };
   }
   return { ok: true, loopId };
+}
+
+/** Back-compat alias: the join route's original name for the shared parser. */
+export const parseNotifyJoinBody = parseLoopIdBody;
+
+/**
+ * True when the ride's window (departure + 5h) has already passed. Status
+ * can still read live until the expiry cron runs, so push routes must check
+ * expiry themselves instead of trusting status alone. A missing/unparseable
+ * expiry is treated as not expired — the status/recency checks still gate.
+ */
+export function isRideExpired(
+  expiresAt: string | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  if (!expiresAt) return false;
+  const expiresMs = new Date(expiresAt).getTime();
+  return Number.isFinite(expiresMs) && expiresMs <= nowMs;
 }
 
 export function isRecentJoin(

@@ -106,7 +106,7 @@ export default function ProfileDetailsCard({
                 ? "text-[#6B6660] hover:text-[#2A2420]"
                 : isDark
                 ? "text-zinc-400 hover:text-white"
-                : "text-zinc-500 hover:text-zinc-900"
+                : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
             Male
@@ -125,7 +125,7 @@ export default function ProfileDetailsCard({
                 ? "text-[#6B6660] hover:text-[#2A2420]"
                 : isDark
                 ? "text-zinc-400 hover:text-white"
-                : "text-zinc-500 hover:text-zinc-900"
+                : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
             Female

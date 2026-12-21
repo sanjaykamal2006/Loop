@@ -265,7 +265,7 @@ export default function SosModal() {
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="text-lg font-black text-red-500 tracking-tight uppercase">Emergency SOS</h2>
+                <h2 className={`text-lg font-black tracking-tight uppercase ${isDark ? "text-red-500" : "text-red-700"}`}>Emergency SOS</h2>
               </div>
               <p className={`text-[11px] font-bold ${mutedText}`}>Compose an SOS message to one contact</p>
             </div>
@@ -285,10 +285,10 @@ export default function SosModal() {
         {/* GPS Status Pill */}
         <div className={`p-2.5 px-3 rounded-xl border flex items-center justify-between text-xs ${
           location
-            ? "bg-emerald-500/10 border-emerald-500/25 text-emerald-400 font-bold"
+            ? `bg-emerald-500/10 border-emerald-500/25 font-bold ${isDark ? "text-emerald-400" : "text-emerald-800"}`
             : isLocating
-            ? "bg-amber-500/10 border-amber-500/25 text-amber-400 font-bold"
-            : "bg-red-500/10 border-red-500/25 text-red-400"
+            ? `bg-amber-500/10 border-amber-500/25 font-bold ${isDark ? "text-amber-400" : "text-amber-800"}`
+            : `bg-red-500/10 border-red-500/25 ${isDark ? "text-red-400" : "text-red-700"}`
         }`}>
           <div className="flex items-center gap-2">
             {isLocating ? (
@@ -307,7 +307,7 @@ export default function SosModal() {
             </span>
           </div>
           {location && (
-            <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-300">
+            <span className={`text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 px-1.5 py-0.5 rounded ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
               Pin
             </span>
           )}
@@ -318,7 +318,7 @@ export default function SosModal() {
           <div className="p-2.5 px-3 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs">
             <div className="flex flex-col">
               <span className={`text-[9px] font-bold uppercase tracking-wider ${mutedText}`}>Approximate Coordinates</span>
-              <span className="text-[11px] font-mono font-bold text-white tracking-tight mt-0.5">
+              <span className={`text-[11px] font-mono font-bold tracking-tight mt-0.5 ${isDark ? "text-white" : "text-stone-900"}`}>
                 {Math.abs(location.lat).toFixed(5)}° {location.lat >= 0 ? "N" : "S"}, {Math.abs(location.lng).toFixed(5)}° {location.lng >= 0 ? "E" : "W"}
               </span>
             </div>
@@ -331,7 +331,7 @@ export default function SosModal() {
                   toast.success("GPS Coordinates copied to clipboard!");
                 }
               }}
-              className="text-[10px] font-black uppercase tracking-wider px-3 min-h-[44px] min-w-[44px] rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 active:scale-95 transition-transform cursor-pointer"
+              className={`text-[10px] font-black uppercase tracking-wider px-3 min-h-[44px] min-w-[44px] rounded-lg bg-emerald-500/20 ${isDark ? "text-emerald-300" : "text-emerald-800"} border border-emerald-500/30 active:scale-95 transition-transform cursor-pointer`}
             >
               Copy GPS
             </button>
@@ -345,7 +345,7 @@ export default function SosModal() {
           className={`p-2.5 px-3 rounded-xl border text-[11px] font-bold leading-snug ${
             sosRide
               ? "bg-white/5 border-white/10"
-              : "bg-amber-500/10 border-amber-500/25 text-amber-300"
+              : `bg-amber-500/10 border-amber-500/25 ${isDark ? "text-amber-300" : "text-amber-800"}`
           }`}
         >
           {sosRide
@@ -393,7 +393,7 @@ export default function SosModal() {
                   </span>
                 )}
               </div>
-              <p className="text-xs font-mono font-bold text-red-400 mt-0.5">
+              <p className={`text-xs font-mono font-bold mt-0.5 ${isDark ? "text-red-400" : "text-red-700"}`}>
                 +91 {currentContact.phone.length === 10 ? `${currentContact.phone.slice(0, 5)} ${currentContact.phone.slice(5)}` : currentContact.phone}
               </p>
             </div>
@@ -411,8 +411,8 @@ export default function SosModal() {
           </div>
         ) : (
           <div className="p-3.5 rounded-2xl border border-dashed border-red-500/40 bg-red-500/5 text-center space-y-1.5">
-            <p className="text-xs font-black text-red-400">No emergency contact saved yet</p>
-            <p className="text-[10px] text-zinc-400 leading-tight">
+            <p className={`text-xs font-black ${isDark ? "text-red-400" : "text-red-700"}`}>No emergency contact saved yet</p>
+            <p className={`text-[10px] leading-tight ${mutedText}`}>
               Add at least one trusted contact so SOS can compose a WhatsApp/SMS alert for them.
             </p>
             <button
@@ -443,7 +443,7 @@ export default function SosModal() {
           <button
             onClick={handleWhatsAppAlert}
             disabled={!hasValidContact}
-            className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black rounded-2xl text-xs uppercase tracking-wider shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full h-12 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-30 disabled:cursor-not-allowed text-white font-black rounded-2xl text-xs uppercase tracking-wider shadow-md shadow-emerald-600/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <Send size={16} strokeWidth={2.5} />
             <span>Compose WhatsApp SOS to {currentContact ? currentContact.name : "Contact"}</span>
@@ -472,7 +472,7 @@ export default function SosModal() {
 
           {/* Safety & Liability Notice */}
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center">
-            <p className="text-[10px] font-bold text-amber-300 leading-snug">
+            <p className={`text-[10px] font-bold leading-snug ${isDark ? "text-amber-300" : "text-amber-800"}`}>
               Convenience coordination alert for peers and emergency contacts — not an official dispatch or substitute for campus security or police emergency services (112).
             </p>
           </div>

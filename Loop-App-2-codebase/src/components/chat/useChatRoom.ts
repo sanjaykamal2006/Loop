@@ -13,6 +13,7 @@ import { useChatSearch } from "./useChatSearch";
 import { useMessageHoldActions } from "./useMessageHoldActions";
 import { useChatRoster } from "./useChatRoster";
 import { insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
+import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { chatReadOnlyMessage, isChatClosedError, mergeMessagesById } from "@/lib/rideState";
 
 const messageCache = new LRUCache<string, Message[]>({ maxSize: 30 });
@@ -645,11 +646,13 @@ export function useChatRoom({
     } else {
       supabase
         .from("loops")
-        .select("*, creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .select("*")
         .eq("id", returnLoopId)
         .single()
-        .then(({ data }) => {
-          if (data) setSelectedLoop(data as unknown as Loop);
+        .then(async ({ data }) => {
+          if (!data) return;
+          const [enriched] = await enrichLoopsWithDisplay([data]);
+          setSelectedLoop(enriched as unknown as Loop);
         });
     }
   };

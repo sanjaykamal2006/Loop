@@ -5,7 +5,21 @@ export type Database = {
   
   "public": {
           Tables: {
-            "allowed_external_emails": {
+            "account_tombstones": {
+                  Row: {
+                    "banned_loop_ids": string[],"caps": Json,"created_at": string,"email_hash": string,"expires_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "banned_loop_ids"?: string[],"caps"?: Json,"created_at"?: string,"email_hash": string,"expires_at": string
+                  }
+                  Update: {
+                    "banned_loop_ids"?: string[],"caps"?: Json,"created_at"?: string,"email_hash"?: string,"expires_at"?: string
+                  }
+                  Relationships: [
+
+                  ]
+                },"allowed_external_emails": {
                   Row: {
                     "created_at": string | null,"description": string | null,"email": string
                   }
@@ -337,6 +351,9 @@ isOneToOne: false
 "undo_ride_intent":
 { Args: { "p_destination_key": string; "p_depart_date": string }; Returns: number
                            },
+"mark_chat_read":
+{ Args: { "p_loop_id": string }; Returns: string | null
+                           },
 "get_loop_contacts":
 { Args: { "target_loop_id": string }; Returns: {
               "phone_number": string,"user_id": string
@@ -354,6 +371,21 @@ isOneToOne: false
 "sync_emergency_contacts":
 { Args: { "contacts_payload": Json }; Returns: {
               "id": string,"name": string,"phone": string,"relation": string
+            }[]
+                           },
+"get_display_profiles":
+{ Args: { "p_ids": string[] }; Returns: {
+              "avatar_url": string | null,"display_name": string | null,"id": string,"is_student_verified": boolean | null
+            }[]
+                           },
+"get_loop_member_counts":
+{ Args: { "p_loop_ids": string[] }; Returns: {
+              "loop_id": string,"member_count": number
+            }[]
+                           },
+"get_loop_roster":
+{ Args: { "p_loop_id": string }; Returns: {
+              "avatar_url": string | null,"bio": string | null,"display_name": string | null,"gender": string | null,"is_student_verified": boolean | null,"joined_at": string | null,"reg_no": string | null,"user_id": string
             }[]
                            }
           }

@@ -4,10 +4,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop } from "@/lib/types";
 
-const mocks = vi.hoisted(() => ({ from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 
 vi.mock("@/lib/supabase", () => ({
-  supabase: { from: mocks.from },
+  supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
 
 vi.mock("@/lib/hooks/useAuthSession", () => ({
@@ -86,6 +86,9 @@ describe("LoopContext", () => {
     vi.clearAllMocks();
     localStorage.clear();
     window.history.replaceState({}, "", "/");
+    mocks.rpc.mockImplementation(() =>
+      Promise.resolve({ data: null, error: null })
+    );
     mocks.from.mockImplementation(() => {
       const q: any = {
         select: vi.fn(() => q),
@@ -210,5 +213,11 @@ describe("LoopContext", () => {
     expect(screen.getByTestId("unread").textContent).toBe("loop-1");
     fireEvent.click(screen.getByText("read"));
     expect(screen.getByTestId("unread").textContent).toBe("");
+    // Server-timestamp mark-read RPC (20261120), never a client-clock
+    // upsert into chat_read_state.
+    expect(mocks.rpc).toHaveBeenCalledWith("mark_chat_read", {
+      p_loop_id: "loop-1",
+    });
+    expect(mocks.from).not.toHaveBeenCalledWith("chat_read_state");
   });
 });

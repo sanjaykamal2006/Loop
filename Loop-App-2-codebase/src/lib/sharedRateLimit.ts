@@ -64,3 +64,37 @@ export async function checkSharedRateLimit(
     return null;
   }
 }
+
+/**
+ * Release a previously consumed shared limit (best effort). Used when the
+ * action a dedupe slot was consumed for totally failed, so a retry is not
+ * blocked for the whole window. Only deletes the row while its count is
+ * still 1 (the single consumed slot), so a newer window's row that someone
+ * else already consumed is never cleared.
+ */
+export async function releaseSharedRateLimit(key: string): Promise<void> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !serviceKey) return;
+
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/rest/v1/rate_limits?key=eq.${encodeURIComponent(key.slice(0, 256))}&count=eq.1`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(1_500),
+      }
+    );
+    if (!response.ok) {
+      logger.warn("Shared rate limiter release failed", { status: response.status });
+    }
+  } catch (error) {
+    logger.warn("Shared rate limiter release unavailable", error);
+  }
+}

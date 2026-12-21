@@ -8,6 +8,7 @@ import type { Loop, LoopMember, Profile, View } from "@/lib/types";
 import type { Session } from "@supabase/supabase-js";
 import type { UserProfileData } from "@/components/sections/UserProfileModal";
 import { REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
+import { fetchLoopRoster } from "@/lib/loopDisplay";
 
 interface UseChatRosterOptions {
   session: Session;
@@ -32,18 +33,17 @@ export function useChatRoster({
   const fetchMembers = useCallback(
     async (loopId: string) => {
       try {
-        const { data: memberRows, error: memErr } = await supabase
-          .from("loop_members")
-          .select("user_id")
-          .eq("loop_id", loopId);
-
-        if (memErr) {
-          logger.warn("fetchMembers query error:", memErr);
+        // Roster via display RPC (20261119): members/creator get full
+        // profile fields; direct loop_members/profiles reads are
+        // member-scoped at the table level.
+        const roster = await fetchLoopRoster(loopId);
+        if (!roster) {
+          logger.warn("fetchMembers roster query failed");
           return;
         }
 
-        const rawMemberRows = memberRows || [];
-        const userIds = Array.from(new Set(rawMemberRows.map((r: { user_id: string }) => r.user_id)));
+        const rawMemberRows = roster;
+        const userIds = Array.from(new Set(rawMemberRows.map((r) => r.user_id)));
 
         if (!selectedLoop) return;
         const isCreator = selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id);
@@ -82,29 +82,13 @@ export function useChatRoster({
           userIds.push(session.user.id);
         }
 
-        const [{ data: profs }, { data: contacts }] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select("id, display_name, avatar_url, reg_no, gender, bio, is_student_verified")
-            .in("id", userIds),
-          supabase.rpc("get_loop_contacts", { target_loop_id: loopId }),
-        ]);
+        const { data: contacts } = await supabase.rpc("get_loop_contacts", {
+          target_loop_id: loopId,
+        });
 
-        type ProfileData = {
-          id: string;
-          display_name: string | null;
-          avatar_url: string | null;
-          reg_no: string | null;
-          gender: string | null;
-          bio: string | null;
-          is_student_verified: boolean | null;
-        };
-
-        const profMap: Record<string, ProfileData> = {};
-        if (profs) {
-          (profs as ProfileData[]).forEach((p) => {
-            profMap[p.id] = p;
-          });
+        const profMap: Record<string, NonNullable<LoopMember["profiles"]>> = {};
+        for (const row of rawMemberRows) {
+          if (row.profiles) profMap[row.user_id] = row.profiles;
         }
 
         const contactsMap = new Map<string, string>();
@@ -116,9 +100,9 @@ export function useChatRoster({
           });
         }
 
-        const memberList: { user_id: string }[] = [...rawMemberRows];
+        const memberList: LoopMember[] = [...rawMemberRows];
         if (isCreator && session?.user?.id && !memberList.some((r) => r.user_id === session.user.id)) {
-          memberList.push({ user_id: session.user.id });
+          memberList.push({ user_id: session.user.id, profiles: null });
         }
 
         const formatted = memberList.map((r) => {

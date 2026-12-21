@@ -88,6 +88,26 @@ describe("mapDbConstraintError", () => {
         fallback
       )
     ).toMatch(/max 20/);
+    // Round-4: daily post/edit caps and the creator-delete guard get
+    // their own honest toasts, not the row-cap message.
+    expect(
+      mapDbConstraintError(
+        { message: "Too many expected-fare entries posted in the last 24 hours (edits count too). Please try again later." },
+        fallback
+      )
+    ).toMatch(/posted or edited in the last 24 hours/);
+    expect(
+      mapDbConstraintError(
+        { message: "Too many ride wants posted in the last 24 hours (edits count too). Please try again later." },
+        fallback
+      )
+    ).toMatch(/posted or edited in the last 24 hours/);
+    expect(
+      mapDbConstraintError(
+        { message: "Others have joined this ride plan, so it can't be deleted." },
+        fallback
+      )
+    ).toMatch(/can't be deleted/);
     expect(
       mapDbConstraintError({ message: "You cannot have more than 5 active rides at the same time" }, fallback)
     ).toMatch(/5 active rides/);
