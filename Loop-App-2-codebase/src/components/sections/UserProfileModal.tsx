@@ -19,6 +19,7 @@ import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import { PHONE_PLACEHOLDER } from "@/lib/phoneSharing";
 
 export interface UserProfileData {
   user_id?: string | null;
@@ -28,6 +29,8 @@ export interface UserProfileData {
   gender?: string | null;
   bio?: string | null;
   phone_number?: string | null;
+  /** Honest reason no number is shown (consent / 2h window), when known. */
+  phone_placeholder?: string;
   is_student_verified?: boolean | null;
 }
 
@@ -245,7 +248,7 @@ export default function UserProfileModal({
               isDark ? "bg-[#121214] border-[#27272A]" : "bg-zinc-50 border-[#E4E4E7]"
             } border text-[11px] font-bold ${mutedText} flex items-center justify-center gap-2 text-center`}>
               <Lock size={13} className="shrink-0 opacity-70" strokeWidth={2.2} />
-              <span>Direct phone private • Coordinate via in-app chat</span>
+              <span>{user.phone_placeholder ?? PHONE_PLACEHOLDER}</span>
             </div>
           )
         )}

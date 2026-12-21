@@ -200,12 +200,25 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
           });
 
         // --- Cancelled ride confers no phone access -----------------------
+        // Round 5 (20261121): reveal needs mutual phone_shared consent
+        // inside the 2h-before-departure window (liveLoop departs in 1h).
+        // Seed consent + host phone as owner, on both rides.
+        await tx`RESET ROLE`;
+        await tx`
+          INSERT INTO public.profile_contacts (user_id, phone_number)
+          VALUES (${host}, '9999900001')
+          ON CONFLICT (user_id) DO NOTHING
+        `;
+        await tx`
+          UPDATE public.loop_members SET phone_shared = true
+          WHERE loop_id IN (${liveLoop}, ${cancelledLoop})
+        `;
         await impersonate(rider);
         await tx`SET LOCAL ROLE authenticated`;
         const cancelledContacts = await tx`SELECT * FROM public.get_loop_contacts(${cancelledLoop})`;
         expect(cancelledContacts.length).toBe(0);
         const liveContacts = await tx`SELECT * FROM public.get_loop_contacts(${liveLoop})`;
-        expect(liveContacts.length).toBeGreaterThan(0);
+        expect(liveContacts.length).toBe(2);
 
         // --- Avatar erasure matches flat upload path ----------------------
         // Back to owner role for storage seeding + service RPC.

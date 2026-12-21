@@ -25,7 +25,7 @@ export function parseLoopIdBody(body: unknown): NotifyJoinBodyResult {
   const record = body as Record<string, unknown>;
   // Reject smuggled dispatch fields outright instead of ignoring them, so a
   // client can never believe it controlled recipients or copy.
-  for (const forbidden of ["userIds", "userId", "title", "body", "url", "tag"]) {
+  for (const forbidden of ["userIds", "userId", "title", "body", "url", "tag", "content", "message", "text", "senderId", "senderName"]) {
     if (forbidden in record) {
       return { ok: false, error: `Field not allowed: ${forbidden}` };
     }

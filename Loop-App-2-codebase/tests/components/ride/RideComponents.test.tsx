@@ -174,7 +174,7 @@ describe('Ride Subcomponents', () => {
       );
 
       expect(screen.getByRole('button', { name: /open chat/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /share loop/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /share ride link/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /edit ride details/i })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /open chat/i }));

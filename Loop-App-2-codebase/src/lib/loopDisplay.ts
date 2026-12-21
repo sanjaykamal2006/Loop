@@ -136,6 +136,8 @@ interface RosterRpcRow {
   gender: string | null;
   bio: string | null;
   joined_at: string | null;
+  /** Present only if the roster RPC carries per-ride phone consent. */
+  phone_shared?: boolean | null;
 }
 
 /**
@@ -148,6 +150,7 @@ export async function fetchLoopRoster(loopId: string): Promise<LoopMember[] | nu
   if (!error && data) {
     return (data as RosterRpcRow[]).map((row) => ({
       user_id: row.user_id,
+      phone_shared: row.phone_shared ?? null,
       profiles: {
         display_name: row.display_name || "Member",
         avatar_url: row.avatar_url,
