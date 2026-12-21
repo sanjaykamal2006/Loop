@@ -11,6 +11,7 @@ import type { View, Loop, Profile, ThemeClasses, EmergencyContact, AppTheme } fr
 import { useAuthSession } from "@/lib/hooks/useAuthSession";
 import { useEmergencySos } from "@/lib/hooks/useEmergencySos";
 import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
+import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { UIProvider, useUI } from "@/lib/UIContext";
 import type { SearchLoopsResult } from "@/lib/loopFeed";
 
@@ -164,24 +165,16 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
 
   // Fire-and-forget write of "this chat has been read". A badge must never
   // depend on the write succeeding — failures are logged and swallowed.
-  // Client timestamp: PostgREST cannot set last_read_at = now() on the
-  // upsert-conflict path, and there is no mark-read RPC; a skewed device
-  // clock can therefore leave a badge stale until reconcile. Called only
-  // on chat entry, never on ride-details open.
-  const persistReadMark = useCallback(
-    (loopId: string) => {
-      void supabase
-        .from("chat_read_state")
-        .upsert(
-          { user_id: session.user.id, loop_id: loopId, last_read_at: new Date().toISOString() },
-          { onConflict: "user_id,loop_id" }
-        )
-        .then(({ error }) => {
-          if (error) logger.error("unread read-mark write failed:", error);
-        });
-    },
-    [session.user.id]
-  );
+  // Server timestamp via the mark_chat_read RPC (20261120): the DB stamps
+  // last_read_at with its own clock and direct client writes to
+  // chat_read_state are revoked, so a skewed device clock can no longer
+  // leave a badge stale. Called only on chat entry, never on
+  // ride-details open.
+  const persistReadMark = useCallback((loopId: string) => {
+    void supabase.rpc("mark_chat_read", { p_loop_id: loopId }).then(({ error }) => {
+      if (error) logger.error("unread read-mark write failed:", error);
+    });
+  }, []);
 
   // Ask the DB for the authoritative unread set and adopt it. Called on load
   // and on every membership refresh; the loop the user is actively reading is
@@ -267,7 +260,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
         (async () => {
           const { data, error } = await supabase
             .from("loops")
-            .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+            .select("*")
             .eq("id", deepLoopId)
             .single();
 
@@ -299,19 +292,20 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
               }
             }
 
+            const [enriched] = await enrichLoopsWithDisplay([data]);
             const formatted: Loop = {
-              ...data,
-              creator: data.creator
+              ...enriched,
+              creator: enriched.creator
                 ? {
-                    display_name: (data.creator as { display_name?: string | null }).display_name,
-                    avatar_url: (data.creator as { avatar_url?: string | null }).avatar_url,
+                    display_name: enriched.creator.display_name,
+                    avatar_url: enriched.creator.avatar_url,
                   }
-                : data.creator,
-              creator_id: data.creator_id || "",
-              departure_time: data.departure_time || "",
-              created_at: data.created_at || "",
-              is_female_only: Boolean(data.is_female_only),
-              member_count: (data.loop_members as unknown as { count: number }[])?.[0]?.count || 0,
+                : enriched.creator,
+              creator_id: enriched.creator_id || "",
+              departure_time: enriched.departure_time || "",
+              created_at: enriched.created_at || "",
+              is_female_only: Boolean(enriched.is_female_only),
+              member_count: enriched.member_count || 0,
             } as Loop;
             setSelectedLoop(formatted);
             setViewState("ride-details");

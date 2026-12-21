@@ -90,15 +90,18 @@ describe.skipIf(!hasDb)("RLS visibility hardening (20261020)", () => {
         await impersonate(strangerA);
         await tx`SET LOCAL ROLE authenticated`;
 
-        // Sees exactly two profiles: self + the public ride host. The rider
-        // (a co-member the stranger shares no loop with) must stay hidden.
-        // Targeted visibility checks (robust even if the test DB already
-        // contains rows from other suites): the public ride host must be
-        // visible, the co-rider the stranger shares no loop with must not.
+        // Round 4 (20261119): the live-host full-row branch is gone — a
+        // stranger cannot read the host's profile row at all; display
+        // fields come from get_display_profiles. The co-rider the stranger
+        // shares no loop with stays hidden either way.
         const strangerSeesHost = await tx<{ c: number }[]>`
           SELECT count(*)::int AS c FROM public.profiles WHERE id = ${hostB}
         `;
-        expect(strangerSeesHost[0].c).toBe(1);
+        expect(strangerSeesHost[0].c).toBe(0);
+        const strangerDisplayHost = await tx<{ display_name: string }[]>`
+          SELECT display_name FROM public.get_display_profiles(ARRAY[${hostB}]::uuid[])
+        `;
+        expect(strangerDisplayHost).toHaveLength(1);
 
         const strangerSeesRider = await tx<{ c: number }[]>`
           SELECT count(*)::int AS c FROM public.profiles WHERE id = ${riderC}

@@ -267,6 +267,24 @@ export function useLoopMemberships({
           toast.success("Ride cancelled for everyone");
         }
 
+        // Fire-and-forget member notification. The server verifies the
+        // caller is the host and the ride is actually cancelled, derives
+        // recipients (joined members, not the host) and fixed copy, and
+        // dedupes repeat calls. A failure here must never affect the cancel.
+        if (session.access_token) {
+          void fetch("/api/push/notify-cancel", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ loopId }),
+            keepalive: true,
+          }).catch((notifyErr) => {
+            logger.warn("Cancel notification request failed:", notifyErr);
+          });
+        }
+
         setActiveLoops((prev) => prev.filter((l) => l.id !== loopId));
         setUserLoops((prev) => prev.filter((id) => id !== loopId));
         setSelectedLoop(null);
@@ -280,7 +298,7 @@ export function useLoopMemberships({
         setIsDeleting(false);
       }
     },
-    [isDeleting, setView, fetchLoops, fetchUserMemberships, setSelectedLoop, setActiveLoops]
+    [isDeleting, session.access_token, setView, fetchLoops, fetchUserMemberships, setSelectedLoop, setActiveLoops]
   );
 
   const leaveLoop = useCallback(

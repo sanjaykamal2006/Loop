@@ -22,11 +22,11 @@ function safeCompare(a: string, b: string): boolean {
 // when no maintenance bearer is configured. It runs the same expiry/purge
 // RPCs as pg_cron, so the fallback actually expires rides.
 //
-// Bearer policy: the dedicated CLEANUP_CRON_SECRET is the credential. The
-// service-role key is accepted ONLY while no dedicated secret is configured
-// (the documented GitHub Action fallback); once CLEANUP_CRON_SECRET is set
-// in the deployment, the service-role key no longer works here, so the
-// powerful key can be removed from the cron's secrets. Internal errors are
+// Bearer policy: the dedicated CLEANUP_CRON_SECRET is the only credential.
+// The service-role key is never accepted as a bearer here (it was, while no
+// dedicated secret was configured — that fallback is removed, so the
+// powerful key must not live in the cron's secrets). When the dedicated
+// secret is unset the route fails closed with 503. Internal errors are
 // logged, never returned.
 export async function POST(request: NextRequest) {
   try {
@@ -41,18 +41,14 @@ export async function POST(request: NextRequest) {
     }
 
     const authHeader = request.headers.get('authorization') || '';
-    const candidates = (
-      process.env.CLEANUP_CRON_SECRET
-        ? [process.env.CLEANUP_CRON_SECRET]
-        : [process.env.SUPABASE_SERVICE_ROLE_KEY]
-    ).filter((t): t is string => typeof t === 'string' && t.length > 0);
+    const cronSecret = process.env.CLEANUP_CRON_SECRET;
 
-    if (candidates.length === 0) {
-      logger.error('cleanup: no maintenance bearer configured (CLEANUP_CRON_SECRET / SUPABASE_SERVICE_ROLE_KEY)');
+    if (!cronSecret) {
+      logger.error('cleanup: CLEANUP_CRON_SECRET is not configured; refusing to run (service-role key is not accepted as a bearer)');
       return NextResponse.json({ error: 'Service unavailable' }, { status: 503 });
     }
 
-    const authorized = candidates.some((candidate) => safeCompare(authHeader, `Bearer ${candidate}`));
+    const authorized = safeCompare(authHeader, `Bearer ${cronSecret}`);
     if (!authorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

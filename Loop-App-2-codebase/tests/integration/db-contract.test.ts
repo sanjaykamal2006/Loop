@@ -24,6 +24,7 @@ const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const hasDb = Boolean(TEST_DATABASE_URL);
 
 const EXPECTED_PUBLIC_TABLES = [
+  "account_tombstones",
   "allowed_external_emails",
   "chat_read_state",
   "emergency_contacts",
@@ -42,6 +43,13 @@ const EXPECTED_PUBLIC_TABLES = [
 ];
 
 const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: string }[]> = {
+  account_tombstones: [
+    { name: "banned_loop_ids", type: "ARRAY", nullable: "NO" },
+    { name: "caps", type: "jsonb", nullable: "NO" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "email_hash", type: "text", nullable: "NO" },
+    { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
+  ],
   allowed_external_emails: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "description", type: "text", nullable: "YES" },
@@ -341,13 +349,20 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       group by c.relname
     `;
     expect(rows.length).toBe(EXPECTED_PUBLIC_TABLES.length);
-    // rate_limits is service-role-only: RLS is enabled, but the intentional
-    // absence of policies denies every client role.
+    // rate_limits and account_tombstones are service-role-only: RLS is
+    // enabled, but the intentional absence of policies denies every
+    // client role.
     const withoutPolicies = rows
-      .filter((r) => r.tablename !== "rate_limits" && r.policy_count === 0)
+      .filter(
+        (r) =>
+          r.tablename !== "rate_limits" &&
+          r.tablename !== "account_tombstones" &&
+          r.policy_count === 0
+      )
       .map((r) => r.tablename);
     expect(withoutPolicies).toEqual([]);
     expect(rows.find((r) => r.tablename === "rate_limits")?.policy_count).toBe(0);
+    expect(rows.find((r) => r.tablename === "account_tombstones")?.policy_count).toBe(0);
   }, DB_TIMEOUT_MS);
 
   it("enforces the shared rate limiter atomically and hides it from clients", async () => {
@@ -560,6 +575,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     `;
 
     const expectedChecks = [
+      { conname: "check_account_tombstones_email_hash", table_name: "account_tombstones" },
       { conname: "check_email_clean", table_name: "allowed_external_emails" },
       { conname: "check_expected_fares_fare_range", table_name: "expected_fares" },
       { conname: "check_expected_fares_locations_len", table_name: "expected_fares" },
@@ -670,6 +686,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_push_subscription_cap", table_name: "push_subscriptions", function_name: "enforce_push_subscription_cap" },
       { trigger_name: "trg_force_server_timestamp", table_name: "ride_intents", function_name: "force_server_timestamp" },
       { trigger_name: "trg_guard_ride_intent_bounds", table_name: "ride_intents", function_name: "guard_ride_intent_bounds" },
+      { trigger_name: "trg_capture_tombstone_on_profile_delete", table_name: "profiles", function_name: "capture_tombstone_on_profile_delete" },
+      { trigger_name: "trg_restore_tombstone_on_profile_insert", table_name: "profiles", function_name: "restore_tombstone_on_profile_insert" },
+      { trigger_name: "trg_guard_ride_intent_creator_delete", table_name: "ride_intents", function_name: "guard_ride_intent_creator_delete" },
       { trigger_name: "trg_auto_ban_removed_member", table_name: "loop_members", function_name: "auto_ban_removed_member" },
       { trigger_name: "trg_guard_message_insert", table_name: "messages", function_name: "guard_message_insert" },
       { trigger_name: "trg_trusted_vehicles_cap", table_name: "trusted_vehicles", function_name: "enforce_trusted_vehicles_cap" },
@@ -691,6 +710,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     `;
 
     const expectedIndexes = [
+      { tablename: "account_tombstones", indexname: "account_tombstones_pkey", isUnique: true, columns: ["email_hash"] },
+      { tablename: "account_tombstones", indexname: "idx_account_tombstones_expires_at", isUnique: false, columns: ["expires_at"] },
       { tablename: "allowed_external_emails", indexname: "allowed_external_emails_pkey", isUnique: true, columns: ["email"] },
       { tablename: "chat_read_state", indexname: "chat_read_state_loop_idx", isUnique: false, columns: ["loop_id"] },
       { tablename: "chat_read_state", indexname: "chat_read_state_pkey", isUnique: true, columns: ["user_id", "loop_id"] },
@@ -752,6 +773,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     `;
 
     const expectedDefaults = [
+      { table_name: "account_tombstones", column_name: "banned_loop_ids", column_default: "'{}'::uuid[]" },
+      { table_name: "account_tombstones", column_name: "caps", column_default: "'{}'::jsonb" },
+      { table_name: "account_tombstones", column_name: "created_at", column_default: "now()" },
       { table_name: "allowed_external_emails", column_name: "created_at", column_default: "now()" },
       { table_name: "chat_read_state", column_name: "last_read_at", column_default: "now()" },
       { table_name: "emergency_contacts", column_name: "created_at", column_default: "now()" },

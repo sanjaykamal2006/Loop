@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
-import { checkRateLimit } from "@/lib/rateLimit";
+import { checkRateLimit, releaseRateLimit } from "@/lib/rateLimit";
 import { readJsonBody } from "@/lib/requestBody";
 import { sendWebPushNotification } from "@/lib/webPush";
 import {
   LIVE_LOOP_STATUSES,
   buildJoinPushPayload,
   isRecentJoin,
+  isRideExpired,
   parseNotifyJoinBody,
 } from "@/lib/pushNotifyJoin";
 import type { Database } from "@/lib/database.types";
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
     });
 
     const [loopRes, membershipRes, profileRes] = await Promise.all([
-      adminClient.from("loops").select("id, creator_id, destination, status").eq("id", loopId).maybeSingle(),
+      adminClient.from("loops").select("id, creator_id, destination, status, expires_at").eq("id", loopId).maybeSingle(),
       adminClient
         .from("loop_members")
         .select("loop_id, user_id, joined_at")
@@ -114,13 +115,15 @@ export async function POST(req: NextRequest) {
     if (!loop.status || !(LIVE_LOOP_STATUSES as readonly string[]).includes(loop.status)) {
       return NextResponse.json({ success: true, notified: false, reason: "ride_not_live" });
     }
+    // Status can still read live after the ride window (departure + 5h)
+    // until the expiry cron runs — a join then must not push the host.
+    if (isRideExpired(loop.expires_at)) {
+      return NextResponse.json({ success: true, notified: false, reason: "ride_expired" });
+    }
 
     // Dedupe: one join notification per (caller, ride) per hour.
-    const dedupe = await checkRateLimit(
-      `push-notify-join:${user.id}:${loopId}`,
-      1,
-      60 * 60 * 1000
-    );
+    const dedupeKey = `push-notify-join:${user.id}:${loopId}`;
+    const dedupe = await checkRateLimit(dedupeKey, 1, 60 * 60 * 1000);
     if (!dedupe.allowed) {
       return NextResponse.json({ success: true, notified: false, reason: "duplicate" });
     }
@@ -131,6 +134,13 @@ export async function POST(req: NextRequest) {
       destination: loop.destination,
     });
     const result = await sendWebPushNotification({ userIds: [loop.creator_id], payload });
+
+    // Total failure (push service down / not configured) must not consume
+    // the dedupe slot for the hour: release it so a retry can still land.
+    // "Host has no subscription" (0 sent, 0 failed, configured) keeps it.
+    if (result.sent === 0 && (result.failed > 0 || result.configured === false)) {
+      await releaseRateLimit(dedupeKey);
+    }
 
     return NextResponse.json({
       success: true,

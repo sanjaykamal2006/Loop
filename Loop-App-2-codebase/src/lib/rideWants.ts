@@ -152,10 +152,13 @@ export async function fetchRideWants(): Promise<RideWantResult> {
 
 /**
  * Removes the caller's own want for a destination and date (misclick undo).
- * Goes through the guarded `undo_ride_intent` RPC (20261031): the server
- * refuses removal once any friend joined the same destination+date group,
- * so a matched plan cannot silently vanish. Returns ok=true when the delete
- * went through (0 or 1 rows).
+ * Goes through the guarded `undo_ride_intent` RPC: the server refuses a
+ * group creator's removal once others joined the same destination+date
+ * group (20261120, matching the disabled Delete button in the UI), so a
+ * matched plan cannot silently vanish; joiners can always undo their own
+ * spot and a solo creator can always delete. That refusal comes back as
+ * an honest error message for the UI to surface. Returns ok=true when
+ * the delete went through (0 or 1 rows).
  */
 export async function removeRideWant(
   params: PostRideWantParams

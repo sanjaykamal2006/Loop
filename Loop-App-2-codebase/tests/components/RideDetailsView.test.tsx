@@ -58,7 +58,39 @@ vi.mock('@/lib/supabase', () => ({
       subscribe: vi.fn().mockReturnThis(),
     })),
     removeChannel: vi.fn(),
-    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+    // Display RPCs (20261119): roster + banned display fields.
+    rpc: vi.fn(async (name: string, args: any) => {
+      if (name === 'get_loop_roster') {
+        return {
+          data: (db.members as any[]).map((m) => ({
+            user_id: m.user_id,
+            display_name: m.profiles?.display_name ?? null,
+            avatar_url: m.profiles?.avatar_url ?? null,
+            is_student_verified: m.profiles?.is_student_verified ?? null,
+            reg_no: m.profiles?.reg_no ?? null,
+            gender: m.profiles?.gender ?? null,
+            bio: m.profiles?.bio ?? null,
+            joined_at: null,
+          })),
+          error: null,
+        };
+      }
+      if (name === 'get_display_profiles') {
+        return {
+          data: (args.p_ids as string[]).map((id) => {
+            const banned = (db.banned as any[]).find((b) => b.user_id === id);
+            return {
+              id,
+              display_name: banned?.profiles?.display_name ?? 'Member',
+              avatar_url: banned?.profiles?.avatar_url ?? null,
+              is_student_verified: null,
+            };
+          }),
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    }),
   },
 }));
 

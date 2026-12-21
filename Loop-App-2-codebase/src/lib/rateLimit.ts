@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { checkSharedRateLimit } from "@/lib/sharedRateLimit";
+import { checkSharedRateLimit, releaseSharedRateLimit } from "@/lib/sharedRateLimit";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -92,6 +92,21 @@ export async function checkRateLimit(
   }
 
   return checkFallbackRateLimit(key, maxRequests, windowMs);
+}
+
+/**
+ * Release a single-slot dedupe limit consumed via checkRateLimit(key, 1, …)
+ * when the guarded action totally failed, so a retry is not blocked for the
+ * whole window. Clears both stores: whichever one checkRateLimit used, the
+ * other is a no-op. Best effort — a failed release only means the retry
+ * waits out the window, never a duplicate send.
+ */
+export async function releaseRateLimit(key: string): Promise<void> {
+  const existing = fallbackStore.get(key);
+  if (existing && existing.count <= 1) {
+    fallbackStore.delete(key);
+  }
+  await releaseSharedRateLimit(`ratelimit:${key}`);
 }
 
 /**

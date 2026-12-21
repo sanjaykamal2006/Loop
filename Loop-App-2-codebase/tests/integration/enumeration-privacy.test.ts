@@ -8,7 +8,8 @@ import postgres from "postgres";
  *      ended, and expired rides (and female-only rides for non-female
  *      callers) are no longer enumerable. Creator/members keep access.
  *   2. Co-member profile visibility expires 7 days after ride expiry;
- *      cancelled rides confer none. Live-ride hosts stay visible.
+ *      cancelled rides confer none. (Round 4: live-ride hosts are no
+ *      longer full-row visible either; see round4-enumeration-avatars.)
  *   3. profiles.phone_number cannot be written back (legacy column forced
  *      NULL); the legitimate profile_contacts flow still works.
  *   4. avatar_url must be an own-storage public avatars URL (20261118);
@@ -117,12 +118,16 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
         // Female-only live ride stays hidden from a male stranger.
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loops WHERE id = ${femaleLoop}`)).toBe(0);
 
-        expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${liveLoop}`)).toBe(2);
+        // Round 4 (20261119): roster rows are member/creator/self only;
+        // pre-join viewers use the display-only get_loop_roster RPC.
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${liveLoop}`)).toBe(0);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${cancelledLoop}`)).toBe(0);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${oldLoop}`)).toBe(0);
 
-        // Profiles: live host visible, riders are not.
-        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(1);
+        // Profiles: round 4 removed the live-host branch — a stranger
+        // cannot read the host's full profile row (display fields come
+        // from get_display_profiles). Riders were never visible.
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(0);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${rider}`)).toBe(0);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${oldRider}`)).toBe(0);
 
@@ -182,7 +187,8 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
             if (err.message === "SHOULD_HAVE_REJECTED_EXTERNAL_AVATAR") throw err;
           });
 
-        await tx`UPDATE public.profiles SET avatar_url = 'https://example.supabase.co/storage/v1/object/public/avatars/rider-1.webp' WHERE id = ${rider}`;
+        // Round 4: bare own-object path (private bucket) is the stored shape.
+        await tx`UPDATE public.profiles SET avatar_url = ${rider} || '-1712345678901.webp' WHERE id = ${rider}`;
 
         await tx
           .savepoint(async (sp) => {

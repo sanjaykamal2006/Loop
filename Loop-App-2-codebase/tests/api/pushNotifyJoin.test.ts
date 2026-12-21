@@ -13,14 +13,16 @@ vi.mock("@/lib/webPush", () => ({
 const rateLimitMock = vi.fn((_key: string) =>
   Promise.resolve({ allowed: true, count: 1, remaining: 1, resetInSeconds: 60, resetAt: Date.now() + 60000 })
 );
+const releaseMock = vi.fn((_key: string) => Promise.resolve());
 vi.mock("@/lib/rateLimit", () => ({
   getClientIp: vi.fn(() => "127.0.0.1"),
   checkRateLimit: (...args: unknown[]) => rateLimitMock(args[0] as string),
+  releaseRateLimit: (...args: unknown[]) => releaseMock(args[0] as string),
 }));
 
 // Mutable fixtures the mocked admin client reads.
 const fixtures = {
-  loop: { id: LOOP_ID, creator_id: CREATOR_ID, destination: "Vijayawada Station", status: "open" } as
+  loop: { id: LOOP_ID, creator_id: CREATOR_ID, destination: "Vijayawada Station", status: "open", expires_at: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString() } as
     | Record<string, unknown>
     | null,
   membership: { loop_id: LOOP_ID, user_id: JOINER_ID, joined_at: new Date().toISOString() } as
@@ -78,7 +80,7 @@ describe("POST /api/push/notify-join", () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
-    fixtures.loop = { id: LOOP_ID, creator_id: CREATOR_ID, destination: "Vijayawada Station", status: "open" };
+    fixtures.loop = { id: LOOP_ID, creator_id: CREATOR_ID, destination: "Vijayawada Station", status: "open", expires_at: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString() };
     fixtures.membership = { loop_id: LOOP_ID, user_id: JOINER_ID, joined_at: new Date().toISOString() };
     fixtures.profile = { display_name: "Asha" };
     rateLimitMock.mockImplementation(() =>
@@ -147,7 +149,7 @@ describe("POST /api/push/notify-join", () => {
   });
 
   it("does not notify when the creator joins their own ride", async () => {
-    fixtures.loop = { id: LOOP_ID, creator_id: JOINER_ID, destination: "Campus", status: "open" };
+    fixtures.loop = { id: LOOP_ID, creator_id: JOINER_ID, destination: "Campus", status: "open", expires_at: new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString() };
     const { POST } = await import("@/app/api/push/notify-join/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
@@ -172,5 +174,39 @@ describe("POST /api/push/notify-join", () => {
     expect(res.status).toBe(200);
     expect(body).toMatchObject({ notified: false, reason: "duplicate" });
     expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("does not notify when the ride window already expired (status still live)", async () => {
+    fixtures.loop = {
+      id: LOOP_ID,
+      creator_id: CREATOR_ID,
+      destination: "Vijayawada Station",
+      status: "open",
+      expires_at: new Date(Date.now() - 60 * 1000).toISOString(),
+    };
+    const { POST } = await import("@/app/api/push/notify-join/route");
+    const res = await POST(req({ loopId: LOOP_ID }));
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ notified: false, reason: "ride_expired" });
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("releases the dedupe slot on total send failure so a retry can land", async () => {
+    sendPushMock.mockImplementation(() => Promise.resolve({ sent: 0, failed: 1, pruned: 0, configured: true }));
+    const { POST } = await import("@/app/api/push/notify-join/route");
+    const res = await POST(req({ loopId: LOOP_ID }));
+    const body = await res.json();
+    expect(body.notified).toBe(false);
+    expect(releaseMock).toHaveBeenCalledWith(`push-notify-join:${JOINER_ID}:${LOOP_ID}`);
+  });
+
+  it("keeps the dedupe slot when the host has no subscription", async () => {
+    sendPushMock.mockImplementation(() => Promise.resolve({ sent: 0, failed: 0, pruned: 0, configured: true }));
+    const { POST } = await import("@/app/api/push/notify-join/route");
+    const res = await POST(req({ loopId: LOOP_ID }));
+    const body = await res.json();
+    expect(body.notified).toBe(false);
+    expect(releaseMock).not.toHaveBeenCalled();
   });
 });

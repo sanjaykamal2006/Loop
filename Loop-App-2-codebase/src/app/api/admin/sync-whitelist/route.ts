@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncWhitelistToDatabase } from "@/lib/syncWhitelist";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { logger } from "@/lib/logger";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +19,9 @@ function safeCompare(a: string, b: string): boolean {
  *
  * Security controls:
  * 1. POST only (GET rejected with 405 Method Not Allowed)
- * 2. Mandatory Bearer Authorization header matching CRON_SECRET; the
- *    service-role key is accepted only while CRON_SECRET is unset, so
- *    setting the dedicated secret retires the powerful key from cron use
+ * 2. Mandatory Bearer Authorization header matching the dedicated
+ *    CRON_SECRET. The service-role key is never accepted as a bearer here;
+ *    when CRON_SECRET is unset the route fails closed with 503
  * 3. No secrets in URL query parameters
  * 4. PII protection: Returns only status and count, no raw email dumps
  */
@@ -41,13 +42,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cronSecret = process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization") || "";
 
   if (!cronSecret) {
+    logger.error("admin/sync-whitelist: CRON_SECRET is not configured; refusing to run (service-role key is not accepted as a bearer)");
     return NextResponse.json(
-      { error: "Server misconfiguration: Authentication secret not configured." },
-      { status: 500 }
+      { error: "Service unavailable" },
+      { status: 503 }
     );
   }
 

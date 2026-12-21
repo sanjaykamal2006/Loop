@@ -192,7 +192,7 @@ export function RideActionButtons({
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
             disabled={isDeleting}
-            className={`w-full py-3 ${cardBg} border ${border} rounded-[20px] text-red-400 hover:text-red-500 font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer`}
+            className={`w-full py-3 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-red-400" : "text-red-700"} hover:text-red-500 font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer`}
           >
             <Trash2 size={13} strokeWidth={2.5} />
             Delete Loop
@@ -205,7 +205,7 @@ export function RideActionButtons({
         <button
           type="button"
           onClick={onLeaveLoop}
-          className={`w-full py-3 ${cardBg} border ${border} rounded-[20px] text-red-500/70 hover:text-red-500 font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer`}
+          className={`w-full py-3 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-red-400" : "text-red-700"} hover:text-red-500 font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer`}
         >
           <LeaveIcon size={13} strokeWidth={2.5} />
           Leave Loop

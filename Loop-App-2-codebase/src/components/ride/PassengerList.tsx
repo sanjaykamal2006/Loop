@@ -34,7 +34,7 @@ export function PassengerList({
   onRemoveMember,
   theme,
 }: PassengerListProps) {
-  const { bg, border, cardBg, mutedText } = theme;
+  const { bg, border, cardBg, mutedText, accentText } = theme;
 
   return (
     <div className={`p-4 ${cardBg} border ${border} rounded-[28px] space-y-3`}>
@@ -42,7 +42,7 @@ export function PassengerList({
         <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
           {loop.is_driver_offering ? "Driver & Passengers" : "Passengers"}
         </p>
-        <span className="text-xs font-black text-[#FFC554]">
+        <span className={`text-xs font-black ${accentText}`}>
           {isLoadingMembers
             ? `${loop.member_count || 1}/${loop.participants_limit}`
             : `${loopMembers.length}/${loop.participants_limit}`}
@@ -104,7 +104,7 @@ export function PassengerList({
                     name={displayName}
                     sizeClassName="w-8 h-8"
                     borderClassName="border border-white/10"
-                    initialsClassName="text-xs font-black text-[#FFC554]"
+                    initialsClassName={`text-xs font-black ${accentText}`}
                     fallbackBgClassName="bg-[#FFC554]/20 border border-[#FFC554]/30"
                   />
                   <div className="flex flex-col min-w-0">
@@ -123,7 +123,7 @@ export function PassengerList({
                         </span>
                       )}
                       {member.user_id === loop.creator_id && loop.is_driver_offering ? (
-                        <span className="text-[8px] bg-[#FFC554]/15 border border-[#FFC554]/25 text-[#FFC554] px-1.5 py-0.5 rounded font-black uppercase tracking-wider">
+                        <span className={`text-[8px] bg-[#FFC554]/15 border border-[#FFC554]/25 ${accentText} px-1.5 py-0.5 rounded font-black uppercase tracking-wider`}>
                           Driver
                         </span>
                       ) : member.user_id === loop.creator_id ? (

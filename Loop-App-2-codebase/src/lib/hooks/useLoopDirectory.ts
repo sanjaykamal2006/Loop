@@ -10,6 +10,7 @@ import { registerServiceWorker, sendLocalNotification } from "@/lib/notification
 import { readOwnedCacheWithMeta, writeOwnedCache } from "@/lib/storage";
 import type { Database } from "@/lib/database.types";
 import { useLoopMemberships } from "./useLoopMemberships";
+import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import {
   LOOP_FEED_PAGE_SIZE,
   LOOP_SEARCH_LIMIT,
@@ -25,10 +26,11 @@ import {
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 type LoopQueryResult = LoopRow & {
-  // Creator reg_no is deliberately not selected into feed/search/joined
-  // payloads; roster/profile reads fetch it where it is actually shown.
+  // Creator display fields + seat count are merged in by
+  // enrichLoopsWithDisplay (display-only RPCs, 20261119) — feed queries no
+  // longer embed profiles/loop_members, which non-members cannot read.
   creator?: { display_name?: string | null; avatar_url?: string | null } | null;
-  loop_members?: { count: number }[];
+  member_count?: number;
 };
 
 interface UseLoopDirectoryOptions {
@@ -122,32 +124,32 @@ export function useLoopDirectory({
   const [loopsFetchFailed, setLoopsFetchFailed] = useState(false);
 
   const formatLoopRows = useCallback(
-    (rows: LoopQueryResult[]): Loop[] => {
+    async (rows: LoopQueryResult[]): Promise<Loop[]> => {
       const nowDate = new Date();
       const userGender = profileRef.current.gender;
-      return rows
-        .filter((l) => {
-          const depTime = new Date(l.departure_time || "");
-          if (nowDate.getTime() - depTime.getTime() > 2 * 60 * 60 * 1000) return false;
-          if (l.expires_at && new Date(l.expires_at) < nowDate) return false;
-          if (l.creator_id === session.user.id) return true;
-          if (l.is_female_only && userGender !== "female") return false;
-          return true;
-        })
-        .map(
-          (l) =>
-            ({
-              ...l,
-              creator: l.creator
-                ? { display_name: l.creator.display_name, avatar_url: l.creator.avatar_url }
-                : l.creator,
-              creator_id: l.creator_id || "",
-              departure_time: l.departure_time || "",
-              created_at: l.created_at || "",
-              is_female_only: Boolean(l.is_female_only),
-              member_count: l.loop_members?.[0]?.count || 0,
-            } as Loop)
-        );
+      const visible = rows.filter((l) => {
+        const depTime = new Date(l.departure_time || "");
+        if (nowDate.getTime() - depTime.getTime() > 2 * 60 * 60 * 1000) return false;
+        if (l.expires_at && new Date(l.expires_at) < nowDate) return false;
+        if (l.creator_id === session.user.id) return true;
+        if (l.is_female_only && userGender !== "female") return false;
+        return true;
+      });
+      const enriched = await enrichLoopsWithDisplay(visible);
+      return enriched.map(
+        (l) =>
+          ({
+            ...l,
+            creator: l.creator
+              ? { display_name: l.creator.display_name, avatar_url: l.creator.avatar_url }
+              : l.creator,
+            creator_id: l.creator_id || "",
+            departure_time: l.departure_time || "",
+            created_at: l.created_at || "",
+            is_female_only: Boolean(l.is_female_only),
+            member_count: l.member_count || 0,
+          } as Loop)
+      );
     },
     [session.user.id, profileRef]
   );
@@ -157,7 +159,7 @@ export function useLoopDirectory({
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .select("*")
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("departure_time", twoHoursAgo)
         // Secondary order by id: equal departure times must not skip or
@@ -166,7 +168,7 @@ export function useLoopDirectory({
         .order("id", { ascending: true })
         .range(offset, offset + limit - 1);
       if (error || !data) return null;
-      return { loops: formatLoopRows(data as unknown as LoopQueryResult[]), returned: data.length };
+      return { loops: await formatLoopRows(data as unknown as LoopQueryResult[]), returned: data.length };
     },
     [formatLoopRows]
   );
@@ -266,7 +268,7 @@ export function useLoopDirectory({
         .join(",");
       const { data, error } = await supabase
         .from("loops")
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .select("*")
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("departure_time", twoHoursAgo)
         .or(orFilter)
@@ -278,7 +280,7 @@ export function useLoopDirectory({
         return { loops: [], status: "error" };
       }
       return {
-        loops: formatLoopRows(data as unknown as LoopQueryResult[]),
+        loops: await formatLoopRows(data as unknown as LoopQueryResult[]),
         status: data.length >= LOOP_SEARCH_LIMIT ? "truncated" : "ok",
       };
     },
@@ -327,14 +329,16 @@ export function useLoopDirectory({
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .select("*")
         .in("id", ids)
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("expires_at", sevenDaysAgo)
         .order("departure_time", { ascending: true })
         .order("id", { ascending: true });
       if (cancelled || error || !data) return;
-      const formatted = (data as unknown as LoopQueryResult[]).map(
+      const enriched = await enrichLoopsWithDisplay(data as unknown as LoopQueryResult[]);
+      if (cancelled) return;
+      const formatted = enriched.map(
         (l) =>
           ({
             ...l,
@@ -345,7 +349,7 @@ export function useLoopDirectory({
             departure_time: l.departure_time || "",
             created_at: l.created_at || "",
             is_female_only: Boolean(l.is_female_only),
-            member_count: l.loop_members?.[0]?.count || 0,
+            member_count: l.member_count || 0,
           } as Loop)
       );
       setJoinedLoopsData(formatted);
@@ -455,24 +459,25 @@ export function useLoopDirectory({
 
             const { data: loopData, error } = await supabase
               .from("loops")
-              .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+              .select("*")
               .eq("id", newLoopId)
               .single();
 
             if (!error && loopData) {
+              const [enriched] = await enrichLoopsWithDisplay([loopData as LoopQueryResult]);
               const formatted: Loop = {
-                ...loopData,
-                creator: loopData.creator
+                ...enriched,
+                creator: enriched.creator
                   ? {
-                      display_name: (loopData.creator as { display_name?: string | null }).display_name,
-                      avatar_url: (loopData.creator as { avatar_url?: string | null }).avatar_url,
+                      display_name: enriched.creator.display_name,
+                      avatar_url: enriched.creator.avatar_url,
                     }
-                  : loopData.creator,
-                creator_id: loopData.creator_id || "",
-                departure_time: loopData.departure_time || "",
-                created_at: loopData.created_at || "",
-                is_female_only: Boolean(loopData.is_female_only),
-                member_count: (loopData.loop_members as unknown as { count: number }[])?.[0]?.count || 0,
+                  : enriched.creator,
+                creator_id: enriched.creator_id || "",
+                departure_time: enriched.departure_time || "",
+                created_at: enriched.created_at || "",
+                is_female_only: Boolean(enriched.is_female_only),
+                member_count: enriched.member_count || 0,
               } as Loop;
               setActiveLoops((prev) => {
                 const list = prev.some((l) => l.id === formatted.id)

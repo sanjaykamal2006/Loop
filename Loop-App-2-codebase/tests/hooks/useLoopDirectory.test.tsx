@@ -5,6 +5,7 @@ import type { Profile } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
+  rpc: vi.fn(),
   channel: vi.fn(),
   removeChannel: vi.fn(),
   registerServiceWorker: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     from: mocks.from,
+    rpc: mocks.rpc,
     channel: mocks.channel,
     removeChannel: mocks.removeChannel,
   },
@@ -156,6 +158,33 @@ describe("useLoopDirectory", () => {
     membership.userLoops = [];
     membership.joined = [];
     mocks.from.mockImplementation(makeQuery);
+    // Display-field RPCs (20261119): derive creator display + seat counts
+    // from the mocked loop rows, like the real definer functions would.
+    mocks.rpc.mockImplementation(async (name: string, args: any) => {
+      const rows = (loopsResponse.data || []) as any[];
+      if (name === "get_display_profiles") {
+        return {
+          data: (args.p_ids as string[]).map((id) => ({
+            id,
+            display_name: "Host",
+            avatar_url: "https://x/avatar.png",
+            is_student_verified: true,
+          })),
+          error: null,
+        };
+      }
+      if (name === "get_loop_member_counts") {
+        return {
+          data: (args.p_loop_ids as string[]).map((loopId) => ({
+            loop_id: loopId,
+            member_count:
+              rows.find((r) => r.id === loopId)?.loop_members?.[0]?.count ?? 0,
+          })),
+          error: null,
+        };
+      }
+      return { data: null, error: { message: `unexpected rpc ${name}` } };
+    });
     const channel: any = {
       on: vi.fn((_event: string, _filter: unknown, handler: (payload: any) => void) => {
         channelHandlers.push(handler);
