@@ -84,9 +84,11 @@ let loopsResponse: { data: unknown[]; error: unknown };
 let profilesResponse: { data: unknown; error: unknown };
 let channelHandlers: ((payload: any) => void)[];
 
+let lastQuery: any = null;
 function makeQuery() {
   const q: any = {};
   q.select = vi.fn(() => q);
+  q.or = vi.fn(() => q);
   q.in = vi.fn(() => q);
   q.gte = vi.fn(() => q);
   q.order = vi.fn(() => q);
@@ -96,6 +98,7 @@ function makeQuery() {
   q.single = vi.fn(() => Promise.resolve(loopsResponse));
   q.maybeSingle = vi.fn(() => Promise.resolve(profilesResponse));
   q.then = (resolve: any, reject: any) => Promise.resolve(loopsResponse).then(resolve, reject);
+  lastQuery = q;
   return q;
 }
 
@@ -187,6 +190,11 @@ describe("useLoopDirectory", () => {
       expect(result.current.activeLoops.map((loop) => loop.id)).toEqual(["future", "mine"]);
     });
     expect(result.current.activeLoops[0].member_count).toBe(3);
+    // Creator reg_no is not part of the feed payload anymore.
+    expect(result.current.activeLoops[0].creator?.reg_no).toBeUndefined();
+    expect(lastQuery.select).toHaveBeenCalledWith(
+      expect.not.stringContaining("reg_no")
+    );
     expect(localStorage.getItem("loop_active_loops_cache")).toContain("future");
     expect(mocks.preloadAvatars).toHaveBeenCalled();
   });
@@ -268,11 +276,15 @@ describe("useLoopDirectory", () => {
     const updater = stableSetUnreadLoopIds.mock.calls.at(-1)![0] as (prev: string[]) => string[];
     expect(typeof updater).toBe("function");
     expect(updater(["existing"])).toEqual(["existing", "loop-x"]);
-    // Sender name resolved via the dedup path + destination falls back when loop unknown.
+    // Lock-screen safe: generic text only — no sender name, no message body.
     expect(mocks.sendLocalNotification).toHaveBeenCalledWith(
-      "Asha (to your ride)",
-      expect.objectContaining({ tag: "loop-msg-loop-x" })
+      "New message in your ride chat",
+      expect.objectContaining({ body: "Open LOOP to read it.", tag: "loop-msg-loop-x" }),
+      "user-1"
     );
+    const notifArgs = JSON.stringify(mocks.sendLocalNotification.mock.calls);
+    expect(notifArgs).not.toContain("Asha");
+    expect(notifArgs).not.toContain("bus leaves in 5");
   });
 
   it("does not badge the chat the user is currently viewing", async () => {
@@ -355,5 +367,73 @@ describe("useLoopDirectory", () => {
   it("reconciles unread with the server once memberships resolve", async () => {
     renderDirectory();
     await waitFor(() => expect(stableReconcileUnread).toHaveBeenCalled());
+  });
+
+  it("searchLoops returns ok status and expands campus aliases server-side", async () => {
+    loopsResponse = { data: [makeLoop({ id: "hit" })], error: null };
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+
+    let res: Awaited<ReturnType<typeof result.current.searchLoops>> | undefined;
+    await act(async () => {
+      res = await result.current.searchLoops('bza*"');
+    });
+    expect(res?.status).toBe("ok");
+    expect(res?.loops.map((l) => l.id)).toEqual(["hit"]);
+    const orFilter = lastQuery.or.mock.calls.at(-1)[0] as string;
+    expect(orFilter).toContain("destination.ilike.%Vijayawada Railway Station%");
+    expect(orFilter).toContain("start_point.ilike.%bza%");
+    expect(orFilter).not.toContain("*");
+    expect(orFilter).not.toContain('"');
+    expect(lastQuery.select).toHaveBeenCalledWith(expect.not.stringContaining("reg_no"));
+    expect(lastQuery.limit).toHaveBeenCalledWith(50);
+  });
+
+  it("searchLoops reports truncated when the 50-row limit is hit", async () => {
+    loopsResponse = {
+      data: Array.from({ length: 50 }, (_, i) => makeLoop({ id: `hit-${i}` })),
+      error: null,
+    };
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+    let res: Awaited<ReturnType<typeof result.current.searchLoops>> | undefined;
+    await act(async () => {
+      res = await result.current.searchLoops("vijayawada");
+    });
+    expect(res?.status).toBe("truncated");
+    expect(res?.loops).toHaveLength(50);
+  });
+
+  it("searchLoops reports error distinctly from no matches", async () => {
+    loopsResponse = { data: [], error: { message: "boom" } };
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+    let res: Awaited<ReturnType<typeof result.current.searchLoops>> | undefined;
+    await act(async () => {
+      res = await result.current.searchLoops("vijayawada");
+    });
+    expect(res).toEqual({ loops: [], status: "error" });
+  });
+
+  it("cold-start cache drops departed/cancelled rides and legacy reg_no", async () => {
+    const cached = [
+      makeLoop({ id: "still-live" }),
+      makeLoop({
+        id: "departed",
+        departure_time: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+      }),
+      makeLoop({ id: "cancelled", status: "cancelled" }),
+    ];
+    localStorage.setItem(
+      "loop_active_loops_cache",
+      JSON.stringify({ __owner: "user-1", v: cached, savedAt: Date.now() - 3600000 })
+    );
+    // Feed fetch hangs/fails so only the cache is on screen.
+    loopsResponse = { data: [], error: { message: "offline" } };
+    const { result } = renderDirectory();
+    expect(result.current.activeLoops.map((l) => l.id)).toEqual(["still-live"]);
+    expect(result.current.activeLoops[0].creator?.reg_no).toBeUndefined();
+    expect(result.current.loopsCacheSavedAt).toBeLessThan(Date.now());
+    expect(result.current.lastLoopsFetchAt).toBeNull();
   });
 });

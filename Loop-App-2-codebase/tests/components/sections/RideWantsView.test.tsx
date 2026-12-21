@@ -6,6 +6,14 @@ import RideWantsView, { formatDepartDateLabel, formatTimeLabel } from "@/compone
 import * as rideWantsLib from "@/lib/rideWants";
 import { toast } from "@/components/ui/NativeToast";
 
+// Within the DB's 60-day advance bound, whenever the suite runs.
+const FUTURE_DATE = (() => {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+})();
+
 const mockSetView = vi.fn();
 const mockSetCreatePrefill = vi.fn();
 const mockSetPendingAction = vi.fn();
@@ -140,7 +148,7 @@ describe("RideWantsView Component", () => {
 
     // Select travel date
     const dateInput = screen.getByLabelText("Travel date");
-    fireEvent.change(dateInput, { target: { value: "2028-10-25" } });
+    fireEvent.change(dateInput, { target: { value: FUTURE_DATE } });
 
     // Submit form
     const submitBtn = screen.getByTestId("post-want-btn");
@@ -150,7 +158,7 @@ describe("RideWantsView Component", () => {
       expect(postSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           destination: "Airport",
-          departDate: "2028-10-25",
+          departDate: FUTURE_DATE,
           note: "Flight at 6 PM",
         })
       );
@@ -164,7 +172,7 @@ describe("RideWantsView Component", () => {
     const mockData = [
       {
         destination_key: "vijayawada",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 1,
         has_mine: true,
         first_depart_time: null,
@@ -191,7 +199,7 @@ describe("RideWantsView Component", () => {
     const mockData = [
       {
         destination_key: "guntur",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 1,
         has_mine: false,
         first_depart_time: null,
@@ -215,7 +223,7 @@ describe("RideWantsView Component", () => {
     vi.spyOn(rideWantsLib, "fetchRideWants")
       .mockResolvedValueOnce({
         data: [
-          { destination_key: "vijayawada", depart_date: "2028-10-25", intent_count: 2, has_mine: true, is_creator: false, first_depart_time: null },
+          { destination_key: "vijayawada", depart_date: FUTURE_DATE, intent_count: 2, has_mine: true, is_creator: false, first_depart_time: null },
         ],
         error: null,
       })
@@ -230,16 +238,16 @@ describe("RideWantsView Component", () => {
     fireEvent.click(meTooBtn);
 
     await waitFor(() => {
-      expect(undoSpy).toHaveBeenCalledWith({ destination: "vijayawada", departDate: "2028-10-25" });
+      expect(undoSpy).toHaveBeenCalledWith({ destination: "vijayawada", departDate: FUTURE_DATE });
       expect(toast.success).toHaveBeenCalledWith("Removed from co-traveller group");
     });
   });
 
-  it("renders 'Delete' button for the ride creator and calls removeRideWant on click", async () => {
+  it("renders 'Delete' button for the solo ride creator and calls removeRideWant on click", async () => {
     vi.spyOn(rideWantsLib, "fetchRideWants")
       .mockResolvedValueOnce({
         data: [
-          { destination_key: "vijayawada", depart_date: "2028-10-25", intent_count: 3, has_mine: true, is_creator: true, first_depart_time: null },
+          { destination_key: "vijayawada", depart_date: FUTURE_DATE, intent_count: 1, has_mine: true, is_creator: true, first_depart_time: null },
         ],
         error: null,
       })
@@ -255,16 +263,53 @@ describe("RideWantsView Component", () => {
     fireEvent.click(meTooBtn);
 
     await waitFor(() => {
-      expect(undoSpy).toHaveBeenCalledWith({ destination: "vijayawada", departDate: "2028-10-25" });
+      expect(undoSpy).toHaveBeenCalledWith({ destination: "vijayawada", departDate: FUTURE_DATE });
       expect(toast.success).toHaveBeenCalledWith("Ride plan deleted");
     });
+  });
+
+
+  it("disables creator Delete once others joined, renders the board note and top-20 disclosure", async () => {
+    vi.spyOn(rideWantsLib, "fetchRideWants").mockResolvedValue({
+      data: [
+        {
+          destination_key: "vijayawada",
+          depart_date: FUTURE_DATE,
+          intent_count: 3,
+          has_mine: true,
+          is_creator: true,
+          first_depart_time: null,
+          note: "Train at 6, split a cab",
+        },
+      ],
+      error: null,
+    });
+    const undoSpy = vi.spyOn(rideWantsLib, "removeRideWant").mockResolvedValue({ ok: true, error: null });
+
+    render(<RideWantsView />);
+
+    await waitFor(() => expect(screen.getByTestId("me-too-btn")).toBeInTheDocument());
+    const deleteBtn = screen.getByTestId("me-too-btn");
+    expect(deleteBtn).toHaveTextContent("Delete");
+    expect(deleteBtn).toBeDisabled();
+    expect(deleteBtn).toHaveAttribute(
+      "aria-label",
+      "Delete unavailable — others have joined your ride plan"
+    );
+    fireEvent.click(deleteBtn);
+    expect(undoSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(/others have joined this plan, so it can't be deleted/i)).toBeInTheDocument();
+    expect(screen.getByTestId("ride-want-note")).toHaveTextContent("Train at 6, split a cab");
+    expect(
+      screen.getByText("Showing the 20 most-wanted routes; your own posts always show.")
+    ).toBeInTheDocument();
   });
 
   it("renders aggregate demand cards with 'Me too!' button", async () => {
     const mockData = [
       {
         destination_key: "vijayawada railway station",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 3,
         has_mine: false,
         first_depart_time: "18:30:00",
@@ -273,7 +318,7 @@ describe("RideWantsView Component", () => {
     const joinedData = [
       {
         destination_key: "vijayawada railway station",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 4,
         has_mine: true,
         is_creator: false,
@@ -300,7 +345,7 @@ describe("RideWantsView Component", () => {
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith({
         destination: "vijayawada railway station",
-        departDate: "2028-10-25",
+        departDate: FUTURE_DATE,
       });
       expect(toast.success).toHaveBeenCalledWith(
         expect.stringContaining("Your plan is added")
@@ -315,7 +360,7 @@ describe("RideWantsView Component", () => {
     const mockData = [
       {
         destination_key: "vijayawada railway station",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 5,
         has_mine: true,
         first_depart_time: "18:05:00",
@@ -334,7 +379,7 @@ describe("RideWantsView Component", () => {
 
     expect(mockSetCreatePrefill).toHaveBeenCalledWith({
       destination: "Vijayawada Railway Station",
-      travelDate: "2028-10-25",
+      travelDate: FUTURE_DATE,
       departTime: "18:05:00",
     });
     expect(mockSetView).toHaveBeenCalledWith("create");
@@ -344,7 +389,7 @@ describe("RideWantsView Component", () => {
     const mockData = [
       {
         destination_key: "guntur",
-        depart_date: "2028-10-25",
+        depart_date: FUTURE_DATE,
         intent_count: 4,
         has_mine: false,
         first_depart_time: "07:30:00",
@@ -365,7 +410,7 @@ describe("RideWantsView Component", () => {
 
     expect(mockSetPendingAction).toHaveBeenCalledWith({
       type: "create",
-      prefill: { destination: "Guntur", depart_date: "2028-10-25", depart_time: "07:30:00" },
+      prefill: { destination: "Guntur", depart_date: FUTURE_DATE, depart_time: "07:30:00" },
     });
     expect(mockSetShowGenderSelect).toHaveBeenCalledWith(true);
 
@@ -395,6 +440,13 @@ describe("RideWantsView Component", () => {
       const dateInput = screen.getByLabelText("Travel date") as HTMLInputElement;
       expect(dateInput).toBeInTheDocument();
       expect(dateInput.type).toBe("date");
+      // DB bound: at most 60 days ahead.
+      const maxDate = new Date();
+      maxDate.setDate(maxDate.getDate() + 60);
+      const pad = (n: number) => String(n).padStart(2, "0");
+      expect(dateInput.max).toBe(
+        `${maxDate.getFullYear()}-${pad(maxDate.getMonth() + 1)}-${pad(maxDate.getDate())}`
+      );
       expect(screen.getByText("Pick a date")).toBeInTheDocument();
 
       // Change date
@@ -461,7 +513,7 @@ describe("RideWantsView Component", () => {
       fireEvent.change(destInput, { target: { value: "Airport" } });
 
       const dateInput = screen.getByLabelText("Travel date");
-      fireEvent.change(dateInput, { target: { value: "2028-10-25" } });
+      fireEvent.change(dateInput, { target: { value: FUTURE_DATE } });
 
       const timeInput = screen.getByLabelText("Travel time");
       fireEvent.change(timeInput, { target: { value: "14:15" } });
@@ -473,7 +525,7 @@ describe("RideWantsView Component", () => {
         expect(postSpy).toHaveBeenCalledWith(
           expect.objectContaining({
             destination: "Airport",
-            departDate: "2028-10-25",
+            departDate: FUTURE_DATE,
             departTime: "14:15",
           })
         );

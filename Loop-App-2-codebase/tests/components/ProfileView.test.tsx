@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import ProfileView from '@/components/sections/ProfileView';
+import ProfileView, { extractOwnAvatarObjectPath } from '@/components/sections/ProfileView';
 
 const mockUseLoop = vi.fn();
 
@@ -18,6 +18,33 @@ vi.mock('@/components/ui/NativeToast', () => ({
   },
 }));
 
+const profileMocks = vi.hoisted(() => ({
+  notifOn: false,
+  unsubscribe: vi.fn(),
+  storageRemove: vi.fn(),
+}));
+
+vi.mock('@/lib/notifications', () => ({
+  getNotificationPermission: vi.fn(() => 'granted'),
+  getNotificationState: vi.fn(async () => ({ enabled: profileMocks.notifOn })),
+  setNotificationEnabled: vi.fn(),
+  requestNotificationPermission: vi.fn(async () => ({ granted: true })),
+  subscribeToPushNotifications: vi.fn(async () => ({ success: true })),
+  unsubscribeFromPushNotifications: (...args: any[]) => profileMocks.unsubscribe(...args),
+  sendLocalNotification: vi.fn(async () => true),
+}));
+
+vi.mock('@/lib/imageOptimization', () => ({
+  compressAvatarImage: vi.fn(async () => ({
+    file: new File(['x'], 'avatar.webp', { type: 'image/webp' }),
+    previewUrl: 'blob:preview',
+    fileExt: 'webp',
+    contentType: 'image/webp',
+  })),
+  preloadAvatars: vi.fn(),
+  avatarLoadedCache: new Set<string>(),
+}));
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -29,7 +56,13 @@ vi.mock('@/lib/supabase', () => ({
     storage: {
       from: vi.fn(() => ({
         upload: vi.fn().mockResolvedValue({ data: {}, error: null }),
-        getPublicUrl: vi.fn().mockReturnValue({ data: { publicUrl: 'https://example.com/avatar.webp' } }),
+        getPublicUrl: vi.fn().mockReturnValue({
+          data: {
+            publicUrl:
+              'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-999.webp',
+          },
+        }),
+        remove: (...args: any[]) => profileMocks.storageRemove(...args),
       })),
     },
   },
@@ -63,6 +96,9 @@ const defaultContext = {
 describe('ProfileView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    profileMocks.notifOn = false;
+    profileMocks.unsubscribe.mockResolvedValue({ success: true, stillSubscribed: false });
+    profileMocks.storageRemove.mockResolvedValue({ data: [], error: null });
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
@@ -130,5 +166,59 @@ describe('ProfileView Component', () => {
     fireEvent.click(cancelBtn);
 
     expect(screen.queryByText('Delete Account?')).not.toBeInTheDocument();
+  });
+
+  it('extractOwnAvatarObjectPath only accepts own-prefix avatars-bucket URLs', () => {
+    const base = 'https://mock.supabase.co/storage/v1/object/public/avatars/';
+    expect(extractOwnAvatarObjectPath(`${base}user-1-123.webp`, 'user-1')).toBe('user-1-123.webp');
+    expect(extractOwnAvatarObjectPath(`${base}user-1/pic.webp`, 'user-1')).toBe('user-1/pic.webp');
+    expect(extractOwnAvatarObjectPath(`${base}user-2-123.webp`, 'user-1')).toBeNull();
+    expect(extractOwnAvatarObjectPath('https://example.com/avatar.webp', 'user-1')).toBeNull();
+    expect(extractOwnAvatarObjectPath(null, 'user-1')).toBeNull();
+  });
+
+  it('replacing the avatar deletes the old object via the Storage API', async () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      profile: {
+        ...defaultContext.profile,
+        avatar_url:
+          'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-111.webp',
+      },
+    });
+    const { container } = render(<ProfileView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /edit profile/i }));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(fileInput).toBeTruthy();
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['x'], 'photo.jpg', { type: 'image/jpeg' })] },
+    });
+
+    await waitFor(() => {
+      expect(defaultContext.updateProfile).toHaveBeenCalledWith({
+        avatar_url:
+          'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-999.webp',
+      });
+      expect(profileMocks.storageRemove).toHaveBeenCalledWith(['user-1-111.webp']);
+    });
+  });
+
+  it('toggle-off failure keeps notifications ON instead of lying', async () => {
+    profileMocks.notifOn = true;
+    profileMocks.unsubscribe.mockResolvedValue({
+      success: false,
+      error: 'unsubscribe_refused',
+      stillSubscribed: true,
+    });
+    render(<ProfileView />);
+
+    const toggle = await screen.findByRole('switch', { name: /enable notifications/i });
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(profileMocks.unsubscribe).toHaveBeenCalledWith('user-1'));
+    // Still ON: the device is still subscribed.
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
   });
 });

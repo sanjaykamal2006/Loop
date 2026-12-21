@@ -59,16 +59,25 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = createClient<Database>(supabaseUrl, supabaseServiceKey);
 
-    // Fetch counts in parallel
-    const [usersRes, loopsRes, activeLoopsRes, messagesRes, membersRes] = await Promise.all([
-      supabase.from('profiles').select('*', { count: 'exact', head: true }),
-      supabase.from('loops').select('*', { count: 'exact', head: true }),
-      supabase.from('loops').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-      supabase.from('messages').select('*', { count: 'exact', head: true }),
-      supabase.from('loop_members').select('*', { count: 'exact', head: true }),
-    ]);
+    // Fetch real counts in parallel. "Live" rides are every status a rider
+    // can still see/join — counting only status='active' (the old code)
+    // missed most live rides, which sit in 'open'.
+    const LIVE_STATUSES = ['open', 'started', 'active', 'in_progress'] as const;
+    const countOf = <T extends 'profiles' | 'loops' | 'messages' | 'loop_members'>(table: T) =>
+      supabase.from(table).select('*', { count: 'exact', head: true });
 
-    const failed = [usersRes, loopsRes, activeLoopsRes, messagesRes, membersRes].find((r) => r.error);
+    const [usersRes, loopsRes, liveLoopsRes, messagesRes, membersRes, ...byStatusRes] =
+      await Promise.all([
+        countOf('profiles'),
+        countOf('loops'),
+        countOf('loops').in('status', [...LIVE_STATUSES]),
+        countOf('messages'),
+        countOf('loop_members'),
+        ...LIVE_STATUSES.map((status) => countOf('loops').eq('status', status)),
+      ]);
+
+    const allRes = [usersRes, loopsRes, liveLoopsRes, messagesRes, membersRes, ...byStatusRes];
+    const failed = allRes.find((r) => r.error);
     if (failed?.error) {
       logger.error('admin/stats: count query failed:', failed.error.message);
       return NextResponse.json({ error: 'Upstream query failed' }, { status: 502, headers: NO_STORE });
@@ -76,50 +85,41 @@ export async function GET(request: NextRequest) {
 
     const totalUsers = usersRes.count || 0;
     const totalLoops = loopsRes.count || 0;
-    const activeLoops = activeLoopsRes.count || 0;
+    const liveLoops = liveLoopsRes.count || 0;
     const totalMessages = messagesRes.count || 0;
     const totalMembers = membersRes.count || 0;
+    const loopsByStatus = Object.fromEntries(
+      LIVE_STATUSES.map((status, i) => [status, byStatusRes[i]?.count || 0])
+    );
 
-    // Estimate database size (rough: ~1KB per row average)
-    const estimatedRows = totalUsers + totalLoops + totalMessages + totalMembers;
-    const estimatedSizeMB = Math.round((estimatedRows * 1024) / (1024 * 1024) * 100) / 100;
-
-    // Free tier limits
-    const FREE_TIER = {
-      database_mb: 500,
-      storage_gb: 1,
-      bandwidth_gb: 2,
-      realtime_connections: 0, // We use polling now
-      daily_edge_invocations: 500000,
-      monthly_auth_users: 50000,
-    };
-
-    const dbUsagePercent = Math.round((estimatedSizeMB / FREE_TIER.database_mb) * 100 * 100) / 100;
+    // Real counted rows only. This endpoint does not measure database size
+    // (that needs pg_database_size via SQL), so it reports none — the old
+    // rows x 1KB "estimated_size_mb" was invented and is gone.
+    const totalRowsCounted = totalUsers + totalLoops + totalMessages + totalMembers;
 
     return NextResponse.json({
       timestamp: new Date().toISOString(),
       counts: {
         total_users: totalUsers,
         total_loops: totalLoops,
-        active_loops: activeLoops,
+        live_loops: liveLoops,
+        // Deprecated alias: previously (wrongly) counted status='active'
+        // only; now equals live_loops so existing consumers stay correct.
+        active_loops: liveLoops,
+        loops_by_status: loopsByStatus,
         total_messages: totalMessages,
         total_members: totalMembers,
       },
       database: {
-        estimated_rows: estimatedRows,
-        estimated_size_mb: estimatedSizeMB,
-        free_tier_limit_mb: FREE_TIER.database_mb,
-        usage_percent: dbUsagePercent,
+        total_rows_counted: totalRowsCounted,
+        size_mb: null,
+        note: 'Row counts only; database size is not measured by this endpoint.',
       },
       free_tier_status: {
-        database: dbUsagePercent < 80 ? 'healthy' : dbUsagePercent < 95 ? 'warning' : 'critical',
-        realtime: 'healthy (polling mode - 0 connections used)',
-        cleanup: 'auto-delete after 7 days',
-        image_compression: '256px max, 0.70 quality (10-15KB per avatar)',
-      },
-      thresholds: {
-        warning_at_users: Math.floor(FREE_TIER.database_mb * 1024 * 0.8 / 5), // ~80KB per user with messages
-        critical_at_users: Math.floor(FREE_TIER.database_mb * 1024 * 0.95 / 5),
+        database: 'unknown (size not measured here; check Supabase dashboard)',
+        realtime: 'Postgres realtime channels in use; connection count not measured here',
+        cleanup: 'pg_cron expire_old_loops/purge_old_data, with /api/cleanup as fallback trigger',
+        image_compression: '384px max, 0.82 quality',
       },
     }, { headers: NO_STORE });
   } catch (error: unknown) {

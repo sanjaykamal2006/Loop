@@ -12,6 +12,7 @@ import { useAuthSession } from "@/lib/hooks/useAuthSession";
 import { useEmergencySos } from "@/lib/hooks/useEmergencySos";
 import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { UIProvider, useUI } from "@/lib/UIContext";
+import type { SearchLoopsResult } from "@/lib/loopFeed";
 
 export { useUI, UIProvider };
 
@@ -41,6 +42,11 @@ export interface LoopContextValue {
   activeLoops: Loop[];
   chatLoops: Loop[];
   fetchLoops: (force?: boolean) => Promise<void>;
+  searchLoops: (query: string) => Promise<SearchLoopsResult>;
+  lastLoopsFetchAt: number | null;
+  loopsFetchFailed: boolean;
+  /** When the cold-start feed cache snapshot was saved (null = none/legacy). */
+  loopsCacheSavedAt: number | null;
   loadMoreLoops: () => Promise<void>;
   hasMoreLoops: boolean;
   isLoadingMoreLoops: boolean;
@@ -49,7 +55,7 @@ export interface LoopContextValue {
   fetchUserMemberships: (force?: boolean) => Promise<void>;
 
   // Actions
-  registerCreatedLoop: (loop: Loop) => void;
+  registerCreatedLoop: (loop: Loop, opts?: { joined?: boolean }) => void;
   joinLoop: (loop: Loop, profileOverride?: Partial<Profile>) => Promise<void>;
   deleteLoop: (loopId: string) => Promise<void>;
   leaveLoop: (loopId: string) => Promise<void>;
@@ -158,6 +164,10 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
 
   // Fire-and-forget write of "this chat has been read". A badge must never
   // depend on the write succeeding — failures are logged and swallowed.
+  // Client timestamp: PostgREST cannot set last_read_at = now() on the
+  // upsert-conflict path, and there is no mark-read RPC; a skewed device
+  // clock can therefore leave a badge stale until reconcile. Called only
+  // on chat entry, never on ride-details open.
   const persistReadMark = useCallback(
     (loopId: string) => {
       void supabase
@@ -197,19 +207,16 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   const setSelectedLoop = useCallback(
     (loop: Loop | null) => {
       setSelectedLoopState(loop);
-      if (loop?.id) {
-        setUnreadLoopIds((prev) => prev.filter((id) => id !== loop.id));
-        // Every open-chat path funnels through setSelectedLoop — this single
-        // call keeps the server's last-read timestamp mirroring the local clear.
-        persistReadMark(loop.id);
-      }
+      // Deliberately no unread clearing here: selecting a ride (details,
+      // deep link, edit, fare save) is not reading its chat. Badges clear
+      // only when the chat is actually entered (ChatView / chat list).
       if (loop) {
         writeOwnedCache("loop_selected_loop", loop, session.user.id);
       } else {
         writeOwnedCache("loop_selected_loop", null, session.user.id);
       }
     },
-    [session.user.id, persistReadMark]
+    [session.user.id]
   );
 
   const markLoopAsRead = useCallback(
@@ -260,7 +267,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
         (async () => {
           const { data, error } = await supabase
             .from("loops")
-            .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+            .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
             .eq("id", deepLoopId)
             .single();
 
@@ -285,7 +292,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
                 .maybeSingle();
 
               if (userProfile && userProfile.gender && userProfile.gender !== "female") {
-                toast.error("This ride is restricted to female students only.");
+                toast.error("This ride is female-only (self-reported gender).");
                 setViewState("home");
                 window.history.replaceState({ view: "home" }, "", window.location.pathname);
                 return;
@@ -294,6 +301,12 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
 
             const formatted: Loop = {
               ...data,
+              creator: data.creator
+                ? {
+                    display_name: (data.creator as { display_name?: string | null }).display_name,
+                    avatar_url: (data.creator as { avatar_url?: string | null }).avatar_url,
+                  }
+                : data.creator,
               creator_id: data.creator_id || "",
               departure_time: data.departure_time || "",
               created_at: data.created_at || "",
@@ -343,6 +356,10 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     pendingAction,
     setPendingAction,
     fetchLoops,
+    searchLoops,
+    lastLoopsFetchAt,
+    loopsFetchFailed,
+    loopsCacheSavedAt,
     fetchUserMemberships,
     registerCreatedLoop,
     joinLoop,
@@ -406,6 +423,10 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     activeLoops,
     chatLoops,
     fetchLoops,
+    searchLoops,
+    lastLoopsFetchAt,
+    loopsFetchFailed,
+    loopsCacheSavedAt,
     loadMoreLoops,
     hasMoreLoops,
     isLoadingMoreLoops,
@@ -456,7 +477,8 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   }),
     [
       session, view, setView, selectedLoop, setSelectedLoop, theme, themeTransition, toggleTheme, setTheme,
-      profile, isProfileLoaded, updateProfile, handleSignOut, activeLoops, chatLoops, fetchLoops, loadMoreLoops, hasMoreLoops, isLoadingMoreLoops,
+      profile, isProfileLoaded, updateProfile, handleSignOut, activeLoops, chatLoops, fetchLoops, searchLoops,
+      lastLoopsFetchAt, loopsFetchFailed, loopsCacheSavedAt, loadMoreLoops, hasMoreLoops, isLoadingMoreLoops,
       userJoinedLoops, userLoops, fetchUserMemberships, registerCreatedLoop, joinLoop, deleteLoop,
       leaveLoop, isJoining, isDeleting, showGenderSelect, setShowGenderSelect, pendingAction,
       setPendingAction, formatTime, chatSource, setChatSource, unreadLoopIds, markLoopAsRead,

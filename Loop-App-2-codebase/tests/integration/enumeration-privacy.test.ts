@@ -11,7 +11,8 @@ import postgres from "postgres";
  *      cancelled rides confer none. Live-ride hosts stay visible.
  *   3. profiles.phone_number cannot be written back (legacy column forced
  *      NULL); the legitimate profile_contacts flow still works.
- *   4. avatar_url must be https; display_name must be non-empty.
+ *   4. avatar_url must be an own-storage public avatars URL (20261118);
+ *      display_name must be non-empty.
  *
  * All mutations happen inside a transaction that is always rolled back.
  * Skipped automatically when TEST_DATABASE_URL is not set (local dev).
@@ -170,7 +171,18 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
             if (err.message === "SHOULD_HAVE_REJECTED_HTTP_AVATAR") throw err;
           });
 
-        await tx`UPDATE public.profiles SET avatar_url = 'https://example.com/a.png' WHERE id = ${rider}`;
+        // Arbitrary https URLs are rejected too (20261118): only the
+        // own-storage public avatars shape is accepted.
+        await tx
+          .savepoint(async (sp) => {
+            await sp`UPDATE public.profiles SET avatar_url = 'https://example.com/a.png' WHERE id = ${rider}`;
+            throw new Error("SHOULD_HAVE_REJECTED_EXTERNAL_AVATAR");
+          })
+          .catch((err) => {
+            if (err.message === "SHOULD_HAVE_REJECTED_EXTERNAL_AVATAR") throw err;
+          });
+
+        await tx`UPDATE public.profiles SET avatar_url = 'https://example.supabase.co/storage/v1/object/public/avatars/rider-1.webp' WHERE id = ${rider}`;
 
         await tx
           .savepoint(async (sp) => {

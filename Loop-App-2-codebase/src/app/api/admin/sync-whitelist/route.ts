@@ -18,7 +18,9 @@ function safeCompare(a: string, b: string): boolean {
  *
  * Security controls:
  * 1. POST only (GET rejected with 405 Method Not Allowed)
- * 2. Mandatory Bearer Authorization header matching CRON_SECRET or SUPABASE_SERVICE_ROLE_KEY
+ * 2. Mandatory Bearer Authorization header matching CRON_SECRET; the
+ *    service-role key is accepted only while CRON_SECRET is unset, so
+ *    setting the dedicated secret retires the powerful key from cron use
  * 3. No secrets in URL query parameters
  * 4. PII protection: Returns only status and count, no raw email dumps
  */

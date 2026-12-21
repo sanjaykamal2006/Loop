@@ -36,7 +36,7 @@ export default function TermsOfServicePage() {
             Terms of Service
           </h1>
           <p className="text-zinc-400 text-sm">
-            Last Updated: September 9, 2026 • Effective Date: Immediate
+            Last Updated: December 21, 2026 • Effective Date: Immediate
           </p>
         </div>
 
@@ -44,7 +44,7 @@ export default function TermsOfServicePage() {
         <section className="p-5 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
           <h2 className="text-base font-bold text-[#FFC554]">1. Platform Nature & Non-Commercial Purpose</h2>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            LOOP is a peer-to-peer digital coordination bulletin and chat tool built specifically for college students and local campus commuters. 
+            LOOP is a peer-to-peer digital coordination bulletin and chat tool for people with VIT-AP institutional email accounts (students and faculty) plus a small number of approved whitelist addresses. Loop does not verify age, gender, registration numbers, or student status against university records, and has no age check; it is intended for adults, and if you are under 18 you should not use it. 
             <strong className="text-white"> LOOP is NOT a transportation network company, commercial taxi service, or motor vehicle carrier.</strong> LOOP does not own, lease, or operate vehicles, nor does it employ or contract drivers. All ride coordination is strictly voluntary, private, and peer-to-peer.
           </p>
         </section>
@@ -58,7 +58,7 @@ export default function TermsOfServicePage() {
             <h2>2. Cost Sharing & Fare Splitting</h2>
           </div>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            Any monetary amounts referenced in the app (such as estimated fares or split fares) represent purely shared out-of-pocket expenses (e.g. shared auto-rickshaw fares, metered cab fares, fuel, or toll fees) divided equally among passengers. Under no circumstances may any user generate commercial profit or charge commercial fares through LOOP.
+            Any monetary amounts referenced in the app are estimates of shared out-of-pocket expenses (e.g. shared auto-rickshaw fares, metered cab fares, fuel, or toll fees). The split shown is an exact whole-rupee allocation of the estimate among the riders (for example ₹100 among 3 riders is shown as ₹34 + ₹33 + ₹33, not three equal amounts), and the actual fare may differ. Loop does not collect, track, or settle payments. No user may generate commercial profit or charge commercial fares through LOOP.
           </p>
         </section>
 
@@ -74,9 +74,11 @@ export default function TermsOfServicePage() {
             By using LOOP, you agree to:
           </p>
           <ul className="text-sm text-zinc-400 space-y-2 list-disc pl-5 leading-relaxed">
-            <li>Treat all students, co-passengers, and drivers with courtesy and mutual respect.</li>
+            <li>Treat all members, co-passengers, and drivers with courtesy and mutual respect.</li>
             <li>Abide by campus safety codes, traffic regulations, and passenger limits.</li>
-            <li>Respect the "Female Only" filter: users who do not identify as female must never attempt to bypass or join designated female-only loops.</li>
+            <li>Respect the "Female Only" filter, which relies on self-reported gender that Loop does not verify (female-only means self-reported female): do not misreport your gender or attempt to bypass or join designated female-only loops you are not eligible for.</li>
+            <li>Hosts may remove a member from their ride. Removal bans that member from that ride: they cannot rejoin it unless the host lifts the ban (unban). The ban is recorded, and the banned member can see their own ban record. Cancelled or ended rides cannot be reopened.</li>
+            <li>Visibility: while a ride is live, the host&apos;s profile fields (name, avatar, gender, registration number, bio) are visible to all signed-in users (female-only rides only to users whose self-reported gender is female); other members&apos; profile fields are visible to co-members, ending 7 days after the ride ends or its status last changes; on the expected-fares board only name and avatar are shown; phone numbers are visible to co-members only from 48 hours before departure through the ride window. Emergency contacts and trusted drivers you save are owner-only, and an SOS message you send includes the ride host&apos;s name and registration number.</li>
             <li>Never use the platform for unlawful purposes, harassment, hate speech, reckless driving, or spamming.</li>
           </ul>
         </section>
@@ -88,7 +90,7 @@ export default function TermsOfServicePage() {
             <h2>4. Limitation of Liability & Assumption of Risk</h2>
           </div>
           <p className="text-xs text-zinc-300 leading-relaxed">
-            Users participate in coordinated rides entirely at their own independent discretion and risk. Neither the creator of LOOP, VIT-AP University, nor any platform operators shall be held liable for any bodily injury, vehicle accidents, delays, property damage, missed trains or flights, interpersonal disputes, or third-party actions occurring prior to, during, or subsequent to a coordinated ride.
+            Users participate in coordinated rides at their own discretion and risk. Loop does not monitor rides, verify members or drivers, guarantee seats, or guarantee delivery of notifications (the host join alert is best-effort). To the extent permitted by law, neither the creator of LOOP nor any platform operators shall be held liable for bodily injury, vehicle accidents, delays, property damage, missed trains or flights, interpersonal disputes, or third-party actions occurring prior to, during, or subsequent to a coordinated ride.
           </p>
         </section>
 
@@ -101,7 +103,7 @@ export default function TermsOfServicePage() {
             <h2>5. Account Management & Termination</h2>
           </div>
           <p className="text-sm text-zinc-300 leading-relaxed">
-            We reserve the right to suspend or terminate accounts that violate community rules, misrepresent their identity, or engage in suspicious or harmful activities. Users may voluntarily close and permanently delete their account at any time via the in-app settings.
+            We reserve the right to suspend or terminate accounts that violate community rules, misrepresent themselves, or engage in harmful activities. This is a reserved right, not a promise: Loop does not monitor all content and does not guarantee action on every report. Users may delete their account at any time via Profile → Delete Account; deletion erases the profile, memberships, contacts, avatar (deleted via the Storage API; the avatar bucket is public while an object exists, and service-worker-cached copies on other devices may persist), and login, scrubs sent messages, and clears Loop&apos;s localStorage caches on that device (service-worker Cache Storage is not cleared). A hosted ride&apos;s route, time, and fare estimate and scrubbed message placeholders remain until rides are purged 7 days after the scheduled departure (cancelled rides are kept until departure + 7 days; expired ride-wants are purged and expected-fare posts after 30 days, by scheduled jobs — a mechanism, not a guarantee), and backups and logs are not erased. See the Privacy Policy for the full data inventory and your DPDP rights, including nomination and withdrawing push consent separately in Profile.
           </p>
         </section>
 

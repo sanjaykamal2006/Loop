@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ArrowLeft, Share2, Edit3, Repeat, ShieldAlert, Trash2, LogOut as LeaveIcon } from "lucide-react";
+import { ArrowLeft, Share2, Edit3, Repeat, ShieldAlert, Trash2, LogOut as LeaveIcon, MessageSquare } from "lucide-react";
 import type { Loop, ThemeClasses } from "@/lib/types";
 
 interface RideActionButtonsProps {
@@ -52,6 +52,22 @@ export function RideActionButtons({
   if (isPast) {
     return (
       <div className="flex flex-col gap-2 pt-1">
+        {(isJoined || isCreator) && (
+          <button
+            type="button"
+            onClick={onEnterChat}
+            className={`w-full py-3.5 ${
+              isPaper
+                ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+                : isDark
+                ? "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/15"
+                : "bg-[#881337] text-white shadow-lg shadow-[#881337]/20"
+            } rounded-[22px] text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-transform flex items-center justify-center gap-2 shadow-sm cursor-pointer`}
+          >
+            <MessageSquare size={16} />
+            View Chat (Read-Only)
+          </button>
+        )}
         <button
           type="button"
           onClick={onBackToHistory}
@@ -70,7 +86,7 @@ export function RideActionButtons({
     <div className="flex flex-col gap-2 pt-1">
       {loop.is_female_only && !isJoined && (
         <p className="text-[10px] text-center text-pink-400 font-bold px-2 py-0.5">
-          Female-Only Ride: Based on self-reported gender at signup. Not independently verified.
+          Female-Only Ride: Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
         </p>
       )}
 

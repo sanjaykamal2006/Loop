@@ -7,16 +7,27 @@ import type { Session } from "@supabase/supabase-js";
 import type { View, Loop, Profile } from "@/lib/types";
 import { preloadAvatars } from "@/lib/imageOptimization";
 import { registerServiceWorker, sendLocalNotification } from "@/lib/notifications";
-import { readOwnedCache, writeOwnedCache } from "@/lib/storage";
-import { getProfileDisplayName } from "@/lib/profileNameCache";
+import { readOwnedCacheWithMeta, writeOwnedCache } from "@/lib/storage";
 import type { Database } from "@/lib/database.types";
 import { useLoopMemberships } from "./useLoopMemberships";
-import { LOOP_FEED_PAGE_SIZE, feedHasMore, mergeChatLoops, mergeLoopPages } from "@/lib/loopFeed";
+import {
+  LOOP_FEED_PAGE_SIZE,
+  LOOP_SEARCH_LIMIT,
+  expandSearchTerms,
+  feedHasMore,
+  filterCachedLoops,
+  mergeChatLoops,
+  mergeLoopPages,
+  sanitizeSearchTerm,
+  type SearchLoopsResult,
+} from "@/lib/loopFeed";
 
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 type LoopQueryResult = LoopRow & {
-  creator?: { display_name?: string | null; avatar_url?: string | null; reg_no?: string | null } | null;
+  // Creator reg_no is deliberately not selected into feed/search/joined
+  // payloads; roster/profile reads fetch it where it is actually shown.
+  creator?: { display_name?: string | null; avatar_url?: string | null } | null;
   loop_members?: { count: number }[];
 };
 
@@ -53,10 +64,18 @@ export function useLoopDirectory({
   reconcileUnread,
   setCreatePrefill,
 }: UseLoopDirectoryOptions) {
-  const [activeLoops, setActiveLoops] = useState<Loop[]>(() =>
-    // Owner-checked cache: the feed snapshot is private per account.
-    readOwnedCache<Loop[]>("loop_active_loops_cache", session.user.id) ?? []
+  // Cold-start cache: owner-checked (private per account), timestamped,
+  // and filtered so rides that departed/expired/were cancelled since the
+  // snapshot was saved are not presented as live. Until the first
+  // successful fetch (lastLoopsFetchAt), HomeView labels this as saved
+  // data, not live.
+  const [initialCache] = useState(() =>
+    readOwnedCacheWithMeta<Loop[]>("loop_active_loops_cache", session.user.id)
   );
+  const [activeLoops, setActiveLoops] = useState<Loop[]>(() =>
+    filterCachedLoops(initialCache?.value ?? [])
+  );
+  const loopsCacheSavedAt = initialCache?.savedAt ?? null;
 
   // Gender guard & pending actions
   const [showGenderSelect, setShowGenderSelect] = useState(false);
@@ -73,8 +92,15 @@ export function useLoopDirectory({
   }, [selectedLoop]);
 
   const activeLoopsRef = useRef(activeLoops);
+  const cacheWritePrimedRef = useRef(false);
   useEffect(() => {
     activeLoopsRef.current = activeLoops;
+    // Skip the initial mount write: re-saving the restored snapshot would
+    // re-stamp its savedAt to now and disguise how old the data is.
+    if (!cacheWritePrimedRef.current) {
+      cacheWritePrimedRef.current = true;
+      return;
+    }
     writeOwnedCache("loop_active_loops_cache", activeLoops, session.user.id);
   }, [activeLoops, session.user.id]);
 
@@ -89,6 +115,11 @@ export function useLoopDirectory({
   // Joined rides fetched separately by id so chats don't vanish when a
   // joined ride falls outside the feed page or departs >2h ago.
   const [joinedLoopsData, setJoinedLoopsData] = useState<Loop[]>([]);
+  // Stale-data signalling: when the feed last loaded successfully, and
+  // whether the most recent attempt failed. HomeView shows a banner when
+  // data may be out of date instead of presenting cache as live.
+  const [lastLoopsFetchAt, setLastLoopsFetchAt] = useState<number | null>(null);
+  const [loopsFetchFailed, setLoopsFetchFailed] = useState(false);
 
   const formatLoopRows = useCallback(
     (rows: LoopQueryResult[]): Loop[] => {
@@ -107,6 +138,9 @@ export function useLoopDirectory({
           (l) =>
             ({
               ...l,
+              creator: l.creator
+                ? { display_name: l.creator.display_name, avatar_url: l.creator.avatar_url }
+                : l.creator,
               creator_id: l.creator_id || "",
               departure_time: l.departure_time || "",
               created_at: l.created_at || "",
@@ -123,10 +157,13 @@ export function useLoopDirectory({
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("departure_time", twoHoursAgo)
+        // Secondary order by id: equal departure times must not skip or
+        // duplicate rows across pages.
         .order("departure_time", { ascending: true })
+        .order("id", { ascending: true })
         .range(offset, offset + limit - 1);
       if (error || !data) return null;
       return { loops: formatLoopRows(data as unknown as LoopQueryResult[]), returned: data.length };
@@ -145,10 +182,20 @@ export function useLoopDirectory({
       lastFetchLoopsTimeRef.current = now;
 
       try {
-        // Refresh at least one page, or everything already paged in.
-        const limit = Math.max(LOOP_FEED_PAGE_SIZE, loadedFeedCountRef.current);
+        // Refresh at least one page, or everything already paged in —
+        // capped so a long paging session cannot turn every poll into an
+        // unbounded fetch. Anything beyond the cap reloads via Load More.
+        const limit = Math.min(
+          Math.max(LOOP_FEED_PAGE_SIZE, loadedFeedCountRef.current),
+          LOOP_FEED_PAGE_SIZE * 10
+        );
         const page = await fetchLoopsPage(0, limit);
+        if (!page) {
+          setLoopsFetchFailed(true);
+        }
         if (page) {
+          setLastLoopsFetchAt(Date.now());
+          setLoopsFetchFailed(false);
           loadedFeedCountRef.current = page.returned;
           setHasMoreLoops(feedHasMore(page.returned, limit));
           setActiveLoops(page.loops);
@@ -161,6 +208,7 @@ export function useLoopDirectory({
           }
         }
       } catch (err) {
+        setLoopsFetchFailed(true);
         logger.warn("Error fetching loops:", err);
       } finally {
         isFetchingLoopsRef.current = false;
@@ -175,7 +223,12 @@ export function useLoopDirectory({
     setIsLoadingMoreLoops(true);
     try {
       const page = await fetchLoopsPage(loadedFeedCountRef.current, LOOP_FEED_PAGE_SIZE);
+      if (!page) {
+        setLoopsFetchFailed(true);
+      }
       if (page) {
+        setLastLoopsFetchAt(Date.now());
+        setLoopsFetchFailed(false);
         loadedFeedCountRef.current += page.returned;
         setHasMoreLoops(feedHasMore(page.returned));
         setActiveLoops((prev) => mergeLoopPages(prev, page.loops));
@@ -187,6 +240,50 @@ export function useLoopDirectory({
       setIsLoadingMoreLoops(false);
     }
   }, [fetchLoopsPage, hasMoreLoops]);
+
+  /**
+   * Server-side search across live rides the caller can see, not just the
+   * loaded feed page. Matches destination / pickup / purpose / vehicle
+   * type (host name/tag are local-only, matched against the loaded feed
+   * in HomeView). Campus aliases are expanded (bza -> Vijayawada Railway
+   * Station, pnbs -> Vijayawada Bus Stand, ...) and the term is stripped
+   * of PostgREST filter syntax, LIKE wildcards, `*` and quotes so it can
+   * only ever be a plain substring match.
+   *
+   * Returns a status so the UI never claims completeness it does not
+   * have: "error" (search failed — distinct from no matches),
+   * "truncated" (the 50-row limit was hit; more matches may exist), or
+   * "ok".
+   */
+  const searchLoops = useCallback(
+    async (query: string): Promise<SearchLoopsResult> => {
+      const term = sanitizeSearchTerm(query);
+      if (term.length < 2) return { loops: [], status: "ok" };
+      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+      const fields = ["destination", "start_point", "purpose", "vehicle_type"];
+      const orFilter = expandSearchTerms(term)
+        .flatMap((t) => fields.map((f) => `${f}.ilike.%${t}%`))
+        .join(",");
+      const { data, error } = await supabase
+        .from("loops")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .in("status", ["open", "started", "active", "in_progress"])
+        .gte("departure_time", twoHoursAgo)
+        .or(orFilter)
+        .order("departure_time", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(LOOP_SEARCH_LIMIT);
+      if (error || !data) {
+        if (error) logger.warn("Error searching loops:", error);
+        return { loops: [], status: "error" };
+      }
+      return {
+        loops: formatLoopRows(data as unknown as LoopQueryResult[]),
+        status: data.length >= LOOP_SEARCH_LIMIT ? "truncated" : "ok",
+      };
+    },
+    [formatLoopRows]
+  );
 
   // Sub-hook: Memberships & Actions (join, leave, delete, cache)
   const {
@@ -230,16 +327,20 @@ export function useLoopDirectory({
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
         .in("id", ids)
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("expires_at", sevenDaysAgo)
-        .order("departure_time", { ascending: true });
+        .order("departure_time", { ascending: true })
+        .order("id", { ascending: true });
       if (cancelled || error || !data) return;
       const formatted = (data as unknown as LoopQueryResult[]).map(
         (l) =>
           ({
             ...l,
+            creator: l.creator
+              ? { display_name: l.creator.display_name, avatar_url: l.creator.avatar_url }
+              : l.creator,
             creator_id: l.creator_id || "",
             departure_time: l.departure_time || "",
             created_at: l.created_at || "",
@@ -257,7 +358,7 @@ export function useLoopDirectory({
   const chatLoops = mergeChatLoops(activeLoops, joinedLoopsData, userJoinedLoops);
 
   const registerCreatedLoop = useCallback(
-    (newLoop: Loop) => {
+    (newLoop: Loop, opts?: { joined?: boolean }) => {
       setActiveLoops((prev) => {
         const next = prev.some((l) => l.id === newLoop.id)
           ? prev.map((l) => (l.id === newLoop.id ? newLoop : l))
@@ -279,7 +380,7 @@ export function useLoopDirectory({
         }
         return next;
       });
-      setUserJoinedLoops((prev) => {
+      if (opts?.joined !== false) setUserJoinedLoops((prev) => {
         const next = Array.from(new Set([...prev, newLoop.id]));
         userJoinedLoopsRef.current = next;
         if (typeof window !== "undefined" && session?.user?.id) {
@@ -354,13 +455,19 @@ export function useLoopDirectory({
 
             const { data: loopData, error } = await supabase
               .from("loops")
-              .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+              .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
               .eq("id", newLoopId)
               .single();
 
             if (!error && loopData) {
               const formatted: Loop = {
                 ...loopData,
+                creator: loopData.creator
+                  ? {
+                      display_name: (loopData.creator as { display_name?: string | null }).display_name,
+                      avatar_url: (loopData.creator as { avatar_url?: string | null }).avatar_url,
+                    }
+                  : loopData.creator,
                 creator_id: loopData.creator_id || "",
                 departure_time: loopData.departure_time || "",
                 created_at: loopData.created_at || "",
@@ -431,6 +538,15 @@ export function useLoopDirectory({
             const newMember = payload.new as { loop_id?: string; user_id?: string };
             if (!newMember?.loop_id) return;
 
+            if (newMember.user_id === session.user.id) {
+              // Own join/create: local state + refetch own the count.
+              // Incrementing here as well double-counted it.
+              setUserJoinedLoops((prev) =>
+                Array.from(new Set([...prev, newMember.loop_id!]))
+              );
+              return;
+            }
+
             setActiveLoops((prev) =>
               prev.map((l) =>
                 l.id === newMember.loop_id
@@ -445,11 +561,6 @@ export function useLoopDirectory({
               return prev;
             });
 
-            if (newMember.user_id === session.user.id) {
-              setUserJoinedLoops((prev) =>
-                Array.from(new Set([...prev, newMember.loop_id!]))
-              );
-            }
           }
         )
         .on(
@@ -458,6 +569,14 @@ export function useLoopDirectory({
           (payload) => {
             const oldMember = payload.old as { loop_id?: string; user_id?: string };
             if (!oldMember?.loop_id) return;
+
+            if (oldMember.user_id === session.user.id) {
+              // Own leave (or being removed): membership state updates
+              // here; the count is corrected by refetch, not decremented
+              // twice.
+              setUserJoinedLoops((prev) => prev.filter((id) => id !== oldMember.loop_id));
+              return;
+            }
 
             setActiveLoops((prev) =>
               prev.map((l) =>
@@ -473,9 +592,6 @@ export function useLoopDirectory({
               return prev;
             });
 
-            if (oldMember.user_id === session.user.id) {
-              setUserJoinedLoops((prev) => prev.filter((id) => id !== oldMember.loop_id));
-            }
           }
         )
         .on(
@@ -498,21 +614,17 @@ export function useLoopDirectory({
             if (!isCurrentlyInThisChat) {
               setUnreadLoopIds((prev) => Array.from(new Set([...prev, loopId])));
 
-              let senderName = "New message";
-              if (newMsg.user_id) {
-                // Shared TTL cache — the chat-list preview handler fires for
-                // the same event and no longer re-fetches this profile.
-                const fetched = await getProfileDisplayName(newMsg.user_id);
-                if (fetched) senderName = fetched;
-              }
-
-              const matchedLoop = activeLoopsRef.current.find((l) => l.id === loopId);
-              const destination = matchedLoop?.destination || "your ride";
-
-              sendLocalNotification(`${senderName} (to ${destination})`, {
-                body: newMsg.content || "Sent a message",
-                tag: `loop-msg-${loopId}`,
-              });
+              // Lock-screen safe: no message content and no sender name in
+              // the local notification — anyone holding the phone could
+              // read them. Generic text only; details live in the app.
+              sendLocalNotification(
+                "New message in your ride chat",
+                {
+                  body: "Open LOOP to read it.",
+                  tag: `loop-msg-${loopId}`,
+                },
+                session.user.id
+              );
             }
           }
         )
@@ -575,6 +687,10 @@ export function useLoopDirectory({
     activeLoops,
     chatLoops,
     fetchLoops,
+    searchLoops,
+    lastLoopsFetchAt,
+    loopsFetchFailed,
+    loopsCacheSavedAt,
     loadMoreLoops,
     hasMoreLoops,
     isLoadingMoreLoops,

@@ -14,6 +14,12 @@ import {
 } from "@/lib/dateFormatter";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import {
+  ADVANCE_LIMIT_MESSAGE,
+  getMaxTravelDateStr,
+  isDepartureBeyondAdvanceLimit,
+  mapDbConstraintError,
+} from "@/lib/dbBounds";
 
 export interface PrimaryLoopDetails {
   id?: string;
@@ -156,6 +162,9 @@ export default function ReturnTripModal({
     if (returnDeparture.getTime() < Date.now() - 5 * 60 * 1000) {
       return toast.error("Return departure time has already passed");
     }
+    if (isDepartureBeyondAdvanceLimit(returnDeparture)) {
+      return toast.error(ADVANCE_LIMIT_MESSAGE);
+    }
 
     setIsSubmitting(true);
 
@@ -183,7 +192,7 @@ export default function ReturnTripModal({
 
       if (error) {
         logger.error("Failed to create return loop:", error);
-        toast.error("Failed to create return loop. Please try again.");
+        toast.error(mapDbConstraintError(error, "Failed to create return loop. Please try again."));
       } else if (data) {
         await supabase.from("loop_members").insert({
           loop_id: data.id,
@@ -192,11 +201,14 @@ export default function ReturnTripModal({
 
         // Post announcement in outbound loop's chat from the author
         if (primaryLoop.id) {
-          await postChatAnnouncement(
+          const announced = await postChatAnnouncement(
             primaryLoop.id,
             session.user.id,
             `Return trip available! Check it out [return_loop:${data.id}]`
           );
+          if (!announced) {
+            toast.error("Return ride created, but the chat announcement failed — passengers were not notified in chat.");
+          }
         }
 
         toast.success("Return ride created successfully");
@@ -299,6 +311,7 @@ export default function ReturnTripModal({
               ref={dateInputRef}
               type="date"
               min={primaryLoop.travelDate || getLocalTodayStr()}
+              max={getMaxTravelDateStr()}
               value={returnDate}
               onChange={(e) => setReturnDate(e.target.value)}
               className="sr-only"

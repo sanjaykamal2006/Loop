@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import RideDetailsView from '@/components/sections/RideDetailsView';
 import type { Loop } from '@/lib/types';
@@ -11,22 +11,46 @@ vi.mock('@/lib/LoopContext', () => ({
   useLoop: () => mockUseLoop(),
 }));
 
+const db = vi.hoisted(() => ({
+  members: [
+    {
+      user_id: 'user-creator',
+      profiles: { display_name: 'Creator Student', reg_no: '24BCI0001', gender: 'male' },
+    },
+    {
+      user_id: 'passenger-1',
+      profiles: { display_name: 'Passenger One', reg_no: '24BCI0002', gender: 'female' },
+    },
+  ] as unknown[],
+  banned: [] as unknown[],
+  deleteRows: [{ user_id: 'passenger-1' }] as unknown[],
+  fareRows: [{ id: 'loop-100' }] as unknown[],
+}));
+
+vi.mock('@/components/ui/NativeToast', () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn(() => ({
+    from: vi.fn((table: string) => ({
       select: vi.fn(() => ({
-        eq: vi.fn().mockResolvedValue({
-          data: [
-            {
-              id: 'member-1',
-              loop_id: 'loop-100',
-              user_id: 'user-creator',
-              joined_at: new Date().toISOString(),
-              profile: { display_name: 'Creator Student', reg_no: '24BCI0001', gender: 'male' },
-            },
-          ],
-          error: null,
-        }),
+        eq: vi.fn(() =>
+          Promise.resolve({
+            data: table === 'loop_bans' ? db.banned : db.members,
+            error: null,
+          })
+        ),
+      })),
+      delete: vi.fn(() => ({
+        match: vi.fn(() => ({
+          select: vi.fn(() => Promise.resolve({ data: db.deleteRows, error: null })),
+        })),
+      })),
+      update: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          select: vi.fn(() => Promise.resolve({ data: db.fareRows, error: null })),
+        })),
       })),
     })),
     channel: vi.fn(() => ({
@@ -86,6 +110,9 @@ const defaultContext = {
 describe('RideDetailsView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    db.banned = [];
+    db.deleteRows = [{ user_id: 'passenger-1' }];
+    db.fareRows = [{ id: 'loop-100' }];
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
@@ -176,5 +203,88 @@ describe('RideDetailsView Component', () => {
     fireEvent.click(planReturnBtn);
     expect(defaultContext.setCreatePrefill).toHaveBeenCalled();
     expect(defaultContext.setView).toHaveBeenCalledWith('create');
+  });
+
+  it('started ride is in progress, not completed: chat/cancel/fare stay available', async () => {
+    const started = {
+      ...mockLoop,
+      departure_time: new Date(Date.now() - 3600000).toISOString(),
+      expires_at: new Date(Date.now() + 4 * 3600000).toISOString(),
+    };
+    mockUseLoop.mockReturnValue({ ...defaultContext, selectedLoop: started });
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+
+    expect(screen.getByText('Ride in progress')).toBeInTheDocument();
+    expect(screen.queryByText('Ride Completed')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open chat/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete loop/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /set fare/i })).toBeInTheDocument();
+  });
+
+  it('cancelled ride offers read-only chat entry to members', async () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      selectedLoop: { ...mockLoop, status: 'cancelled' },
+    });
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+
+    const chatBtn = screen.getByRole('button', { name: /view chat \(read-only\)/i });
+    fireEvent.click(chatBtn);
+    expect(defaultContext.setView).toHaveBeenCalledWith('chat');
+  });
+
+  it('removing a member requires ban-disclosing confirmation, then toasts removed+banned', async () => {
+    const { toast } = await import('@/components/ui/NativeToast');
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+
+    const removeBtn = await screen.findByRole('button', { name: /remove passenger one/i });
+    fireEvent.click(removeBtn);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByText(/cannot rejoin this ride unless you unban/i)).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /remove & ban/i }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        'Member removed and banned — they cannot rejoin this ride.'
+      )
+    );
+  });
+
+  it('host sees banned members with an Unban action', async () => {
+    const { toast } = await import('@/components/ui/NativeToast');
+    db.banned = [
+      { user_id: 'banned-1', created_at: null, profiles: { display_name: 'Banned Person', avatar_url: null } },
+    ];
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+
+    expect(await screen.findByText('Banned from this ride')).toBeInTheDocument();
+    expect(screen.getByText('Banned Person')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /unban banned person/i }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('Ban lifted — they can join this ride again.')
+    );
+  });
+
+  it('fare save that updates 0 rows reports failure', async () => {
+    const { toast } = await import('@/components/ui/NativeToast');
+    db.fareRows = [];
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /set fare/i }));
+    fireEvent.change(screen.getByLabelText(/total fare/i), { target: { value: '300' } });
+    fireEvent.click(screen.getByRole('button', { name: /save fare/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update fare'));
+    expect(toast.success).not.toHaveBeenCalledWith('Fare updated');
   });
 });

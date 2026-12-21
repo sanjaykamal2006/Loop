@@ -13,6 +13,7 @@ import { useChatSearch } from "./useChatSearch";
 import { useMessageHoldActions } from "./useMessageHoldActions";
 import { useChatRoster } from "./useChatRoster";
 import { insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
+import { chatReadOnlyMessage, isChatClosedError, mergeMessagesById } from "@/lib/rideState";
 
 const messageCache = new LRUCache<string, Message[]>({ maxSize: 30 });
 const PAGE_SIZE = 25;
@@ -62,6 +63,12 @@ export function useChatRoom({
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
+  const chatReadOnly = selectedLoop ? chatReadOnlyMessage(selectedLoop, nowMs) : null;
   const [avatarErrors] = useState<Record<string, boolean>>({});
 
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -105,7 +112,6 @@ export function useChatRoom({
     selectedLoop,
     setSelectedLoop,
     profile,
-    userJoinedLoops,
     userLoops,
     setView,
   });
@@ -123,6 +129,30 @@ export function useChatRoom({
     }
   }, []);
 
+  // Merge a fetched latest-page into what is already on screen. Replacing
+  // state wiped older history paged in via loadMoreMessages on every
+  // realtime/poll refetch.
+  const applyFetchedPage = useCallback(
+    (loopId: string, page: Message[], pageRowCount: number) => {
+      setMessages((prev) => {
+        // Only merge when the on-screen messages belong to this loop.
+        const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
+        const merged = mergeMessagesById(sameLoop ? prev : [], page);
+        messageCache.set(loopId, merged);
+        try {
+          localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(merged));
+        } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
+        // A full latest page means older rows may exist. A short page only
+        // proves "no more" when nothing older than the page is loaded.
+        setHasMoreMessages((prevHasMore) =>
+          pageRowCount === PAGE_SIZE ? true : merged.length > page.length ? prevHasMore : false
+        );
+        return merged;
+      });
+    },
+    [messagesCacheKey]
+  );
+
   const fetchMessages = useCallback(
     async (loopId: string) => {
       const gen = ++fetchGenRef.current;
@@ -131,6 +161,7 @@ export function useChatRoom({
         .select(MESSAGE_SELECT_COLUMNS)
         .eq("loop_id", loopId)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(PAGE_SIZE);
 
       if (gen !== fetchGenRef.current) return; // a newer fetch superseded this one
@@ -158,26 +189,16 @@ export function useChatRoom({
               profiles: sender?.profiles || { display_name: "Member" },
             } as Message;
           });
-          messageCache.set(loopId, enriched);
-          setMessages(enriched);
-          try {
-            localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(enriched));
-          } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
-          setHasMoreMessages(fallbackData.length === PAGE_SIZE);
+          applyFetchedPage(loopId, enriched, fallbackData.length);
           requestAnimationFrame(() => scrollToBottom(false));
         }
       } else if (data) {
         const msgs = (data as unknown as Message[]).reverse();
-        messageCache.set(loopId, msgs);
-        setMessages(msgs);
-        try {
-          localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(msgs));
-        } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
-        setHasMoreMessages(data.length === PAGE_SIZE);
+        applyFetchedPage(loopId, msgs, data.length);
         requestAnimationFrame(() => scrollToBottom(false));
       }
     },
-    [scrollToBottom, messagesCacheKey]
+    [scrollToBottom, applyFetchedPage]
   );
 
   // Fetch messages on mount or loop change (instant 0ms cache check)
@@ -211,6 +232,12 @@ export function useChatRoom({
   // re-renders. fetchMembers/fetchMessages identities churn with context objects
   // (loops, profile); recreating the channel on every refresh caused missed
   // messages while the socket re-connected. Only loopId should re-subscribe.
+  const selectedLoopRef = useRef(selectedLoop);
+  const setSelectedLoopRef = useRef(setSelectedLoop);
+  useEffect(() => {
+    selectedLoopRef.current = selectedLoop;
+    setSelectedLoopRef.current = setSelectedLoop;
+  }, [selectedLoop, setSelectedLoop]);
   const fetchMessagesRef = useRef(fetchMessages);
   const fetchMembersRef = useRef(fetchMembers);
   useEffect(() => {
@@ -249,6 +276,31 @@ export function useChatRoom({
           fetchMembersRef.current(loopId);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "loops",
+          filter: `id=eq.${loopId}`,
+        },
+        (payload) => {
+          // Ride cancelled/ended under an open chat: adopt the new status
+          // so the read-only banner + disabled composer appear immediately
+          // instead of the next send failing with a raw RLS error.
+          const updated = payload.new as Partial<Loop>;
+          if (!updated?.id) return;
+          const prev = selectedLoopRef.current;
+          if (prev && prev.id === updated.id) {
+            setSelectedLoopRef.current({
+              ...prev,
+              ...updated,
+              creator: prev.creator,
+              member_count: prev.member_count,
+            } as Loop);
+          }
+        }
+      )
       .subscribe();
 
     // Fallback polling: relaxed to 25s to preserve connection limits
@@ -280,26 +332,39 @@ export function useChatRoom({
   const loadMoreMessages = async () => {
     if (!selectedLoop?.id || messages.length === 0 || isLoadingMore) return;
     setIsLoadingMore(true);
+    const loopId = selectedLoop.id;
 
-    const oldestMessage = messages[0];
-    const gen = fetchGenRef.current; // superseded fetches apply, but must not paint a different loop
+    // Keyset on (created_at, id): a plain created_at < cursor skips or
+    // repeats messages that share the oldest loaded timestamp.
+    const oldest = messages[0];
     const { data, error } = await supabase
       .from("messages")
       .select(MESSAGE_SELECT_COLUMNS)
-      .eq("loop_id", selectedLoop.id)
-      .lt("created_at", oldestMessage.created_at)
+      .eq("loop_id", loopId)
+      .or(
+        `created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`
+      )
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(PAGE_SIZE);
 
-    if (gen !== fetchGenRef.current) {
+    if (currentLoopIdRef.current !== loopId) {
       setIsLoadingMore(false);
       return;
     }
-    if (!error && data && data.length > 0) {
+    if (error) {
+      // Surface it and keep hasMore: a failed page load is not proof that
+      // history is exhausted.
+      logger.error("loadMoreMessages error:", error);
+      toast.error("Couldn't load older messages. Please try again.");
+      setIsLoadingMore(false);
+      return;
+    }
+    if (data && data.length > 0) {
       const olderMessages = (data as unknown as Message[]).reverse();
       setMessages((prev) => {
-        const combined = [...olderMessages, ...prev];
-        messageCache.set(selectedLoop.id, combined);
+        const combined = mergeMessagesById(prev, olderMessages);
+        messageCache.set(loopId, combined);
         return combined;
       });
       setHasMoreMessages(data.length === PAGE_SIZE);
@@ -338,6 +403,10 @@ export function useChatRoom({
 
   const sendMessage = async () => {
     if (!newMessage.trim() || !selectedLoop?.id) return;
+    if (chatReadOnly) {
+      toast.error(chatReadOnly);
+      return;
+    }
     haptic.snap();
     const textToSend = newMessage.trim();
     setNewMessage("");
@@ -368,9 +437,27 @@ export function useChatRoom({
 
     if (error) {
       logger.error("Send message error:", error);
-      // DB-side fair-use caps (rate limits) send user-friendly message text;
-      // surface it instead of the generic failure toast.
-      toast.error(error.message || "Message failed to send");
+      if (isChatClosedError(error.message)) {
+        // Ride was cancelled/ended (or membership revoked) under us:
+        // refresh the loop row so the read-only banner takes over, and
+        // never show the raw RLS policy text.
+        const { data: fresh } = await supabase
+          .from("loops")
+          .select("status, expires_at, departure_time")
+          .eq("id", loopId)
+          .maybeSingle();
+        const prev = selectedLoopRef.current;
+        if (fresh && prev && prev.id === loopId) {
+          setSelectedLoopRef.current({ ...prev, ...fresh } as Loop);
+          toast.error(chatReadOnlyMessage({ ...prev, ...fresh } as Loop) || "This chat is read-only now.");
+        } else {
+          toast.error("This chat is read-only now — the ride may have ended or you may no longer be a member.");
+        }
+      } else {
+        // DB-side fair-use caps (rate limits) send user-friendly message
+        // text; surface it instead of the generic failure toast.
+        toast.error(error.message || "Message failed to send");
+      }
       revertOptimisticMessage(tempId);
       setNewMessage(textToSend);
       return;
@@ -399,12 +486,15 @@ export function useChatRoom({
 
   const saveEditMessage = async () => {
     if (!editingMsgId || !editingContent.trim()) return;
-    const { error } = await supabase
+    const { data: updatedRows, error } = await supabase
       .from("messages")
       .update({ content: editingContent.trim(), edited_at: new Date().toISOString() })
-      .eq("id", editingMsgId);
+      .eq("id", editingMsgId)
+      .select("id");
 
-    if (error) {
+    if (error || !updatedRows || updatedRows.length === 0) {
+      // 0 rows = RLS filtered it out (not your message / no longer a
+      // member). Never paint the edit as saved when nothing changed.
       toast.error("Failed to edit message");
     } else {
       setMessages((prev) =>
@@ -459,6 +549,10 @@ export function useChatRoom({
 
   const handleShareLocation = async () => {
     if (!selectedLoop) return;
+    if (chatReadOnly) {
+      toast.error(chatReadOnly);
+      return;
+    }
     if (!navigator.geolocation) {
       toast.error("Geolocation is not supported by your browser");
       return;
@@ -498,7 +592,11 @@ export function useChatRoom({
 
           setIsSharingLocation(false);
           if (error || !inserted) {
-            toast.error("Failed to share location");
+            toast.error(
+              error && isChatClosedError(error.message)
+                ? "This chat is read-only now — location can't be shared."
+                : "Failed to share location"
+            );
             revertOptimisticMessage(optimisticId);
             return;
           }
@@ -547,7 +645,7 @@ export function useChatRoom({
     } else {
       supabase
         .from("loops")
-        .select("*, creator:profiles!fk_loops_creator_id(display_name, avatar_url, reg_no)")
+        .select("*, creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
         .eq("id", returnLoopId)
         .single()
         .then(({ data }) => {
@@ -562,6 +660,7 @@ export function useChatRoom({
 
   return {
     messages,
+    chatReadOnly,
     newMessage,
     editingMsgId,
     setEditingMsgId,

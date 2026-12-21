@@ -189,8 +189,26 @@ describe("LoopContext", () => {
       expect(screen.getByTestId("view").textContent).toBe("ride-details");
     });
     expect(screen.getByTestId("selected").textContent).toBe("loop-9");
-    // Every ride-open path persists the server-side read mark (cross-device
-    // badges) — the provider must have written to chat_read_state.
-    expect(mocks.from).toHaveBeenCalledWith("chat_read_state");
+    // Opening ride details (deep link) must NOT write a read mark — badges
+    // clear only when the chat itself is entered.
+    expect(mocks.from).not.toHaveBeenCalledWith("chat_read_state");
+  });
+
+  it("selecting a ride (details) does not clear its unread badge; markLoopAsRead does", () => {
+    localStorage.setItem(
+      "loop_unread_loopids",
+      JSON.stringify({ __owner: "user-1", v: ["loop-1"], savedAt: Date.now() })
+    );
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    expect(screen.getByTestId("unread").textContent).toBe("loop-1");
+    fireEvent.click(screen.getByText("select"));
+    expect(screen.getByTestId("selected").textContent).toBe("loop-1");
+    expect(screen.getByTestId("unread").textContent).toBe("loop-1");
+    fireEvent.click(screen.getByText("read"));
+    expect(screen.getByTestId("unread").textContent).toBe("");
   });
 });

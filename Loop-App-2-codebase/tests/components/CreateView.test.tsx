@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import CreateView from '@/components/sections/CreateView';
 import { toast } from '@/components/ui/NativeToast';
@@ -19,14 +19,25 @@ vi.mock('@/components/ui/NativeToast', () => ({
   },
 }));
 
+const db = vi.hoisted(() => ({
+  enrolResult: { data: null as unknown, error: null as unknown },
+}));
+
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn(() => ({
-      insert: vi.fn(() => ({
-        select: vi.fn(() => ({
-          single: vi.fn().mockResolvedValue({ data: { id: 'loop-123' }, error: null }),
-        })),
-      })),
+    from: vi.fn((table: string) => ({
+      insert: vi.fn(() =>
+        table === 'loop_members'
+          ? Promise.resolve(db.enrolResult)
+          : {
+              select: vi.fn(() => ({
+                single: vi.fn().mockResolvedValue({
+                  data: { id: 'loop-123', creator_id: 'user-1' },
+                  error: null,
+                }),
+              })),
+            }
+      ),
     })),
   },
 }));
@@ -36,6 +47,7 @@ const defaultContext = {
   profile: { display_name: 'Sanjay Kamal S', reg_no: '24MIC7130', gender: 'male', theme: 'dark' },
   isProfileLoaded: true,
   setView: vi.fn(),
+  registerCreatedLoop: vi.fn(),
   fetchLoops: vi.fn(),
   fetchUserMemberships: vi.fn(),
   setShowGenderSelect: vi.fn(),
@@ -57,6 +69,7 @@ const defaultContext = {
 describe('CreateView Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    db.enrolResult = { data: null, error: null };
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
@@ -104,7 +117,7 @@ describe('CreateView Component', () => {
     rerender(<CreateView />);
 
     fireEvent.click(screen.getByText(/female only/i));
-    expect(screen.getByText(/based on self-reported gender at signup/i)).toBeInTheDocument();
+    expect(screen.getByText(/gender is self-reported, editable in profile/i)).toBeInTheDocument();
   });
 
   it('switches to Offering a Ride mode and displays Scooter, Bike, and Car options', () => {
@@ -132,5 +145,46 @@ describe('CreateView Component', () => {
 
     const destInput = screen.getByPlaceholderText('Where to?');
     expect(destInput).toHaveValue('Vijayawada Railway Station');
+  });
+
+  it('surfaces auto-enrol failure and does not claim joined/member_count 1', async () => {
+    db.enrolResult = { data: null, error: { code: '42501', message: 'rls' } };
+    const future = new Date(Date.now() + 7 * 24 * 3600000);
+    const travelDate = future.toISOString().slice(0, 10);
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      createPrefill: { destination: 'Vijayawada', travelDate, departTime: '10:00' },
+    });
+    render(<CreateView />);
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('joining it failed'))
+    );
+    expect(defaultContext.registerCreatedLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ member_count: 0 }),
+      { joined: false }
+    );
+  });
+
+  it('duplicate-key enrol (DB trigger already enrolled creator) counts as joined', async () => {
+    db.enrolResult = { data: null, error: { code: '23505', message: 'duplicate key' } };
+    const future = new Date(Date.now() + 7 * 24 * 3600000);
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      createPrefill: { destination: 'Vijayawada', travelDate: future.toISOString().slice(0, 10), departTime: '10:00' },
+    });
+    render(<CreateView />);
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+
+    await waitFor(() =>
+      expect(defaultContext.registerCreatedLoop).toHaveBeenCalledWith(
+        expect.objectContaining({ member_count: 1 }),
+        { joined: true }
+      )
+    );
+    expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('joining it failed'));
   });
 });

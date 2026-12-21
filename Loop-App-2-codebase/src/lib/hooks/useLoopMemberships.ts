@@ -7,6 +7,7 @@ import { toast } from "@/components/ui/NativeToast";
 import { haptic } from "@/lib/haptics";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop, Profile, View } from "@/lib/types";
+import { mapJoinLoopError, REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
 
 interface UseLoopMembershipsOptions {
   session: Session;
@@ -25,7 +26,6 @@ export function useLoopMemberships({
   session,
   profile,
   setView,
-  selectedLoop,
   setSelectedLoop,
   setActiveLoops,
   setChatSource,
@@ -75,11 +75,6 @@ export function useLoopMemberships({
       } catch (err) { logger.error("src/lib/hooks/useLoopMemberships.ts: swallowed non-fatal error", err); }
     }
   }, [userLoops, session?.user?.id]);
-
-  const selectedLoopRef = useRef(selectedLoop);
-  useEffect(() => {
-    selectedLoopRef.current = selectedLoop;
-  }, [selectedLoop]);
 
   const lastFetchMembershipsTimeRef = useRef<number>(0);
   const isFetchingMembershipsRef = useRef<boolean>(false);
@@ -138,13 +133,10 @@ export function useLoopMemberships({
         setShowGenderSelect(true);
         return;
       }
-      if ((loop.member_count || 0) >= loop.participants_limit) {
-        toast.error("Loop is full!");
-        return;
-      }
-
+      // No local capacity block: member_count here can be stale, and the DB
+      // capacity trigger is the authority. Its rejection is surfaced below.
       if (loop.is_female_only && currentGender !== "female" && loop.creator_id !== session.user.id) {
-        toast.error("This ride is restricted to female students only.");
+        toast.error("This ride is female-only (self-reported gender).");
         return;
       }
 
@@ -159,14 +151,36 @@ export function useLoopMemberships({
 
         if (error && error.code !== "23505") {
           logger.error("Failed to insert loop membership:", error);
-          toast.error("Failed to join loop. Please try again.");
+          let message = mapJoinLoopError(error.message);
+          if (!message) {
+            // RLS rejections are generic; probe whether this is a host ban
+            // (the definer RPC works even though the banned user cannot
+            // necessarily SELECT the ban row) so the toast can be honest.
+            const { data: banned } = await supabase.rpc("is_banned_from_loop", {
+              p_loop_id: loop.id,
+            });
+            if (banned === true) {
+              message = REMOVED_FROM_RIDE_MESSAGE;
+            } else {
+              const { data: ownBan } = await supabase
+                .from("loop_bans")
+                .select("loop_id")
+                .eq("loop_id", loop.id)
+                .eq("user_id", session.user.id)
+                .maybeSingle();
+              if (ownBan) message = REMOVED_FROM_RIDE_MESSAGE;
+            }
+          }
+          toast.error(message || "Failed to join loop. Please try again.");
           return;
         }
 
         const previousJoined = userJoinedLoopsRef.current;
         const isAlreadyMember = previousJoined.includes(loop.id);
-        const newCount = (loop.member_count || 0) + (isAlreadyMember ? 0 : 1);
-        const updatedLoop = { ...loop, member_count: newCount };
+        // No optimistic member_count change: the realtime loop_members
+        // event and the refetch below own the count. Doing both
+        // double-counted the user's own join.
+        const updatedLoop = loop;
 
         const nextJoined = Array.from(new Set([...previousJoined, loop.id]));
         userJoinedLoopsRef.current = nextJoined;
@@ -176,11 +190,27 @@ export function useLoopMemberships({
         } catch (err) { logger.error("src/lib/hooks/useLoopMemberships.ts: swallowed non-fatal error", err); }
 
         setSelectedLoop(updatedLoop);
-        setActiveLoops((prev) => prev.map((l) => (l.id === loop.id ? updatedLoop : l)));
         setChatSource("ride-details");
         setView("chat");
         haptic.success();
         toast.success("Joined loop!");
+
+        // Fire-and-forget host notification. The server derives the
+        // recipient and copy from the verified membership; the client only
+        // names the ride. A failure here must never affect the join.
+        if (!error && !isAlreadyMember && loop.creator_id !== session.user.id && session.access_token) {
+          void fetch("/api/push/notify-join", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ loopId: loop.id }),
+            keepalive: true,
+          }).catch((notifyErr) => {
+            logger.warn("Join notification request failed:", notifyErr);
+          });
+        }
 
         fetchLoops(true);
         fetchUserMemberships(true);
@@ -191,7 +221,7 @@ export function useLoopMemberships({
         setIsJoining(false);
       }
     },
-    [profile, session.user.id, isJoining, fetchLoops, fetchUserMemberships, setSelectedLoop, setView, setChatSource, setActiveLoops, setPendingAction, setShowGenderSelect]
+    [profile, session.user.id, session.access_token, isJoining, fetchLoops, fetchUserMemberships, setSelectedLoop, setView, setChatSource, setPendingAction, setShowGenderSelect]
   );
 
   const deleteLoop = useCallback(
@@ -255,8 +285,19 @@ export function useLoopMemberships({
 
   const leaveLoop = useCallback(
     async (loopId: string) => {
-      const previousJoined = userJoinedLoopsRef.current;
-      const previousLoop = selectedLoopRef.current;
+      // Server first, then local state: no optimistic count decrement (the
+      // realtime DELETE + refetch own the count; both together
+      // double-counted) and no "Left loop" toast before the delete lands.
+      const { error } = await supabase
+        .from("loop_members")
+        .delete()
+        .eq("loop_id", loopId)
+        .eq("user_id", session.user.id);
+      if (error) {
+        logger.error("Failed to leave loop:", error);
+        toast.error("Failed to leave loop");
+        return;
+      }
 
       setUserJoinedLoops((prev) => {
         const next = prev.filter((id) => id !== loopId);
@@ -265,28 +306,13 @@ export function useLoopMemberships({
         } catch (err) { logger.error("src/lib/hooks/useLoopMemberships.ts: swallowed non-fatal error", err); }
         return next;
       });
-
-      if (previousLoop && previousLoop.id === loopId) {
-        const newCount = Math.max(0, (previousLoop.member_count || 1) - 1);
-        const updatedLoop = { ...previousLoop, member_count: newCount };
-        setSelectedLoop(updatedLoop);
-        setActiveLoops((prev) => prev.map((l) => (l.id === loopId ? updatedLoop : l)));
-      }
       setView("home");
       haptic.warning();
       toast.success("Left loop");
-
-      const { error } = await supabase.from("loop_members").delete().eq("loop_id", loopId).eq("user_id", session.user.id);
-      if (error) {
-        setUserJoinedLoops(previousJoined);
-        if (previousLoop) setSelectedLoop(previousLoop);
-        toast.error("Failed to leave loop");
-      } else {
-        fetchLoops(true);
-        fetchUserMemberships(true);
-      }
+      fetchLoops(true);
+      fetchUserMemberships(true);
     },
-    [session.user.id, setSelectedLoop, setView, fetchLoops, fetchUserMemberships, setActiveLoops]
+    [session.user.id, setView, fetchLoops, fetchUserMemberships]
   );
 
   return {

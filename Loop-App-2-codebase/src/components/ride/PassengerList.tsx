@@ -82,8 +82,10 @@ export function PassengerList({
                 key={member.user_id || i}
                 className={`flex items-center justify-between px-3 py-2.5 ${bg} border ${border} rounded-2xl`}
               >
-                <div
-                  className="flex items-center gap-3 cursor-pointer flex-1 min-w-0"
+                <button
+                  type="button"
+                  aria-label={`View profile of ${displayName}`}
+                  className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-[#FFC554]"
                   onClick={() =>
                     onSelectUser({
                       user_id: member.user_id,
@@ -109,7 +111,7 @@ export function PassengerList({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-sm font-bold leading-tight break-words">{displayName}</span>
                       {isStudentVerified && (
-                        <span title="Campus Verified Student" className="shrink-0 text-emerald-400">
+                        <span title="Institutional email on file (student status not verified)" className="shrink-0 text-emerald-400">
                           <ShieldCheck size={13} strokeWidth={2.5} />
                         </span>
                       )}
@@ -131,7 +133,7 @@ export function PassengerList({
                       ) : null}
                     </div>
                   </div>
-                </div>
+                </button>
 
                 <div className="flex items-center gap-2 shrink-0">
                   {/* Direct Contact Actions for Confirmed Ride Participants */}
@@ -187,7 +189,7 @@ export function PassengerList({
                         e.stopPropagation();
                         onRemoveMember(member.user_id);
                       }}
-                      aria-label="Remove member"
+                      aria-label={`Remove ${displayName} from this ride`}
                       className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center active:scale-90 ml-1 transition-colors cursor-pointer"
                     >
                       <UserMinus size={13} strokeWidth={2.5} />

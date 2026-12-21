@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'LOOP',
     short_name: 'LOOP',
-    description: 'Rides go better in Loop. Purpose-based real-time ride coordination for students.',
+    description: 'Rides go better in Loop. Purpose-based real-time ride coordination for VIT-AP institutional-email account holders.',
     start_url: '/',
     id: '/',
     display: 'standalone',
@@ -50,7 +50,7 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '472x1024',
         type: 'image/png',
         form_factor: 'narrow',
-        label: 'Simple Student Sign In & Sign Up',
+        label: 'Simple Sign In & Sign Up',
       },
       {
         src: '/screenshots/screenshot-3.png',
@@ -64,7 +64,7 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '472x1024',
         type: 'image/png',
         form_factor: 'narrow',
-        label: 'Create Instant or Scheduled Loops',
+        label: 'Create a Loop Ride',
       },
       {
         src: '/screenshots/screenshot-5.png',
@@ -78,14 +78,14 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '472x1024',
         type: 'image/png',
         form_factor: 'narrow',
-        label: 'Student Profile & Customization',
+        label: 'Member Profile & Customization',
       },
       {
         src: '/screenshots/screenshot-7.png',
         sizes: '472x1024',
         type: 'image/png',
         form_factor: 'narrow',
-        label: 'Emergency Contacts & Smart Features',
+        label: 'Emergency Contacts & SOS Composer',
       },
     ],
     categories: ['transportation', 'social', 'travel'],
@@ -93,7 +93,6 @@ export default function manifest(): MetadataRoute.Manifest {
     dir: 'ltr',
     prefer_related_applications: false,
     ...({
-      iarc_rating_id: 'PEGI_3',
       privacy_policy: '/privacy',
     } as Record<string, unknown>),
   };

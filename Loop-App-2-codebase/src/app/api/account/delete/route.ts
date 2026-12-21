@@ -2,11 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { logger } from "@/lib/logger";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { readJsonBody } from "@/lib/requestBody";
+import {
+  hasTypedConfirmation,
+  isRecentSignIn,
+  parseDeleteBody,
+} from "@/lib/accountDeleteAuth";
 import type { Database } from "@/lib/database.types";
 
 export const dynamic = "force-dynamic";
 
 const GENERIC_ERROR = "Unable to delete the account right now. Please try again later.";
+const PARTIAL_ERROR =
+  "Account deletion did not finish. Some of your hosted rides may already have been cancelled and detached from your account. Please try again to complete deletion.";
 
 type DbResult = { error: { message: string } | null };
 
@@ -25,7 +33,108 @@ function assertOk(result: DbResult, step: string): void {
   }
 }
 
+type AdminClient = ReturnType<typeof createClient<Database>>;
+
+/**
+ * Deletes the user's avatar objects through the Storage API (service role).
+ * Deleting storage.objects rows in SQL (tools_delete_user_assets) does NOT
+ * remove the underlying objects — they stay publicly reachable at their URL.
+ * Objects are named `<userId>-<ts>.<ext>` at the bucket root, with a legacy
+ * `<userId>/...` folder shape; both are listed and removed, prefix-checked
+ * so another user's objects can never be touched.
+ */
+async function deleteAvatarObjects(adminClient: AdminClient, userId: string): Promise<void> {
+  const bucket = adminClient.storage.from("avatars");
+  const paths = new Set<string>();
+  const PAGE = 1000;
+
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await bucket.list("", {
+      limit: PAGE,
+      offset,
+      search: userId,
+    });
+    if (error) {
+      logger.error('Account delete failed at step "list avatar objects":', error.message);
+      throw new Error("account-delete:list-avatar-objects");
+    }
+    const entries = data ?? [];
+    for (const entry of entries) {
+      if (entry.name.startsWith(`${userId}-`)) paths.add(entry.name);
+    }
+    if (entries.length < PAGE) break;
+  }
+
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await bucket.list(userId, { limit: PAGE, offset });
+    if (error) {
+      logger.error('Account delete failed at step "list avatar folder":', error.message);
+      throw new Error("account-delete:list-avatar-folder");
+    }
+    const entries = data ?? [];
+    for (const entry of entries) {
+      // Folder entries have no id; only real objects can be removed.
+      if (entry.id) paths.add(`${userId}/${entry.name}`);
+    }
+    if (entries.length < PAGE) break;
+  }
+
+  const all = Array.from(paths);
+  for (let i = 0; i < all.length; i += PAGE) {
+    const { error } = await bucket.remove(all.slice(i, i + PAGE));
+    if (error) {
+      logger.error('Account delete failed at step "remove avatar objects":', error.message);
+      throw new Error("account-delete:remove-avatar-objects");
+    }
+  }
+}
+
+/**
+ * Removes the user's id from every message's reactions map
+ * (Record<emoji, userId[]>), including reactions on other people's
+ * messages. There is no RPC for this, so scan messages with non-empty
+ * reactions in pages and update only rows that actually contain the id.
+ */
+async function scrubReactions(adminClient: AdminClient, userId: string): Promise<void> {
+  const PAGE = 500;
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await adminClient
+      .from("messages")
+      .select("id, reactions")
+      .not("reactions", "is", null)
+      .order("id", { ascending: true })
+      .range(offset, offset + PAGE - 1);
+    if (error) {
+      logger.error('Account delete failed at step "scan reactions":', error.message);
+      throw new Error("account-delete:scan-reactions");
+    }
+    const rows = data ?? [];
+    for (const row of rows) {
+      const reactions = row.reactions;
+      if (!reactions || typeof reactions !== "object" || Array.isArray(reactions)) continue;
+      let changed = false;
+      const next: Record<string, string[]> = {};
+      for (const [emoji, ids] of Object.entries(reactions as Record<string, unknown>)) {
+        if (!Array.isArray(ids)) continue;
+        const kept = ids.filter((id): id is string => typeof id === "string" && id !== userId);
+        if (kept.length !== ids.length) changed = true;
+        if (kept.length > 0) next[emoji] = kept;
+      }
+      if (!changed) continue;
+      assertOk(
+        await adminClient.from("messages").update({ reactions: next }).eq("id", row.id),
+        "scrub reaction"
+      );
+    }
+    if (rows.length < PAGE) break;
+  }
+}
+
 export async function POST(req: NextRequest) {
+  // Set once any hosted ride has been cancelled/detached, so a later
+  // failure can honestly disclose the partial state instead of implying
+  // nothing happened.
+  let hostedRidesTouched = false;
   try {
     const authHeader = req.headers.get("authorization");
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -52,13 +161,62 @@ export async function POST(req: NextRequest) {
 
     const userId = user.id;
 
-    // 2. Destructive endpoint: throttle per account (5 attempts / hour)
+    // 1b. Re-authentication gate: a session token alone (e.g. stolen from a
+    //     shared device) must not suffice for irreversible deletion. Require
+    //     typed confirmation plus either the account password (verified
+    //     server-side below) or a sign-in within the last 10 minutes.
+    const parsedBody = await readJsonBody(req, 2048);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { error: parsedBody.error === "too_large" ? "Request body too large" : "Invalid JSON body" },
+        { status: parsedBody.error === "too_large" ? 413 : 400 }
+      );
+    }
+    const deleteBody = parseDeleteBody(parsedBody.value);
+    if (!hasTypedConfirmation(deleteBody)) {
+      return NextResponse.json(
+        { error: 'Type DELETE to confirm account deletion.', code: "confirmation_required" },
+        { status: 400 }
+      );
+    }
+
+    // 2. Destructive endpoint: throttle per account (5 attempts / hour).
+    //    Checked before password verification so guessing is throttled too.
     const rateLimit = await checkRateLimit(`account-delete:${userId}`, 5, 60 * 60 * 1000);
     if (!rateLimit.allowed) {
       return NextResponse.json(
         { error: "Too many deletion attempts. Please try again later." },
         { status: 429, headers: { "Retry-After": String(rateLimit.resetInSeconds) } }
       );
+    }
+
+    if (!isRecentSignIn(user.last_sign_in_at)) {
+      if (!deleteBody.password || !user.email) {
+        return NextResponse.json(
+          {
+            error:
+              "For your security, enter your password or sign in again, then retry deletion.",
+            code: "reauth_required",
+          },
+          { status: 403 }
+        );
+      }
+      // Verify the password against Supabase Auth with a throwaway client
+      // (no session persistence; the minted session is never stored/used).
+      const reauthClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data: reauthData, error: reauthError } =
+        await reauthClient.auth.signInWithPassword({
+          email: user.email,
+          password: deleteBody.password,
+        });
+      if (reauthError || reauthData.user?.id !== userId) {
+        return NextResponse.json(
+          { error: "Password verification failed.", code: "reauth_failed" },
+          { status: 403 }
+        );
+      }
     }
 
     // 3. Service-role admin client to perform account decommissioning
@@ -90,16 +248,12 @@ export async function POST(req: NextRequest) {
       );
 
       if (hasOtherPassengers && isActive) {
-        // Never hard-delete a ride that still has passengers: cancel and
-        // detach the creator so co-riders keep their history and no messages
-        // are cascade-deleted, then leave a notice in the ride chat.
-        assertOk(
-          await adminClient
-            .from("loops")
-            .update({ status: "cancelled", creator_id: null })
-            .eq("id", loop.id),
-          "cancel shared loop"
-        );
+        // Never hard-delete a ride that still has passengers. Insert the
+        // passenger notice FIRST, while the ride is still in its original
+        // state: if the notice insert fails we abort before cancelling, so
+        // passengers are never left with a silently-cancelled ride and no
+        // explanation. (The DB guard is also being exempted for system
+        // notices; this ordering is belt and braces.)
         assertOk(
           await adminClient.from("messages").insert({
             loop_id: loop.id,
@@ -108,10 +262,19 @@ export async function POST(req: NextRequest) {
           }),
           "insert cancellation notice"
         );
+        hostedRidesTouched = true;
+        assertOk(
+          await adminClient
+            .from("loops")
+            .update({ status: "cancelled", creator_id: null })
+            .eq("id", loop.id),
+          "cancel shared loop"
+        );
       } else {
         // Shared-but-finished rides, and solo/empty rides: detach the creator
         // and mark an active ride cancelled. Rows are never hard-deleted here;
         // scheduled maintenance (purge_old_data) removes old rides later.
+        hostedRidesTouched = true;
         assertOk(
           await adminClient
             .from("loops")
@@ -130,8 +293,14 @@ export async function POST(req: NextRequest) {
     assertOk(await adminClient.from("trusted_vehicles").delete().eq("user_id", userId), "remove trusted vehicles");
     assertOk(await adminClient.from("expected_fares").delete().eq("user_id", userId), "remove expected fares");
 
-    // 5b. True erasure: scrub storage avatars and chat message content so the
-    //     privacy page's "erase profile, memberships, chat messages" holds.
+    // 5b. True erasure, in dependency order:
+    //     - avatar objects via the Storage API first (the SQL scrub below
+    //       deletes storage.objects rows, after which the objects could no
+    //       longer be listed or removed and would stay publicly reachable);
+    //     - the user's id out of every message's reactions map;
+    //     - then the SQL scrub of remaining avatar rows + own message content.
+    await deleteAvatarObjects(adminClient, userId);
+    await scrubReactions(adminClient, userId);
     assertOk(await adminClient.rpc("tools_delete_user_assets", { p_user_id: userId }), "scrub user assets");
 
     // 6. Delete the profile, then the auth record last so a failed run can
@@ -148,6 +317,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, message: "Account deleted successfully" });
   } catch (err: unknown) {
     logger.error("Account delete error:", err instanceof Error ? err.message : String(err));
-    return NextResponse.json({ error: GENERIC_ERROR }, { status: 500 });
+    return NextResponse.json(
+      { error: hostedRidesTouched ? PARTIAL_ERROR : GENERIC_ERROR },
+      { status: 500 }
+    );
   }
 }

@@ -19,7 +19,7 @@ export const STRUCTURED_DATA = {
       url: "https://loop-app.runs-on.dev",
       name: "LOOP",
       description:
-        "Purpose-based real-time ride coordination for university students.",
+        "Purpose-based real-time ride coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
       publisher: { "@id": "https://loop-app.runs-on.dev/#organization" },
       inLanguage: "en-IN",
     },

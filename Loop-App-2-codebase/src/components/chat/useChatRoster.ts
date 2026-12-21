@@ -7,13 +7,13 @@ import { toast } from "@/components/ui/NativeToast";
 import type { Loop, LoopMember, Profile, View } from "@/lib/types";
 import type { Session } from "@supabase/supabase-js";
 import type { UserProfileData } from "@/components/sections/UserProfileModal";
+import { REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
 
 interface UseChatRosterOptions {
   session: Session;
   selectedLoop: Loop | null;
   setSelectedLoop: (loop: Loop | null) => void;
   profile: Profile;
-  userJoinedLoops: string[];
   userLoops: string[];
   setView: (view: View) => void;
 }
@@ -23,7 +23,6 @@ export function useChatRoster({
   selectedLoop,
   setSelectedLoop,
   profile,
-  userJoinedLoops,
   userLoops,
   setView,
 }: UseChatRosterOptions) {
@@ -48,18 +47,29 @@ export function useChatRoster({
 
         if (!selectedLoop) return;
         const isCreator = selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id);
-        const isMember = userIds.includes(session?.user?.id) || userJoinedLoops.includes(selectedLoop.id);
+        // Membership from the DB rows just fetched — not the local joined
+        // list, which is stale exactly when it matters (host just removed
+        // this user; realtime/poll lands here first).
+        const isMember = userIds.includes(session?.user?.id);
 
         if (!isCreator && !isMember) {
           const { data: checkRow } = await supabase
             .from("loop_members")
-            .select("id")
+            .select("loop_id")
             .eq("loop_id", loopId)
             .eq("user_id", session?.user?.id)
             .maybeSingle();
 
           if (!checkRow) {
-            toast.info("You must join this loop to view its chat");
+            // Distinguish "host removed + banned you" from "never joined".
+            const { data: banned } = await supabase.rpc("is_banned_from_loop", {
+              p_loop_id: loopId,
+            });
+            toast.error(
+              banned === true
+                ? REMOVED_FROM_RIDE_MESSAGE
+                : "You must join this ride to view its chat."
+            );
             setView("home");
             setSelectedLoop(null);
             return;
@@ -67,7 +77,8 @@ export function useChatRoster({
           if (session?.user?.id && !userIds.includes(session.user.id)) {
             userIds.push(session.user.id);
           }
-        } else if (session?.user?.id && !userIds.includes(session.user.id)) {
+        } else if (isCreator && session?.user?.id && !userIds.includes(session.user.id)) {
+          // Creator whose auto-enrolment failed still belongs in the roster.
           userIds.push(session.user.id);
         }
 
@@ -106,7 +117,7 @@ export function useChatRoster({
         }
 
         const memberList: { user_id: string }[] = [...rawMemberRows];
-        if (session?.user?.id && !memberList.some((r) => r.user_id === session.user.id)) {
+        if (isCreator && session?.user?.id && !memberList.some((r) => r.user_id === session.user.id)) {
           memberList.push({ user_id: session.user.id });
         }
 
@@ -135,7 +146,7 @@ export function useChatRoster({
         logger.error("fetchMembers error:", e);
       }
     },
-    [selectedLoop, session, userLoops, userJoinedLoops, setView, setSelectedLoop, profile]
+    [selectedLoop, session, userLoops, setView, setSelectedLoop, profile]
   );
 
   return {

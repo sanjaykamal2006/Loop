@@ -10,7 +10,6 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
     // 1. Audit Auth Login view
     const loginA11y = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
-      .disableRules(['color-contrast']) // High-tech dot-matrix canvas background
       .analyze();
 
     expect(loginA11y.violations).toEqual([]);
@@ -21,16 +20,15 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
 
     const signUpA11y = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
-      .disableRules(['color-contrast'])
       .analyze();
 
     expect(signUpA11y.violations).toEqual([]);
   });
 
-  // NOTE: color-contrast stays disabled in all axe runs for now. The
-  // dot-matrix canvas and several muted-text styles are known not to meet
-  // WCAG AA contrast yet; Loop does not claim full WCAG compliance.
-  // Re-enable once the palette is audited (see README accessibility note).
+  // color-contrast is enabled: login, signup, and the signed-in home feed
+  // (dark theme, as mocked below) meet WCAG AA for the audited views.
+  // Other views/themes are not yet axe-audited; Loop does not claim full
+  // WCAG compliance.
   test('signed-in home feed (with a ride card) has no axe violations', async ({ page }) => {
     const mockUser = {
       id: 'e2e-test-user-123',
@@ -76,7 +74,6 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
 
     const homeA11y = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
-      .disableRules(['color-contrast'])
       .analyze();
     expect(homeA11y.violations).toEqual([]);
   });

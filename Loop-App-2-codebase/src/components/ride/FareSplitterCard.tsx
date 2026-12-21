@@ -10,6 +10,8 @@ interface FareSplitterCardProps {
   loop: Loop;
   isCreator: boolean;
   isPast: boolean;
+  /** Fare entry after the trip: defaults to !isPast; details passes true unless cancelled. */
+  canEditFare?: boolean;
   memberCount: number;
   fareInput: string;
   setFareInput: (val: string) => void;
@@ -23,6 +25,7 @@ export function FareSplitterCard({
   loop,
   isCreator,
   isPast,
+  canEditFare,
   memberCount,
   fareInput,
   setFareInput,
@@ -32,6 +35,7 @@ export function FareSplitterCard({
   theme,
 }: FareSplitterCardProps) {
   const { isDark, isPaper, bg, border, cardBg, mutedText } = theme;
+  const fareEditable = canEditFare ?? !isPast;
 
   if (loop.is_driver_offering) {
     return (
@@ -83,7 +87,7 @@ export function FareSplitterCard({
           <Receipt size={14} className={mutedText} strokeWidth={2.5} />
           <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Fare Splitter</p>
         </div>
-        {isCreator && !isEditingFare && !isPast && (
+        {isCreator && !isEditingFare && fareEditable && (
           <button
             type="button"
             onClick={() => setIsEditingFare(true)}
@@ -96,12 +100,13 @@ export function FareSplitterCard({
         )}
       </div>
 
-      {isEditingFare && !isPast ? (
+      {isEditingFare && fareEditable ? (
         <div className="flex items-center gap-2">
           <div className={`flex-1 flex items-center h-10 ${bg} border ${border} rounded-[16px] px-3`}>
             <span className={`font-black ${mutedText} mr-2`}>₹</span>
-            <input 
-              type="number" 
+            <input
+              aria-label="Total fare in rupees"
+              type="number"
               value={fareInput} 
               onChange={e => setFareInput(e.target.value)} 
               placeholder="Total Fare"
@@ -111,6 +116,7 @@ export function FareSplitterCard({
           </div>
           <button
             type="button"
+            aria-label="Save fare"
             onClick={onSaveFare}
             className="min-w-[44px] min-h-[44px] bg-green-500/10 text-green-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer"
           >
@@ -118,6 +124,7 @@ export function FareSplitterCard({
           </button>
           <button
             type="button"
+            aria-label="Cancel fare editing"
             onClick={() => setIsEditingFare(false)}
             className={`min-w-[44px] min-h-[44px] ${cardBg} border border-red-500/20 text-red-500 flex items-center justify-center rounded-[16px] active:scale-95 cursor-pointer`}
           >

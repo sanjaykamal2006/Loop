@@ -52,10 +52,20 @@ export function LoopCapacityPicker({
               ] as const
             ).map((v) => {
               const isSelected = vehicleType === v.type;
+              // Two-wheelers fit driver + 1: switching to one with more
+              // members already joined would strand riders over capacity.
+              const cannotFitMembers =
+                (v.type === "scooter" || v.type === "bike") && currentMemberCount > 2;
               return (
                 <button
                   key={v.type}
                   type="button"
+                  disabled={cannotFitMembers}
+                  aria-label={
+                    cannotFitMembers
+                      ? `${v.label} unavailable: ${currentMemberCount} members already joined`
+                      : v.label
+                  }
                   onClick={() => {
                     haptic.selection();
                     setVehicleType(v.type);
@@ -65,7 +75,7 @@ export function LoopCapacityPicker({
                       setLimit(3);
                     }
                   }}
-                  className={`flex-1 h-8 rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs cursor-pointer ${
+                  className={`flex-1 h-8 rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
                     isSelected
                       ? isPaper
                         ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] font-black shadow-[1px_1px_0px_#2A2420]"

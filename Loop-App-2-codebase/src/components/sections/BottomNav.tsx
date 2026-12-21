@@ -51,7 +51,7 @@ export default function BottomNav() {
             className={`transition-colors duration-200 ${
               isActive
                 ? isDark ? "text-[#FFC554]" : "text-[#881337]"
-                : isDark ? "text-zinc-500" : "text-zinc-400"
+                : isDark ? "text-zinc-400" : "text-zinc-600"
             }`}
           />
         ),
@@ -72,7 +72,7 @@ export default function BottomNav() {
             className={`transition-colors duration-200 ${
               isActive
                 ? isDark ? "text-[#FFC554]" : "text-[#881337]"
-                : isDark ? "text-zinc-500" : "text-zinc-400"
+                : isDark ? "text-zinc-400" : "text-zinc-600"
             }`}
           />
         ),
@@ -87,7 +87,7 @@ export default function BottomNav() {
           className={`transition-colors duration-200 ${
             isActive
               ? isDark ? "text-[#FFC554]" : "text-[#881337]"
-              : isDark ? "text-zinc-500" : "text-zinc-400"
+              : isDark ? "text-zinc-400" : "text-zinc-600"
           }`}
         />
       ),
@@ -102,7 +102,7 @@ export default function BottomNav() {
           className={`transition-colors duration-200 ${
             isActive
               ? isDark ? "text-[#FFC554]" : "text-[#881337]"
-              : isDark ? "text-zinc-500" : "text-zinc-400"
+              : isDark ? "text-zinc-400" : "text-zinc-600"
           }`}
         />
       ),
@@ -133,7 +133,12 @@ export default function BottomNav() {
             <button
               key={v}
               onClick={() => handleNavClick(v)}
-              aria-label={`${label} tab`}
+              aria-label={
+                v === "chat-list" && unreadLoopIds && unreadLoopIds.length > 0
+                  ? `${label} tab, unread messages in ${unreadLoopIds.length} ${unreadLoopIds.length === 1 ? "ride" : "rides"}`
+                  : `${label} tab`
+              }
+              aria-current={isActive ? "page" : undefined}
               className="flex flex-col items-center justify-center flex-1 py-0.5 relative select-none cursor-pointer group active:scale-[0.91] transition-transform duration-100"
             >
               {/* Icon Container with refined micro-settle physics & active pill backdrop */}
@@ -155,7 +160,7 @@ export default function BottomNav() {
 
                 {/* Unread Chat Radar Badge */}
                 {v === "chat-list" && unreadLoopIds && unreadLoopIds.length > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                  <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
                     <span
                       className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
                         isPaper ? "bg-[#FFC554]" : isDark ? "bg-[#FFC554]" : "bg-[#881337]"
@@ -186,8 +191,8 @@ export default function BottomNav() {
                     : isPaper
                     ? "text-[#6B6660] font-medium"
                     : isDark
-                    ? "text-zinc-500 font-medium"
-                    : "text-zinc-400 font-medium"
+                    ? "text-zinc-400 font-medium"
+                    : "text-zinc-600 font-medium"
                 }`}
               >
                 {label}

@@ -2,6 +2,12 @@
 
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
+import {
+  ADVANCE_LIMIT_MESSAGE,
+  RIDE_WANT_NOTE_MAX_LENGTH,
+  isDateBeyondAdvanceLimit,
+  validateRideWantDestination,
+} from "@/lib/dbBounds";
 
 export interface RideWantRow {
   destination_key: string;
@@ -10,6 +16,8 @@ export interface RideWantRow {
   has_mine: boolean;
   first_depart_time: string | null;
   is_creator?: boolean;
+  /** Board RPC note (earliest non-null note in the group), when present. */
+  note?: string | null;
 }
 
 export interface PostRideWantParams {
@@ -184,13 +192,25 @@ export async function removeRideWant(
  */
 export async function postRideWant(params: PostRideWantParams): Promise<PostRideWantResult> {
   const dest = params.destination?.trim() ?? "";
-  if (!dest) {
-    return { count: 0, error: { message: "Destination is required" } };
+  // Mirror the DB destination_key bounds (length / digits / "@") so the
+  // user gets the specific reason instead of a constraint failure.
+  const destError = validateRideWantDestination(dest);
+  if (destError) {
+    return { count: 0, error: { message: destError } };
   }
 
   const date = params.departDate?.trim() ?? "";
   if (!date) {
     return { count: 0, error: { message: "Date is required" } };
+  }
+  if (isDateBeyondAdvanceLimit(date)) {
+    return { count: 0, error: { message: ADVANCE_LIMIT_MESSAGE } };
+  }
+  if (params.note && params.note.trim().length > RIDE_WANT_NOTE_MAX_LENGTH) {
+    return {
+      count: 0,
+      error: { message: `Note is too long — keep it under ${RIDE_WANT_NOTE_MAX_LENGTH} characters.` },
+    };
   }
 
   const { data, error } = await withAuthRetry(() =>

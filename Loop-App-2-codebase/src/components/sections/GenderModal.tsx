@@ -76,7 +76,7 @@ export default function GenderModal() {
           <h2 className="text-lg font-black tracking-tight uppercase">Complete Profile</h2>
           <p className={`text-[10px] font-bold ${mutedText} uppercase tracking-[0.2em]`}>Required to continue</p>
           <p className="text-xs opacity-60 text-center max-w-[260px] mx-auto leading-relaxed">
-            Gender is used solely for the &apos;Female Only&apos; ride filter (based on self-reported gender, not verified).
+            Gender is self-reported, editable in your profile, and shown to co-riders. It also powers the &apos;Female Only&apos; ride filter. Loop does not verify it.
           </p>
         </div>
 
@@ -154,7 +154,7 @@ export default function GenderModal() {
             </button>
             {gender === "female" && (
               <p className="text-[10px] text-center text-pink-400 font-medium pt-1.5 leading-normal animate-fade-in">
-                Based on self-reported gender at signup. Not independently verified.
+                Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
               </p>
             )}
           </div>

@@ -80,7 +80,7 @@ export default function UserProfileModal({
         ref={modalRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Student profile"
+        aria-label="Member profile"
         onClick={(e) => e.stopPropagation()}
         className={`w-full max-w-sm max-h-[90vh] ${
           isDark ? "bg-[#000000] border-[#27272A] text-white" : "bg-[#FFFFFF] border-[#DFD9CE] text-[#1C1917]"
@@ -91,7 +91,7 @@ export default function UserProfileModal({
           <div className="flex items-center gap-2">
             <User size={15} className={accentText} />
             <span className={`text-[11px] font-black uppercase tracking-widest ${accentText}`}>
-              Student Profile
+              Member Profile
             </span>
           </div>
           <button
@@ -123,7 +123,7 @@ export default function UserProfileModal({
             </div>
             {user.is_student_verified && (
               <div 
-                title="Student email account"
+                title="Institutional email account (student status not verified)"
                 className="absolute -bottom-1 -right-1 bg-emerald-500 text-black p-1 rounded-full border-2 border-black shadow-md"
               >
                 <ShieldCheck size={14} strokeWidth={3} />
@@ -148,7 +148,7 @@ export default function UserProfileModal({
             {user.is_student_verified && (
               <span className="text-[10px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
                 <ShieldCheck size={12} strokeWidth={2.5} />
-                <span>VIT-AP Verified</span>
+                <span>Institutional email</span>
               </span>
             )}
 

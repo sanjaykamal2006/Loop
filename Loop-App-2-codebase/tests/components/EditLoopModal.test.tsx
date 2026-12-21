@@ -26,6 +26,7 @@ const mockSingle = vi.fn();
 const mockEq = vi.fn();
 const mockSelect = vi.fn();
 const mockInsert = vi.fn();
+const announcement = vi.hoisted(() => ({ result: { data: { id: 'sys-1' } as { id: string } | null, error: null as unknown } }));
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -46,7 +47,7 @@ vi.mock('@/lib/supabase', () => ({
           // insertChatMessage (shared writer): insert → select → single
           insert: mockInsert.mockImplementation(() => ({
             select: vi.fn(() => ({
-              single: vi.fn(() => Promise.resolve({ data: { id: 'sys-1' }, error: null })),
+              single: vi.fn(() => Promise.resolve(announcement.result)),
             })),
           })),
         };
@@ -85,6 +86,7 @@ vi.mock('@/lib/LoopContext', () => ({
 describe('EditLoopModal Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    announcement.result = { data: { id: 'sys-1' }, error: null };
   });
 
   it('renders nothing when isOpen is false', () => {
@@ -199,5 +201,46 @@ describe('EditLoopModal Component', () => {
     expect(screen.getByRole('button', { name: /scooter/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /bike/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /car/i })).toBeInTheDocument();
+  });
+
+  it('female-only toggle is a switch with aria-checked', () => {
+    render(
+      <EditLoopModal isOpen={true} onClose={vi.fn()} loop={mockLoop} currentMemberCount={2} onUpdated={vi.fn()} />
+    );
+    const toggle = screen.getByRole('switch', { name: /female only ride/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('blocks vehicle downgrade below current membership', async () => {
+    const driverLoop: Loop = { ...mockLoop, is_driver_offering: true, vehicle_type: 'car', participants_limit: 4 };
+    render(
+      <EditLoopModal isOpen={true} onClose={vi.fn()} loop={driverLoop} currentMemberCount={3} onUpdated={vi.fn()} />
+    );
+    // Bike/scooter fit driver+1 only: disabled with 3 members joined.
+    expect(screen.getByRole('button', { name: /bike unavailable/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /scooter unavailable/i })).toBeDisabled();
+  });
+
+  it('toasts the host when the edit announcement fails to send', async () => {
+    announcement.result = { data: null, error: { message: 'rls' } };
+    mockSingle.mockResolvedValue({
+      data: { ...mockLoop, destination: 'Guntur Bus Station', loop_members: [{ count: 2 }] },
+      error: null,
+    });
+    const onUpdated = vi.fn();
+    render(
+      <EditLoopModal isOpen={true} onClose={vi.fn()} loop={mockLoop} currentMemberCount={2} onUpdated={onUpdated} />
+    );
+    fireEvent.change(screen.getByPlaceholderText(/e\.g\., Airport, Vijayawada/i), {
+      target: { value: 'Guntur Bus Station' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining('chat announcement failed to send')
+    );
   });
 });

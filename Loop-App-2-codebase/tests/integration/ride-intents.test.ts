@@ -188,23 +188,23 @@ describe.skipIf(!hasDb)("ride intents demand board (20261026)", () => {
         // first_depart_time = earliest time mentioned in the group (18:05 vs 18:30)
         expect(boardAfterProbe[0].first_depart_time).toBe("18:05:00");
 
-        // --- Invariant 6: Expiry filter ---
-        // Insert expired intent rows manually (depart_date in the past).
-        // RLS WITH CHECK only allows direct inserts where user_id = caller,
-        // so each seeded row must be written under that user's session.
+        // --- Invariant 6: Expiry filter --
+        // Already-expired intents cannot be inserted at all (20261118),
+        // so they can never reach the board.
         await impersonate(userA);
-        await tx`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${userA}, 'chennai', '2020-01-01'::date, now() - interval '1 day')
-          ON CONFLICT DO NOTHING
-        `;
-        await impersonate(userB);
-        await tx`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${userB}, 'chennai', '2020-01-01'::date, now() - interval '1 day')
-          ON CONFLICT DO NOTHING
-        `;
-        // Board must NOT include 'chennai' because expires_at < now()
+        await tx`SAVEPOINT expired_intent_insert`;
+        let expiredRejected = false;
+        try {
+          await tx`
+            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
+            VALUES (${userA}, 'chennai', '2020-01-01'::date, '2020-01-03'::timestamptz)
+          `;
+        } catch (err) {
+          expiredRejected = /already expired/i.test(String((err as Error)?.message));
+        } finally {
+          await tx`ROLLBACK TO SAVEPOINT expired_intent_insert`;
+        }
+        expect(expiredRejected).toBe(true);
         const boardWithoutExpired = await tx`
           SELECT * FROM public.get_ride_intent_board() WHERE destination_key = 'chennai'
         `;

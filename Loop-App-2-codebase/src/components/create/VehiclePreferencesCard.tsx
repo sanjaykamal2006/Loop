@@ -324,7 +324,7 @@ export default function VehiclePreferencesCard({
             <p className={`text-[10px] font-bold ${mutedText}`}>Visible to self-reported female members only</p>
             {isFemaleOnly && (
               <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1 animate-fade-in">
-                Based on self-reported gender at signup. Not independently verified.
+                Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
               </p>
             )}
           </div>

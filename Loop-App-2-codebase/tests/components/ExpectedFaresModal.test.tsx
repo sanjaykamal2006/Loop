@@ -51,6 +51,19 @@ beforeEach(() => {
     const q: any = {
       select: vi.fn(() => q),
       eq: vi.fn(() => q),
+      order: vi.fn(() => q),
+      // Own-fares direct read (owner-only policy) resolves with u1's row.
+      then: (resolve: any) =>
+        Promise.resolve({
+          data: [
+            {
+              id: "f-1", user_id: "u1", from_location: "Campus",
+              to_location: "Vijayawada Station", expected_fare: 50,
+              vehicle_type: "auto", created_at: "2026-10-01T00:00:00Z",
+            },
+          ],
+          error: null,
+        }).then(resolve),
       insert: vi.fn(() => q),
       single: vi.fn(() => Promise.resolve({ data: insertData, error: null })),
       delete: vi.fn(() => ({
@@ -79,6 +92,7 @@ describe("ExpectedFaresModal", () => {
     expect(screen.getByText("By You")).toBeInTheDocument();
     expect(screen.getByText("By Priya")).toBeInTheDocument();
     expect(screen.getAllByLabelText("Delete fare")).toHaveLength(1);
+    expect(screen.getByText("Your fares")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_expected_fares");
   });
 
@@ -97,6 +111,7 @@ describe("ExpectedFaresModal", () => {
     render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
     await screen.findByText("Vijayawada Station");
 
+    const fromCallsAfterLoad = mocks.from.mock.calls.length;
     fireEvent.click(screen.getByText("+ Add Expected Fare"));
     // No destination → error
     fireEvent.click(screen.getByText("Save Expected Fare"));
@@ -107,7 +122,8 @@ describe("ExpectedFaresModal", () => {
     fireEvent.click(screen.getByText("Save Expected Fare"));
     expect(toast.error).toHaveBeenCalledWith("Please enter a valid fare amount");
 
-    expect(mocks.from).not.toHaveBeenCalled();
+    // Validation stopped the write: no new table call beyond the load.
+    expect(mocks.from.mock.calls.length).toBe(fromCallsAfterLoad);
   });
 
   it("creates a fare entry, prepends it, and returns to the list", async () => {
@@ -155,5 +171,37 @@ describe("ExpectedFaresModal", () => {
     fireEvent.change(search, { target: { value: "university" } });
     expect(screen.getByText("KL University")).toBeInTheDocument();
     expect(screen.queryByText("Amaravati")).not.toBeInTheDocument();
+  });
+
+  it("own fares stay visible/deletable when outside the board window, with truncation note", async () => {
+    // Board window full of other people's newer fares; own fare absent.
+    mocks.rpc.mockResolvedValue({
+      data: Array.from({ length: 200 }, (_, i) => ({
+        id: `other-${i}`, user_id: `u${i + 10}`, from_location: "Campus",
+        to_location: `Place ${i}`, expected_fare: 10 + i, vehicle_type: "auto",
+        created_at: "2026-10-05T00:00:00Z", display_name: "Other", avatar_url: null,
+      })),
+      error: null,
+    });
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    expect(await screen.findByText("Your fares")).toBeInTheDocument();
+    expect(screen.getByText("Vijayawada Station")).toBeInTheDocument();
+    expect(screen.getByLabelText("Delete fare")).toBeInTheDocument();
+    expect(screen.getByText(/newest 200 community fares/i)).toBeInTheDocument();
+  });
+
+  it("rejects an over-cap fare amount client-side", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    await screen.findByText("Vijayawada Station");
+    fireEvent.click(screen.getByText("+ Add Expected Fare"));
+    fireEvent.change(screen.getByPlaceholderText("e.g. Railway Station / Airport"), {
+      target: { value: "Amaravati" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 150 (standard rate)"), {
+      target: { value: "100001" },
+    });
+    fireEvent.click(screen.getByText("Save Expected Fare"));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/maximum/i));
   });
 });

@@ -224,6 +224,7 @@ test.describe('LOOP Mobile E2E Smoke Tests', () => {
     await deleteAccountBtn.click();
     await expect(modalHeading).toBeVisible();
 
+    await page.getByLabel(/type delete to confirm/i).fill('DELETE');
     const confirmDeleteBtn = page.getByRole('button', { name: /^delete$/i });
     await confirmDeleteBtn.click();
 
@@ -231,6 +232,6 @@ test.describe('LOOP Mobile E2E Smoke Tests', () => {
     await expect.poll(() => deleteApiCalled).toBe(true);
 
     // 8. Verify toast confirmation
-    await expect(page.getByText(/Account permanently deleted/i)).toBeVisible();
+    await expect(page.getByText(/Account deleted/i)).toBeVisible();
   });
 });

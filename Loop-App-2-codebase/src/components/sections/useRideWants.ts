@@ -12,6 +12,12 @@ import {
 import { toast } from "@/components/ui/NativeToast";
 import { triggerHaptic } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
+import {
+  ADVANCE_LIMIT_MESSAGE,
+  isDateBeyondAdvanceLimit,
+  mapDbConstraintError,
+  validateRideWantDestination,
+} from "@/lib/dbBounds";
 
 interface UseRideWantsOptions {
   /** Called when the caller's auth session is dead: the provider signs the
@@ -33,7 +39,7 @@ export function useRideWants(options?: UseRideWantsOptions) {
         void onAuthDead?.();
         return;
       }
-      toast.error(error?.message || fallback);
+      toast.error(mapDbConstraintError(error, error?.message || fallback));
     },
     [onAuthDead]
   );
@@ -98,6 +104,18 @@ export function useRideWants(options?: UseRideWantsOptions) {
     const destKey = params.destination?.trim().toLowerCase() ?? "";
     const departDate = params.departDate?.trim() ?? "";
 
+    // Client-side DB-bound checks before the optimistic update, so an
+    // entry the DB would reject never flashes onto the board.
+    const destError = validateRideWantDestination(params.destination ?? "");
+    if (destError) {
+      toast.error(destError);
+      return false;
+    }
+    if (departDate && isDateBeyondAdvanceLimit(departDate)) {
+      toast.error(ADVANCE_LIMIT_MESSAGE);
+      return false;
+    }
+
     setSubmitting(true);
     triggerHaptic(10);
 
@@ -128,6 +146,7 @@ export function useRideWants(options?: UseRideWantsOptions) {
           has_mine: true,
           is_creator: true,
           first_depart_time: params.departTime ? `${params.departTime}:00` : null,
+          note: params.note?.trim() || null,
         };
         return [newCard, ...prev];
       });

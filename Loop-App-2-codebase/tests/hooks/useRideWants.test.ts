@@ -111,10 +111,7 @@ describe("useRideWants hook", () => {
       data: [],
       error: null,
     });
-    vi.spyOn(rideWantsLib, "postRideWant").mockResolvedValueOnce({
-      count: 0,
-      error: { message: "Destination is required" },
-    });
+    const postSpy = vi.spyOn(rideWantsLib, "postRideWant");
 
     const { result } = renderHook(() => useRideWants());
     await act(async () => {});
@@ -128,6 +125,8 @@ describe("useRideWants hook", () => {
     });
 
     expect(ok).toBe(false);
+    // Client-side bound check rejects before any server call.
+    expect(postSpy).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("Destination is required");
   });
 

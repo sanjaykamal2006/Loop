@@ -46,18 +46,21 @@ export async function insertChatMessage(opts: {
 }
 
 /**
- * Fire-and-forget announcement writer for system messages posted outside the
- * chat room (host updates, return-trip announcements). Failures are logged,
- * never thrown and never toasted — an announcement must never be allowed to
- * fail the surrounding ride action.
+ * Announcement writer for system messages posted outside the chat room
+ * (host updates, return-trip announcements). Never throws and never fails
+ * the surrounding ride action, but returns whether the announcement
+ * actually landed so the caller can tell the user instead of silently
+ * swallowing it.
  */
 export async function postChatAnnouncement(
   loopId: string,
   userId: string,
   content: string
-): Promise<void> {
+): Promise<boolean> {
   const { error } = await insertChatMessage({ loopId, userId, content });
   if (error) {
     logger.warn(`chat announcement could not be posted: ${error.message}`);
+    return false;
   }
+  return true;
 }

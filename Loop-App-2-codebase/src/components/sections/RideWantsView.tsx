@@ -6,6 +6,7 @@ import { useRideWants } from "@/components/sections/useRideWants";
 import { formatLocation } from "@/lib/locationFormatter";
 import { getQuickDayOptions, RideWantRow } from "@/lib/rideWants";
 import { triggerHaptic } from "@/lib/haptics";
+import { getMaxTravelDateStr } from "@/lib/dbBounds";
 import {
   ArrowLeft,
   RefreshCw,
@@ -196,7 +197,7 @@ export default function RideWantsView() {
               setView("home");
             }}
             aria-label="Back to home"
-            className={`w-10 h-10 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shrink-0 cursor-pointer`}
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shrink-0 cursor-pointer`}
           >
             <ArrowLeft size={18} />
           </button>
@@ -213,7 +214,7 @@ export default function RideWantsView() {
           }}
           disabled={loading}
           aria-label="Refresh board"
-          className={`w-10 h-10 rounded-full ${
+          className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
             isPaper
               ? "border border-[#2A2420] bg-[#FAF8F5] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
               : `border ${border} ${cardBg}`
@@ -234,7 +235,7 @@ export default function RideWantsView() {
             <Navigation size={13} />
             Your Trip
           </span>
-          <span className={`text-[10px] ${mutedText}`}>Anonymous until the ride forms</span>
+          <span className={`text-[10px] ${mutedText}`}>Name hidden; destination, date, time &amp; note visible to signed-in users</span>
         </div>
 
         <form onSubmit={onSubmitWant} className="space-y-3">
@@ -247,7 +248,7 @@ export default function RideWantsView() {
                   key={preset}
                   type="button"
                   onClick={() => handleDestinationChip(preset)}
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  className={`text-[11px] font-bold px-3 min-h-[44px] min-w-[44px] rounded-full transition-all cursor-pointer ${
                     isSelected
                       ? isPaper
                         ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
@@ -304,6 +305,7 @@ export default function RideWantsView() {
                 type="date"
                 value={selectedDate}
                 min={quickDayOptions[0]?.dateStr}
+                max={getMaxTravelDateStr()}
                 onClick={(e) => {
                   e.stopPropagation();
                   openNativePicker(e.currentTarget);
@@ -403,6 +405,9 @@ export default function RideWantsView() {
           </span>
           <span className={`text-[11px] ${mutedText}`}>Auto-updates</span>
         </div>
+        <p className={`text-[11px] px-1 ${mutedText}`}>
+          Showing the 20 most-wanted routes; your own posts always show.
+        </p>
 
         {/* Loading Skeletons */}
         {loading && wants.length === 0 && (
@@ -443,6 +448,12 @@ export default function RideWantsView() {
           const isHot = row.intent_count >= 4;
           // Solo groups show to everyone now; ownership changes the phrasing.
           const isSolo = row.intent_count === 1;
+          const boardNote = (row.note ?? "").trim();
+          // The undo guard refuses a creator delete once others have joined
+          // (count > 1): disable Delete up front instead of letting the tap
+          // fail server-side. Joiners can always Undo their own spot.
+          const creatorDeleteBlocked =
+            Boolean(row.has_mine && row.is_creator) && row.intent_count > 1;
           // Premium + minimal surface: glass gradient, hairline inner highlight,
           // deep soft shadow. Content reduced to the essentials:
           // destination · when · how many · Me too.
@@ -516,15 +527,23 @@ export default function RideWantsView() {
                 */}
                 <button
                   onClick={() => (row.has_mine ? handleUndo(row) : handleMeToo(row))}
+                  disabled={creatorDeleteBlocked}
                   data-testid="me-too-btn"
+                  title={
+                    creatorDeleteBlocked
+                      ? "Others have joined this plan, so it can't be deleted"
+                      : undefined
+                  }
                   aria-label={
-                    row.has_mine
+                    creatorDeleteBlocked
+                      ? "Delete unavailable — others have joined your ride plan"
+                      : row.has_mine
                       ? row.is_creator
                         ? "Delete your ride plan"
                         : "Undo your join"
                       : "Join demand"
                   }
-                  className={`h-9 px-3.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
+                  className={`min-h-[44px] min-w-[44px] px-3.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
                     row.has_mine
                       ? row.is_creator
                         ? isPaper
@@ -542,7 +561,7 @@ export default function RideWantsView() {
                       : isDark
                       ? "bg-white/10 hover:bg-white/15 text-white cursor-pointer active:scale-95"
                       : "bg-black/5 hover:bg-black/10 text-zinc-900 cursor-pointer active:scale-95"
-                  }`}
+                  } ${creatorDeleteBlocked ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   {row.has_mine ? (
                     row.is_creator ? (
@@ -562,12 +581,25 @@ export default function RideWantsView() {
                 </button>
               </div>
 
+              {/* Poster's note from the board RPC (visible to signed-in users) */}
+              {boardNote && (
+                <p data-testid="ride-want-note" className={`text-[12px] leading-snug break-words ${mutedText}`}>
+                  <span className="font-bold">Note:</span> {boardNote}
+                </p>
+              )}
+
+              {creatorDeleteBlocked && (
+                <p className={`text-[11px] leading-snug ${mutedText}`}>
+                  Others have joined this plan, so it can&apos;t be deleted.
+                </p>
+              )}
+
               {/* Threshold >= 4: Gold "Create this ride" CTA */}
               {isHot && (
                 <button
                   onClick={() => handleCreateThisRide(row)}
                   data-testid="create-ride-btn"
-                  className={`w-full h-9 rounded-2xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform ${
+                  className={`w-full h-11 min-h-[44px] rounded-2xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-transform ${
                     isPaper
                       ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                       : isDark

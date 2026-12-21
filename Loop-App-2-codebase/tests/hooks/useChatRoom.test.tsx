@@ -29,6 +29,7 @@ let messagesResponse: { data: unknown; error: unknown };
 let insertSingleResponse: { data: unknown; error: unknown };
 let updateResult: { data: unknown; error: unknown };
 let deleteResult: { data: unknown; error: unknown };
+let orFilters: string[] = [];
 
 const PAGE = 25;
 
@@ -55,6 +56,7 @@ beforeEach(() => {
   insertSingleResponse = { data: null, error: null };
   updateResult = { data: null, error: null };
   deleteResult = { data: null, error: null };
+  orFilters = [];
 
   mocks.rpc.mockResolvedValue({ data: [], error: null });
 
@@ -70,6 +72,7 @@ beforeEach(() => {
       eq: vi.fn(() => q),
       in: vi.fn(() => q),
       lt: vi.fn(() => q),
+      or: vi.fn((filter: string) => { orFilters.push(filter); return q; }),
       order: vi.fn(() => q),
       update: vi.fn(() => q),
       delete: vi.fn(() => q),
@@ -93,7 +96,9 @@ beforeEach(() => {
     };
     if (table === "messages") {
       q.update = vi.fn(() => ({
-        eq: vi.fn(() => Promise.resolve(updateResult)),
+        eq: vi.fn(() => ({
+          select: vi.fn(() => Promise.resolve(updateResult)),
+        })),
       }));
       q.delete = vi.fn(() => ({
         eq: vi.fn(() => ({
@@ -194,7 +199,7 @@ describe("useChatRoom", () => {
     expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0"]);
   });
 
-  it("tolerates loadMoreMessages clicks without history (appends via the look-back query)", async () => {
+  it("loadMoreMessages dedupes by id when the page overlaps loaded messages", async () => {
     const { result } = renderRoom();
     await waitFor(() => expect(result.current.messages).toHaveLength(2));
 
@@ -202,9 +207,65 @@ describe("useChatRoom", () => {
       await result.current.loadMoreMessages();
     });
 
-    // The look-back page (same canned fixture) is appended; the busy flag resets.
-    expect(result.current.messages.length).toBeGreaterThan(2);
+    // Same canned fixture ids merge into the loaded set — no duplicates.
+    expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0"]);
     expect(result.current.isLoadingMore).toBe(false);
+    // Keyset cursor on (created_at, id), not a bare created_at <.
+    expect(orFilters.at(-1)).toContain("created_at.lt.");
+    expect(orFilters.at(-1)).toContain("id.lt.init-1");
+  });
+
+  it("loadMoreMessages failure toasts and keeps hasMoreMessages", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    messagesResponse = { data: makeMsgRows(PAGE, "page"), error: null };
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(PAGE));
+    expect(result.current.hasMoreMessages).toBe(true);
+
+    messagesResponse = { data: null, error: { message: "boom" } };
+    await act(async () => {
+      await result.current.loadMoreMessages();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith("Couldn't load older messages. Please try again.");
+    expect(result.current.hasMoreMessages).toBe(true);
+    expect(result.current.messages).toHaveLength(PAGE);
+  });
+
+  it("edit that updates 0 rows reports failure and keeps original text", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    updateResult = { data: [], error: null };
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    await act(async () => {
+      result.current.setEditingMsgId("init-0");
+      result.current.setEditingContent("edited text");
+    });
+    await act(async () => {
+      await result.current.saveEditMessage();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith("Failed to edit message");
+    expect(result.current.messages.find((m) => m.id === "init-0")?.content).toBe("msg init-0");
+    expect(result.current.editingMsgId).toBe("init-0");
+  });
+
+  it("cancelled ride chat is read-only and send is blocked honestly", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    const cancelled = { ...selectedLoop, status: "cancelled" } as Loop;
+    const { result } = renderRoom({ selectedLoop: cancelled });
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(result.current.chatReadOnly).toContain("cancelled");
+
+    await act(async () => {
+      result.current.handleInputChange({ target: { value: "hello?" } } as React.ChangeEvent<HTMLInputElement>);
+    });
+    await act(async () => {
+      await result.current.sendMessage();
+    });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("read-only"));
+    expect(result.current.messages).toHaveLength(2);
   });
 
   it("sends a text message: optimistic row is swapped for the DB row", async () => {
@@ -312,7 +373,7 @@ describe("useChatRoom", () => {
   });
 
   it("saves an edit and clears the editing state", async () => {
-    updateResult = { data: null, error: null };
+    updateResult = { data: [{ id: "init-0" }], error: null };
 
     const { result } = renderRoom();
     await waitFor(() => expect(result.current.messages).toHaveLength(2));

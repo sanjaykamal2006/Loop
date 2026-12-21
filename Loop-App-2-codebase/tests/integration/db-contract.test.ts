@@ -28,6 +28,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "chat_read_state",
   "emergency_contacts",
   "expected_fares",
+  "loop_bans",
   "loop_members",
   "loop_participants",
   "loops",
@@ -69,6 +70,12 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "user_id", type: "uuid", nullable: "NO" },
     { name: "vehicle_type", type: "text", nullable: "YES" },
   ],
+  loop_bans: [
+    { name: "banned_by", type: "uuid", nullable: "YES" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "loop_id", type: "uuid", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
   loop_members: [
     { name: "joined_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "loop_id", type: "uuid", nullable: "NO" },
@@ -82,9 +89,9 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
   ],
   loops: [
     { name: "category", type: "text", nullable: "YES" },
-    { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "creator_id", type: "uuid", nullable: "YES" },
-    { name: "departure_time", type: "timestamp with time zone", nullable: "YES" },
+    { name: "departure_time", type: "timestamp with time zone", nullable: "NO" },
     { name: "destination", type: "text", nullable: "NO" },
     { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "gender_preference", type: "text", nullable: "NO" },
@@ -95,7 +102,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "purpose", type: "text", nullable: "YES" },
     { name: "start_point", type: "text", nullable: "YES" },
     { name: "start_time_type", type: "text", nullable: "YES" },
-    { name: "status", type: "text", nullable: "YES" },
+    { name: "status", type: "text", nullable: "NO" },
+    { name: "status_changed_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "total_fare", type: "integer", nullable: "YES" },
     { name: "vehicle_type", type: "text", nullable: "YES" },
   ],
@@ -167,6 +175,9 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "chat_read_state", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "emergency_contacts", column: "user_id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "expected_fares", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "loop_bans", column: "banned_by", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "loop_bans", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "loop_bans", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "loop_members", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
   { table: "loop_members", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "loop_participants", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
@@ -286,7 +297,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       order by rel.relname, att.attname, con.conname
     `;
 
-    // 1. Assert exact total foreign key count matches production (all 14 FKs across all schemas)
+    // 1. Assert exact total foreign key count matches production (all FKs across all schemas)
     expect(fks.length, `Expected exactly ${EXPECTED_FOREIGN_KEYS.length} foreign keys, received ${fks.length}`).toBe(EXPECTED_FOREIGN_KEYS.length);
 
     // 2. Assert every expected foreign key matches full 6-tuple: table, column, refSchema, refTable, refColumn, deleteRule
@@ -550,19 +561,45 @@ describe.skipIf(!hasDb)("database schema contract", () => {
 
     const expectedChecks = [
       { conname: "check_email_clean", table_name: "allowed_external_emails" },
+      { conname: "check_expected_fares_fare_range", table_name: "expected_fares" },
+      { conname: "check_expected_fares_locations_len", table_name: "expected_fares" },
+      { conname: "check_expected_fares_vehicle_type", table_name: "expected_fares" },
+      { conname: "check_loops_expires_bounded", table_name: "loops" },
+      { conname: "check_loops_status_valid", table_name: "loops" },
+      { conname: "check_ride_intents_destination_key", table_name: "ride_intents" },
+      { conname: "check_ride_intents_expires_bounded", table_name: "ride_intents" },
+      { conname: "check_ride_intents_note_len", table_name: "ride_intents" },
       { conname: "check_emergency_contact_name_len", table_name: "emergency_contacts" },
       { conname: "check_emergency_contact_phone_len", table_name: "emergency_contacts" },
       { conname: "messages_content_length", table_name: "messages" },
       { conname: "check_profiles_bio_len", table_name: "profiles" },
       { conname: "check_profiles_display_name_len", table_name: "profiles" },
       { conname: "check_profiles_gender_valid", table_name: "profiles" },
-      { conname: "check_profiles_avatar_url_https", table_name: "profiles" },
+      { conname: "check_profiles_avatar_url_own_storage", table_name: "profiles" },
       { conname: "check_profiles_display_name_nonempty", table_name: "profiles" },
       { conname: "check_push_endpoint_allowlist", table_name: "push_subscriptions" },
       { conname: "rate_limits_count_check", table_name: "rate_limits" },
       { conname: "check_driver_name_len", table_name: "trusted_vehicles" },
       { conname: "check_phone_number_len", table_name: "trusted_vehicles" },
       { conname: "trusted_vehicles_vehicle_type_check", table_name: "trusted_vehicles" },
+      { conname: "check_emergency_contact_relation_len", table_name: "emergency_contacts" },
+      { conname: "check_loops_category_len", table_name: "loops" },
+      { conname: "check_loops_departure_within_62d", table_name: "loops" },
+      { conname: "check_loops_destination_len", table_name: "loops" },
+      { conname: "check_loops_expires_within_62d", table_name: "loops" },
+      { conname: "check_loops_gender_preference_len", table_name: "loops" },
+      { conname: "check_loops_purpose_len", table_name: "loops" },
+      { conname: "check_loops_start_point_len", table_name: "loops" },
+      { conname: "check_loops_start_time_type_len", table_name: "loops" },
+      { conname: "check_loops_vehicle_type_len", table_name: "loops" },
+      { conname: "check_messages_reactions_size", table_name: "messages" },
+      { conname: "check_profile_contacts_phone_format", table_name: "profile_contacts" },
+      { conname: "check_profiles_reg_no_len", table_name: "profiles" },
+      { conname: "check_profiles_theme_valid", table_name: "profiles" },
+      { conname: "check_push_subscription_keys_len", table_name: "push_subscriptions" },
+      { conname: "check_ride_intents_depart_within_60d", table_name: "ride_intents" },
+      { conname: "check_trusted_vehicles_expected_fare_range", table_name: "trusted_vehicles" },
+      { conname: "check_trusted_vehicles_locations_len", table_name: "trusted_vehicles" },
     ];
 
     expect(checks.length).toBe(expectedChecks.length);
@@ -611,6 +648,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
 
     const expectedTriggers = [
       { trigger_name: "trg_check_emergency_contacts_limit", table_name: "emergency_contacts", function_name: "check_emergency_contacts_limit" },
+      { trigger_name: "trg_expected_fares_cap", table_name: "expected_fares", function_name: "enforce_expected_fares_cap" },
+      { trigger_name: "trg_force_server_timestamp", table_name: "expected_fares", function_name: "force_server_timestamp" },
       { trigger_name: "trg_check_loop_capacity", table_name: "loop_members", function_name: "check_loop_capacity" },
       { trigger_name: "trg_force_server_timestamp", table_name: "loop_members", function_name: "force_server_timestamp" },
       { trigger_name: "trg_join_rate_cap", table_name: "loop_members", function_name: "enforce_join_rate_cap" },
@@ -619,6 +658,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_loop_rate_cap", table_name: "loops", function_name: "enforce_loop_rate_cap" },
       { trigger_name: "trg_force_server_timestamp", table_name: "loops", function_name: "force_server_timestamp" },
       { trigger_name: "trg_guard_female_only_flip", table_name: "loops", function_name: "guard_female_only_flip" },
+      { trigger_name: "trg_guard_female_only_reactivation", table_name: "loops", function_name: "guard_female_only_reactivation" },
+      { trigger_name: "trg_guard_loops_lifecycle", table_name: "loops", function_name: "guard_loops_lifecycle" },
       { trigger_name: "trg_protect_message_updates", table_name: "messages", function_name: "protect_message_updates" },
       { trigger_name: "trg_message_rate_cap", table_name: "messages", function_name: "enforce_message_rate_cap" },
       { trigger_name: "trg_force_server_timestamp", table_name: "messages", function_name: "force_server_timestamp" },
@@ -628,6 +669,10 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_force_profile_phone_null", table_name: "profiles", function_name: "force_profile_phone_null" },
       { trigger_name: "trg_push_subscription_cap", table_name: "push_subscriptions", function_name: "enforce_push_subscription_cap" },
       { trigger_name: "trg_force_server_timestamp", table_name: "ride_intents", function_name: "force_server_timestamp" },
+      { trigger_name: "trg_guard_ride_intent_bounds", table_name: "ride_intents", function_name: "guard_ride_intent_bounds" },
+      { trigger_name: "trg_auto_ban_removed_member", table_name: "loop_members", function_name: "auto_ban_removed_member" },
+      { trigger_name: "trg_guard_message_insert", table_name: "messages", function_name: "guard_message_insert" },
+      { trigger_name: "trg_trusted_vehicles_cap", table_name: "trusted_vehicles", function_name: "enforce_trusted_vehicles_cap" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -653,6 +698,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "emergency_contacts", indexname: "idx_emergency_contacts_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "expected_fares", indexname: "expected_fares_pkey", isUnique: true, columns: ["id"] },
       { tablename: "expected_fares", indexname: "idx_expected_fares_user_id", isUnique: false, columns: ["user_id"] },
+      { tablename: "loop_bans", indexname: "idx_loop_bans_banned_by", isUnique: false, columns: ["banned_by"] },
+      { tablename: "loop_bans", indexname: "idx_loop_bans_user_id", isUnique: false, columns: ["user_id"] },
+      { tablename: "loop_bans", indexname: "loop_bans_pkey", isUnique: true, columns: ["loop_id", "user_id"] },
       { tablename: "loop_members", indexname: "idx_loop_members_loop_id", isUnique: false, columns: ["loop_id"] },
       { tablename: "loop_members", indexname: "idx_loop_members_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "loop_members", indexname: "loop_members_pkey", isUnique: true, columns: ["loop_id", "user_id"] },
@@ -714,6 +762,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "expected_fares", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "expected_fares", column_name: "vehicle_type", column_default: "'auto'::text" },
       { table_name: "loop_members", column_name: "joined_at", column_default: "now()" },
+      { table_name: "loop_bans", column_name: "created_at", column_default: "now()" },
       { table_name: "loop_participants", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "loop_participants", column_name: "joined_at", column_default: "now()" },
       { table_name: "loops", column_name: "category", column_default: "'Other'::text" },
@@ -724,6 +773,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "loops", column_name: "is_female_only", column_default: "false" },
       { table_name: "loops", column_name: "participants_limit", column_default: "4" },
       { table_name: "loops", column_name: "status", column_default: "'active'::text" },
+      { table_name: "loops", column_name: "status_changed_at", column_default: "now()" },
       { table_name: "messages", column_name: "created_at", column_default: "now()" },
       { table_name: "messages", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "messages", column_name: "reactions", column_default: "'{}'::jsonb" },
@@ -1151,7 +1201,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       await tx`INSERT INTO public.loop_members (loop_id, user_id, joined_at) VALUES (${rideId}, ${drifter}, now() - interval '1 minute')`;
 
       for (const id of [host, p1, p2, drifter]) {
-        const phone = "91000000" + id.substring(35);
+        const phone = "+91910000000" + id.substring(35);
         await tx`INSERT INTO public.profile_contacts (user_id, phone_number) VALUES (${id}, ${phone}) ON CONFLICT (user_id) DO NOTHING`;
       }
 
