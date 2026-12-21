@@ -11,6 +11,7 @@ import { readOwnedCacheWithMeta, writeOwnedCache } from "@/lib/storage";
 import type { Database } from "@/lib/database.types";
 import { useLoopMemberships } from "./useLoopMemberships";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
+import { fetchMyBlockedIds } from "@/lib/trust";
 import {
   LOOP_FEED_PAGE_SIZE,
   LOOP_SEARCH_LIMIT,
@@ -119,6 +120,24 @@ export function useLoopDirectory({
   // data may be out of date instead of presenting cache as live.
   const [lastLoopsFetchAt, setLastLoopsFetchAt] = useState<number | null>(null);
   const [loopsFetchFailed, setLoopsFetchFailed] = useState(false);
+  // People the caller blocked (20261129). The DB already hides their
+  // rides from feed/search selects; this list additionally filters
+  // rides cached before the block and realtime inserts. Joined rides
+  // are fetched separately and stay visible in Chats.
+  const blockedIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    let cancelled = false;
+    fetchMyBlockedIds(session.user.id).then((ids) => {
+      if (cancelled || ids.length === 0) return;
+      blockedIdsRef.current = new Set(ids);
+      setActiveLoops((prev) =>
+        prev.filter((l) => l.creator_id === session.user.id || !blockedIdsRef.current.has(l.creator_id))
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.user.id]);
 
   const formatLoopRows = useCallback(
     async (rows: LoopQueryResult[]): Promise<Loop[]> => {
@@ -129,6 +148,7 @@ export function useLoopDirectory({
         if (nowDate.getTime() - depTime.getTime() > 2 * 60 * 60 * 1000) return false;
         if (l.expires_at && new Date(l.expires_at) < nowDate) return false;
         if (l.creator_id === session.user.id) return true;
+        if (l.creator_id && blockedIdsRef.current.has(l.creator_id)) return false;
         if (l.is_female_only && userGender !== "female") return false;
         return true;
       });
@@ -434,6 +454,14 @@ export function useLoopDirectory({
 
             if (payload.new.creator_id === session.user.id) {
               setUserLoops((prev) => Array.from(new Set([...prev, newLoopId])));
+            }
+
+            if (
+              payload.new.creator_id &&
+              payload.new.creator_id !== session.user.id &&
+              blockedIdsRef.current.has(payload.new.creator_id)
+            ) {
+              return;
             }
 
             const userGender = profileRef.current.gender;

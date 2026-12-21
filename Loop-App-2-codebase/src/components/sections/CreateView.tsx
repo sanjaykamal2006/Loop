@@ -18,9 +18,12 @@ import PurposeFareCard, { type PreferredVehicle } from "@/components/create/Purp
 import type { Loop } from "@/lib/types";
 import {
   ADVANCE_LIMIT_MESSAGE,
+  BROADCAST_PII_MESSAGE,
+  containsBroadcastPii,
   isDepartureBeyondAdvanceLimit,
   mapDbConstraintError,
 } from "@/lib/dbBounds";
+import { markNotificationPromptPending } from "@/lib/reminders";
 
 export default function CreateView() {
   const {
@@ -205,6 +208,11 @@ export default function CreateView() {
     if (!isReturnTrip && trimmedPurpose.toLowerCase() === "return") {
       errors.purpose = "\"Return\" is reserved for return rides — describe the trip instead";
     }
+    // Broadcast fields are visible to every signed-in user (DB CHECK
+    // 20261127): no phone numbers or emails in route/purpose.
+    if (containsBroadcastPii(formattedStart)) errors.start = BROADCAST_PII_MESSAGE;
+    if (containsBroadcastPii(formattedDest)) errors.dest = BROADCAST_PII_MESSAGE;
+    if (containsBroadcastPii(trimmedPurpose)) errors.purpose = BROADCAST_PII_MESSAGE;
     if (!isDriver && parsedFare !== null && (!Number.isInteger(parsedFare) || parsedFare < 0 || parsedFare > 20000)) {
       errors.fare = "Fare must be a whole amount between ₹0 and ₹20,000";
     }
@@ -300,6 +308,28 @@ export default function CreateView() {
           } as Loop,
           { joined: enrolled }
         );
+
+        // Fire-and-forget route-alert dispatch. The server verifies
+        // the caller just created this ride and derives matching
+        // private alerts itself; the client only names the ride. A
+        // failure here must never affect creation.
+        if (session.access_token) {
+          void fetch("/api/push/notify-route-alert", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({ loopId: data.id }),
+            keepalive: true,
+          }).catch((notifyErr) => {
+            logger.warn("Route alert notification request failed:", notifyErr);
+          });
+        }
+
+        // First create (or first join) is when the one-time
+        // notification opt-in prompt may show.
+        markNotificationPromptPending(session.user.id);
 
         if (isReturnTrip) {
           toast.success("Return ride created successfully");

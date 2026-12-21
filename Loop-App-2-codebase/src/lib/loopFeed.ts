@@ -1,5 +1,6 @@
 import type { Loop } from "@/lib/types";
 import { formatLocation } from "@/lib/locationFormatter";
+import { COMMON_PLACES, normalizePlaceText, placeMatchesQuery } from "@/lib/places";
 
 /** Home-feed page size. The feed previously hard-truncated at 30 rides. */
 export const LOOP_FEED_PAGE_SIZE = 30;
@@ -82,19 +83,15 @@ export function sanitizeSearchTerm(query: string): string {
     .trim();
 }
 
-// Campus alias groups: canonical stored form first, then the short forms
-// students actually type (and legacy rows may still store). Searching any
-// member searches them all, so "bza" finds "Vijayawada Railway Station"
-// and the full name finds a legacy "BZA" row.
+// Place alias groups come from the fixed common-place list
+// (src/lib/places.ts): canonical stored form first, then the short
+// forms students actually type (and legacy rows may still store).
+// Searching any member searches them all, so "bza" finds
+// "Vijayawada Railway Station" and the full name finds a legacy
+// "BZA" row; free-text endpoints keep plain substring matching.
 const SEARCH_ALIAS_GROUPS: readonly (readonly string[])[] = [
-  ["Vijayawada Railway Station", "bza", "vja station", "vijayawada station"],
-  ["Vijayawada Bus Stand", "pnbs", "bus stand", "bus station", "vja bus stand"],
-  ["Airport", "gannavaram", "vga", "vijayawada airport"],
-  ["Guntur Railway Station", "gnt station", "guntur station"],
-  ["VIT-AP Campus", "vit-ap", "vitap", "vit ap"],
-  ["Vijayawada", "vja"],
-  ["Guntur", "gnt"],
-  ["Hyderabad", "hyd"],
+  ...COMMON_PLACES.map((place) => [place.label, ...place.aliases] as const),
+
   // Vehicle synonyms: students type "cab"/"taxi" for rides stored as
   // vehicle_type "car", "rickshaw" for "auto", etc. Without these,
   // searching "cab" matched nothing even with car rides live.
@@ -171,10 +168,15 @@ export function expandSearchTerms(query: string): string[] {
   const terms = new Set<string>([term]);
   const formatted = sanitizeSearchTerm(formatLocation(term));
   if (formatted) terms.add(formatted);
-  const lower = new Set([...terms].map((t) => t.toLowerCase()));
+  // Group membership is punctuation-insensitive so a label like
+  // "Secretariat, Velagapudi" matches its sanitized query form.
+  const normalized = new Set([...terms].map((t) => normalizePlaceText(t)));
   for (const group of SEARCH_ALIAS_GROUPS) {
-    if (group.some((alias) => lower.has(alias.toLowerCase()))) {
-      for (const alias of group) terms.add(alias);
+    if (group.some((alias) => normalized.has(normalizePlaceText(alias)))) {
+      for (const alias of group) {
+        const clean = sanitizeSearchTerm(alias);
+        if (clean) terms.add(clean);
+      }
     }
   }
   return [...terms];
@@ -255,8 +257,14 @@ export function loopMatchesSearchQuery(loop: Loop, rawQuery: string): boolean {
     );
   };
 
-  // Whole-query match: substring, canonical location form, or any
-  // expanded alias/synonym term.
+  // Whole-query match: substring, canonical location form, any
+  // expanded alias/synonym term, or the same common place named by
+  // label/alias on either side (legacy free-text endpoints included).
+  if (
+    placeMatchesQuery(loop.destination, rawQuery) ||
+    placeMatchesQuery(loop.start_point, rawQuery)
+  )
+    return true;
   if (fieldMatches(q) || fieldMatches(formattedQuery)) return true;
   if (expanded.some((t) => fieldMatches(t))) return true;
 

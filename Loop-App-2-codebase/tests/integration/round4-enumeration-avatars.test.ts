@@ -165,12 +165,12 @@ describe.skipIf(!hasDb)("round4 enumeration & avatars (20261119)", () => {
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(1);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${liveLoop}`)).toBe(2);
 
-        // --- Host: banned user's display fields, stranger gets none -------
+        // --- Host: banning grants no display unlock (20261127) ----------
         await impersonate(host);
         const bannedDisplay = await tx`
           SELECT * FROM public.get_display_profiles(ARRAY[${bannedUser}]::uuid[])
         `;
-        expect(bannedDisplay).toHaveLength(1);
+        expect(bannedDisplay).toHaveLength(0);
 
         // --- Bucket private + avatar_url own-shape constraint -------------
         await tx`RESET ROLE`;

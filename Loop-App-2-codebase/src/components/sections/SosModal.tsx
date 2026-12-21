@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import {
@@ -21,6 +21,7 @@ import ModalPortal from "@/components/ui/ModalPortal";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { useSosLocation } from "@/lib/hooks/useSosLocation";
 import { openWhatsApp } from "@/lib/whatsapp";
+import { fetchLoopRoster } from "@/lib/loopDisplay";
 import type { Loop } from "@/lib/types";
 
 /**
@@ -34,6 +35,7 @@ export const SOS_RIDE_WINDOW_AFTER_MS = 5 * 60 * 60 * 1000;
 
 export interface SosRideCandidate {
   id: string;
+  creator_id?: string | null;
   destination?: string | null;
   start_point?: string | null;
   departure_time?: string | null;
@@ -82,6 +84,64 @@ export function selectSosRide<T extends SosRideCandidate>(
   return best;
 }
 
+
+export interface SosMessageInput {
+  senderName: string;
+  senderReg?: string | null;
+  ride: SosRideCandidate | null;
+  /** Host reg-no resolved from the member roster; falls back to ride.creator. */
+  hostReg?: string | null;
+  departed: boolean;
+  location: { lat: number; lng: number; accuracy: number } | null;
+}
+
+/** The exact SOS text handed to WhatsApp/SMS, host registration included. */
+export function composeSosMessage(input: SosMessageInput): string {
+  const { ride: targetLoop, location } = input;
+  const sender = input.senderName.trim() || "A Loop member";
+  const senderReg = input.senderReg ? ` (${input.senderReg})` : "";
+
+  let text = `[EMERGENCY SOS ALERT] from ${sender}${senderReg}\n`;
+  if (targetLoop) {
+    const destination = targetLoop.destination || "Destination";
+    const startPoint = targetLoop.start_point || "Campus";
+    const departureTime = targetLoop.departure_time
+      ? new Date(targetLoop.departure_time).toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        })
+      : "Current Ride";
+    const host = targetLoop.creator?.display_name || "Co-riders";
+    const hostRegValue = input.hostReg || targetLoop.creator?.reg_no;
+    const hostReg = hostRegValue ? ` (${hostRegValue})` : "";
+
+    // Honest tense: before departure the user may not have boarded yet.
+    text += input.departed
+      ? `I need immediate help! I am on a LOOP ride:\n`
+      : `I need immediate help! I have a LOOP ride departing soon (I may not have boarded yet):\n`;
+    text += `Destination: ${destination}\n`;
+    text += `Starting Point: ${startPoint}\n`;
+    text += `Departure: ${departureTime}\n`;
+    text += `Ride Host: ${host}${hostReg}\n`;
+  } else {
+    text += `I need immediate help!\n`;
+    text += `No LOOP ride is active for me right now — this alert is location-only.\n`;
+  }
+
+  if (location) {
+    text += `My current GPS pin (one-time location, not live tracking): https://maps.google.com/?q=${location.lat},${location.lng}\n`;
+    text += `GPS Accuracy: ~${location.accuracy}m\n`;
+  } else {
+    text += `GPS pin: Unavailable (no location fix on this phone)\n`;
+  }
+
+  text += `\nPlease check on me immediately or contact authorities if I do not answer!`;
+  return text;
+}
+
 export default function SosModal() {
   const {
     session,
@@ -99,6 +159,9 @@ export default function SosModal() {
   const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   const [selectedContactIdx, setSelectedContactIdx] = useState(0);
+  // Host reg-no from the member roster: feed enrichment carries display
+  // fields only, so creator.reg_no is normally absent on the ride object.
+  const [hostReg, setHostReg] = useState<{ loopId: string; reg: string } | null>(null);
   const modalRef = useModalA11y(showSosModal, () => setShowSosModal(false));
 
   // GPS state is owned by useSosLocation: a fresh fix every SOS open,
@@ -110,8 +173,6 @@ export default function SosModal() {
   const hasValidContact = Boolean(
     currentContact?.phone && /^[6-9]\d{9}$/.test(sanitizeIndianPhoneNumber(currentContact.phone))
   );
-
-  if (!showSosModal) return null;
 
   // Resolve the one ride this SOS may claim: a ride the user is a member
   // of (joined or hosted) AND that is live/near departure, nearest
@@ -162,51 +223,68 @@ export default function SosModal() {
         sosRide.status === "in_progress")
   );
 
-  // Build the standardized emergency dispatch message
-  const buildSosMessage = () => {
-    const targetLoop = sosRide;
-    const sender = profile.display_name?.trim() || "A Loop member";
-    const senderReg = profile.reg_no ? ` (${profile.reg_no})` : "";
+  const sosLoopId = sosRide?.id;
+  const sosCreatorId = sosRide?.creator_id;
+  const sosCreatorReg = sosRide?.creator?.reg_no;
+  useEffect(() => {
+    if (!showSosModal || !sosLoopId || sosCreatorReg) return;
+    let cancelled = false;
+    fetchLoopRoster(sosLoopId)
+      .then((roster) => {
+        if (cancelled || !roster) return;
+        const hostRow = sosCreatorId
+          ? roster.find((m) => m.user_id === sosCreatorId)
+          : undefined;
+        const reg = hostRow?.profiles?.reg_no;
+        if (reg) setHostReg({ loopId: sosLoopId, reg });
+      })
+      .catch((err) => logger.warn("SOS host reg-no roster fetch failed:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [showSosModal, sosLoopId, sosCreatorId, sosCreatorReg]);
 
-    let text = `[EMERGENCY SOS ALERT] from ${sender}${senderReg}\n`;
-    if (targetLoop) {
-      const destination = targetLoop.destination || "Destination";
-      const startPoint = targetLoop.start_point || "Campus";
-      const departureTime = targetLoop.departure_time
-        ? new Date(targetLoop.departure_time).toLocaleString("en-US", {
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          })
-        : "Current Ride";
-      const host = targetLoop.creator?.display_name || "Co-riders";
-      const hostReg = targetLoop.creator?.reg_no ? ` (${targetLoop.creator.reg_no})` : "";
+  if (!showSosModal) return null;
 
-      // Honest tense: before departure the user may not have boarded yet.
-      text += sosRideDeparted
-        ? `I need immediate help! I am on a LOOP ride:\n`
-        : `I need immediate help! I have a LOOP ride departing soon (I may not have boarded yet):\n`;
-      text += `Destination: ${destination}\n`;
-      text += `Starting Point: ${startPoint}\n`;
-      text += `Departure: ${departureTime}\n`;
-      text += `Ride Host: ${host}${hostReg}\n`;
-    } else {
-      text += `I need immediate help!\n`;
-      text += `No LOOP ride is active for me right now — this alert is location-only.\n`;
+  // Build the standardized emergency dispatch message. The host reg-no
+  // is fetched from the member roster first when it is not already known,
+  // so the composed message actually carries it as claimed.
+  const resolveHostReg = async (): Promise<string | null> => {
+    if (!sosRide) return null;
+    if (sosRide.creator?.reg_no) return sosRide.creator.reg_no;
+    if (hostReg?.loopId === sosRide.id) return hostReg.reg;
+    try {
+      const roster = await fetchLoopRoster(sosRide.id);
+      const hostRow = sosRide.creator_id
+        ? roster?.find((m) => m.user_id === sosRide.creator_id)
+        : undefined;
+      const reg = hostRow?.profiles?.reg_no || null;
+      if (reg) setHostReg({ loopId: sosRide.id, reg });
+      return reg;
+    } catch (err) {
+      logger.warn("SOS host reg-no roster fetch failed:", err);
+      return null;
     }
-
-    if (location) {
-      text += `My current GPS pin (one-time location, not live tracking): https://maps.google.com/?q=${location.lat},${location.lng}\n`;
-      text += `GPS Accuracy: ~${location.accuracy}m\n`;
-    } else {
-      text += `GPS pin: Unavailable (no location fix on this phone)\n`;
-    }
-
-    text += `\nPlease check on me immediately or contact authorities if I do not answer!`;
-    return text;
   };
+
+  const knownHostReg =
+    sosRide?.creator?.reg_no ||
+    (sosRide && hostReg?.loopId === sosRide.id ? hostReg.reg : null);
+  const composeWith = (reg: string | null): string =>
+    composeSosMessage({
+      senderName: profile.display_name || "",
+      senderReg: profile.reg_no,
+      ride: sosRide,
+      hostReg: reg,
+      departed: sosRideDeparted,
+      location,
+    });
+  // Synchronous when the host reg-no is already known (or no ride is
+  // claimed); otherwise fetch the roster first, then compose.
+  const buildSosMessage = (): string | Promise<string> =>
+    !sosRide || knownHostReg
+      ? composeWith(knownHostReg)
+      : resolveHostReg().then(composeWith);
 
   const handleWhatsAppAlert = () => {
     if (!hasValidContact || !currentContact) {
@@ -216,9 +294,13 @@ export default function SosModal() {
       return;
     }
     triggerHaptic(15);
-    const msg = buildSosMessage();
     const cleanPhone = sanitizeIndianPhoneNumber(currentContact.phone);
-    openWhatsApp({ phone: cleanPhone, text: msg });
+    const msg = buildSosMessage();
+    if (typeof msg === "string") {
+      openWhatsApp({ phone: cleanPhone, text: msg });
+    } else {
+      void msg.then((text) => openWhatsApp({ phone: cleanPhone, text }));
+    }
   };
   const handleSmsAlert = () => {
     if (!hasValidContact || !currentContact) {
@@ -228,13 +310,17 @@ export default function SosModal() {
       return;
     }
     triggerHaptic(15);
-    const msg = buildSosMessage();
     const cleanPhone = sanitizeIndianPhoneNumber(currentContact.phone);
-    const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const smsUrl = isIOS
-      ? `sms:+91${cleanPhone}&body=${encodeURIComponent(msg)}`
-      : `sms:+91${cleanPhone}?body=${encodeURIComponent(msg)}`;
-    window.location.href = smsUrl;
+    const send = (msg: string) => {
+      const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const smsUrl = isIOS
+        ? `sms:+91${cleanPhone}&body=${encodeURIComponent(msg)}`
+        : `sms:+91${cleanPhone}?body=${encodeURIComponent(msg)}`;
+      window.location.href = smsUrl;
+    };
+    const msg = buildSosMessage();
+    if (typeof msg === "string") send(msg);
+    else void msg.then(send);
   };
 
   const handlePhoneCall = () => {

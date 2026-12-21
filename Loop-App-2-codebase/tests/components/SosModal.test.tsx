@@ -15,6 +15,11 @@ vi.mock('@/lib/whatsapp', () => ({
   openWhatsApp: (...args: any[]) => mockOpenWhatsApp(...args),
 }));
 
+const mockFetchLoopRoster = vi.fn();
+vi.mock('@/lib/loopDisplay', () => ({
+  fetchLoopRoster: (...args: any[]) => mockFetchLoopRoster(...args),
+}));
+
 vi.mock('@/components/ui/NativeToast', () => ({
   toast: {
     error: vi.fn(),
@@ -69,6 +74,7 @@ describe('SosModal Component', () => {
     delete (window as any).location;
     (window as any).location = { href: '' };
     mockUseLoop.mockReturnValue(baseContext);
+    mockFetchLoopRoster.mockResolvedValue([]);
   });
 
   it('renders Emergency SOS modal and requests GPS with 8,000 ms timeout', async () => {
@@ -162,6 +168,28 @@ describe('SosModal Component', () => {
     expect(window.location.href).toContain('sms:+919876543210');
     expect(decodeURIComponent(window.location.href)).toContain('Guntur Junction');
     expect(decodeURIComponent(window.location.href)).toContain('Ravi Kumar');
+  });
+
+  it('includes host reg-no fetched from the member roster when the ride object lacks it', async () => {
+    mockGeolocation.getCurrentPosition.mockImplementation((_s, error) => {
+      error({ code: 1, message: 'Permission denied' });
+    });
+    mockFetchLoopRoster.mockResolvedValue([
+      { user_id: 'host-9', profiles: { display_name: 'Host Nine', reg_no: '24MIC9009' } },
+    ]);
+    mockUseLoop.mockReturnValue({
+      ...baseContext,
+      selectedLoop: {
+        ...baseContext.selectedLoop,
+        creator_id: 'host-9',
+        creator: { display_name: 'Host Nine' },
+      },
+    });
+    render(<SosModal />);
+    fireEvent.click(screen.getByRole('button', { name: /compose whatsapp sos to parent/i }));
+    await waitFor(() => expect(mockOpenWhatsApp).toHaveBeenCalled());
+    expect(mockFetchLoopRoster).toHaveBeenCalledWith('loop-1');
+    expect(mockOpenWhatsApp.mock.calls[0][0].text).toContain('Ride Host: Host Nine (24MIC9009)');
   });
 
   it('invokes tel:112 emergency dialer link even when no personal contact is saved', () => {

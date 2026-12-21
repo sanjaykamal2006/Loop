@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { logger } from "@/lib/logger";
 import { triggerHaptic } from "@/lib/haptics";
 import { toast } from "@/components/ui/NativeToast";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop, EmergencyContact } from "@/lib/types";
+import { fetchLoopRoster } from "@/lib/loopDisplay";
 
 /**
  * Legacy local→cloud migration runs exactly once per account on a device.
@@ -71,6 +72,8 @@ export function useEmergencySos({
     return [];
   });
   const [showSosModal, setShowSosModal] = useState(false);
+  // Loop ids whose host reg-no lease enrichment was already attempted.
+  const leaseRegFetchAttempted = useRef<Set<string>>(new Set());
   const [showEmergencyContactModal, setShowEmergencyContactModal] = useState(false);
 
   const fetchEmergencyContacts = useCallback(async () => {
@@ -320,13 +323,53 @@ export function useEmergencySos({
         const depTimeMs = new Date(activeUserLoop.departure_time).getTime();
         const leaseTtlMs = Number.isFinite(depTimeMs) ? depTimeMs + 5 * 60 * 60 * 1000 : Date.now() + 5 * 60 * 60 * 1000;
         if (Date.now() < leaseTtlMs) {
+          // Preserve a host reg-no enriched into an earlier lease for
+          // this ride (feed objects carry display fields only), and
+          // fetch it once from the member roster when missing so an
+          // offline SOS still names the host's registration number.
+          let inheritedReg: string | null | undefined;
+          try {
+            const raw = localStorage.getItem(leaseKey);
+            if (raw) {
+              const parsed = JSON.parse(raw) as Loop;
+              if (parsed.id === activeUserLoop.id) {
+                inheritedReg = parsed.creator?.reg_no;
+              }
+            }
+          } catch { /* lease rewrite below replaces it */ }
+          const hostReg = activeUserLoop.creator?.reg_no || inheritedReg;
+          const leasedLoop: Loop = {
+            ...activeUserLoop,
+            creator: {
+              display_name: activeUserLoop.creator?.display_name,
+              avatar_url: activeUserLoop.creator?.avatar_url,
+              reg_no: hostReg ?? null,
+            },
+          };
           localStorage.setItem(
             leaseKey,
-            JSON.stringify({
-              ...activeUserLoop,
-              lease_ttl: leaseTtlMs,
-            })
+            JSON.stringify({ ...leasedLoop, lease_ttl: leaseTtlMs })
           );
+          if (!hostReg && !leaseRegFetchAttempted.current.has(activeUserLoop.id)) {
+            leaseRegFetchAttempted.current.add(activeUserLoop.id);
+            const loopId = activeUserLoop.id;
+            const creatorId = activeUserLoop.creator_id;
+            fetchLoopRoster(loopId)
+              .then((roster) => {
+                const reg = roster?.find((m) => m.user_id === creatorId)
+                  ?.profiles?.reg_no;
+                if (!reg) return;
+                try {
+                  const raw = localStorage.getItem(leaseKey);
+                  if (!raw) return;
+                  const parsed = JSON.parse(raw) as Loop & { lease_ttl?: number };
+                  if (parsed.id !== loopId) return;
+                  parsed.creator = { ...parsed.creator, reg_no: reg };
+                  localStorage.setItem(leaseKey, JSON.stringify(parsed));
+                } catch (err) { logger.error("src/lib/hooks/useEmergencySos.ts: swallowed non-fatal error", err); }
+              })
+              .catch((err) => logger.warn("SOS lease host reg-no fetch failed:", err));
+          }
           return;
         }
       }

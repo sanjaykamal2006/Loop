@@ -39,6 +39,33 @@ export function isDepartureBeyondAdvanceLimit(departure: Date, nowMs: number = D
 export const ADVANCE_LIMIT_MESSAGE = `Date is too far ahead — pick a date within the next ${MAX_ADVANCE_DAYS} days.`;
 
 /**
+ * Broadcast fields (ride destination/start/purpose, fare locations) are
+ * shown to every signed-in user and embedded in push payloads, so they
+ * must not carry contact PII. Mirrors the DB CHECK
+ * broadcast_text_has_pii() (20261127): a phone-like run of 10+ digits
+ * (separators allowed) or an email address.
+ */
+export function containsBroadcastPii(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return (
+    /(\+?\d[\s\-().]*){10,}/.test(text) ||
+    /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(text)
+  );
+}
+
+export const BROADCAST_PII_MESSAGE =
+  "Don't put a phone number or email in a public field — everyone on Loop can see it. Use the ride chat instead.";
+
+/** Specific error when a broadcast field carries PII, else null. */
+export function broadcastPiiError(
+  fields: readonly (string | null | undefined)[]
+): string | null {
+  return fields.some((f) => containsBroadcastPii(f))
+    ? BROADCAST_PII_MESSAGE
+    : null;
+}
+
+/**
  * Validate an expected-fare entry against the DB caps. Returns a specific
  * error message, or null when acceptable.
  */
@@ -53,6 +80,8 @@ export function validateExpectedFare(input: {
   if (from.length > FARE_LOCATION_MAX_LENGTH || to.length > FARE_LOCATION_MAX_LENGTH) {
     return `Locations must be under ${FARE_LOCATION_MAX_LENGTH} characters.`;
   }
+  const piiError = broadcastPiiError([from, to]);
+  if (piiError) return piiError;
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     return "Please enter a valid fare amount";
   }
@@ -89,6 +118,11 @@ const KNOWN_DB_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/cannot switch this ride to female-only/i, "Can't switch this ride to female-only while members who have not self-reported as female are enrolled."],
   [/this ride has already expired/i, "This ride has already expired. Edit its departure time before reopening it."],
   [/too many rides (joined|created) in the last 24 hours/i, "Too many rides in the last 24 hours. Please try again later."],
+  [/check_loops_broadcast_no_pii|check_expected_fares_broadcast_no_pii/i, BROADCAST_PII_MESSAGE],
+  [/female-only cannot be turned off/i, "Female-only can't be turned off after other members have joined this ride."],
+  [/passenger capacity cannot be below/i, "Seats can't go below the number of riders already in this ride. Remove riders first."],
+  [/profiles_reg_no_lower_key/i, "That registration number is already claimed by another account."],
+  [/registration numbers cannot be modified/i, "Registration numbers can't be changed once set. Contact support to correct it."],
 ];
 
 /**

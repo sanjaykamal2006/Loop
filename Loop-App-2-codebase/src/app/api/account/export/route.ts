@@ -19,8 +19,10 @@ export const dynamic = "force-dynamic";
  * Scope is stated in the payload itself (`scope` / `excluded`) and must
  * match the profile UI copy: own profile, phone, emergency contacts,
  * hosted rides, joined-ride memberships, messages sent,
- * trusted-driver entries/votes/reports, fare entries, and push
- * subscription metadata (never endpoint/keys). Other people's rows,
+ * trusted-driver entries/votes/reports, fare entries, route alerts,
+ * rider reports you filed, people you blocked, and push
+ * subscription metadata (never endpoint/keys). Other people's rows
+ * (including reports about you and blocks against you),
  * reactions, and avatar image files are excluded.
  *
  * Fail-closed: any query error aborts with a generic 500 instead of
@@ -166,6 +168,9 @@ export async function GET(req: NextRequest) {
       sharedDriverReports,
       pushSubscriptions,
       sharedDriversAdded,
+      routeAlerts,
+      userReportsFiled,
+      userBlocksMade,
       chatReadState,
     ] = await Promise.all([
       fetchAll("profile", (from, to) =>
@@ -268,6 +273,32 @@ export async function GET(req: NextRequest) {
         userId,
         "created_at"
       ),
+      fetchAll("route alerts", (from, to) =>
+        admin
+          .from("route_alerts")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      // Own rows only: reports you filed (not reports about you) and
+      // blocks you made (not blocks against you).
+      fetchAll("user reports filed", (from, to) =>
+        admin
+          .from("user_reports")
+          .select("*")
+          .eq("reporter_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAll("user blocks made", (from, to) =>
+        admin
+          .from("user_blocks")
+          .select("*")
+          .eq("blocker_id", userId)
+          .order("created_at", { ascending: true })
+          .range(from, to)
+      ),
       fetchAllUntyped(
         admin,
         "chat_read_state",
@@ -282,9 +313,10 @@ export async function GET(req: NextRequest) {
     const payload = {
       exported_at: exportedAt.toISOString(),
       scope:
-        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, and push-subscription metadata.",
+        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, route alerts you set, rider reports you filed, people you blocked, and push-subscription metadata.",
       excluded: [
         "Other people's profiles, phone numbers, and messages",
+        "Rider reports about you and blocks against you (only reports you filed and blocks you made are included)",
         "Reactions (yours and others')",
         "Push-notification endpoint and encryption keys",
         "Avatar image files (the stored avatar path is in your profile row)",
@@ -310,6 +342,9 @@ export async function GET(req: NextRequest) {
       push_subscriptions_metadata: pushSubscriptions,
       shared_drivers_you_added: sharedDriversAdded,
       chat_read_state: chatReadState,
+      route_alerts: routeAlerts,
+      user_reports_you_filed: userReportsFiled,
+      user_blocks_you_made: userBlocksMade,
     };
 
     const filename = `loop-my-data-${exportedAt.toISOString().slice(0, 10)}.json`;

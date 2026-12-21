@@ -359,6 +359,142 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"route_alerts": {
+                  Row: {
+                    "created_at": string,"from_location": string,"id": string,"to_location": string,"travel_date": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_location": string,"id"?: string,"to_location": string,"travel_date": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_location"?: string,"id"?: string,"to_location"?: string,"travel_date"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "route_alerts_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"departure_reminder_log": {
+                  Row: {
+                    "kind": string,"loop_id": string,"sent_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "kind": string,"loop_id": string,"sent_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "kind"?: string,"loop_id"?: string,"sent_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "departure_reminder_log_loop_id_fkey"
+      columns: ["loop_id"]
+isOneToOne: false
+      referencedRelation: "loops"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departure_reminder_log_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"route_alert_notifications": {
+                  Row: {
+                    "alert_id": string,"loop_id": string,"sent_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "alert_id": string,"loop_id": string,"sent_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "alert_id"?: string,"loop_id"?: string,"sent_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "route_alert_notifications_alert_id_fkey"
+      columns: ["alert_id"]
+isOneToOne: false
+      referencedRelation: "route_alerts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "route_alert_notifications_loop_id_fkey"
+      columns: ["loop_id"]
+isOneToOne: false
+      referencedRelation: "loops"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "route_alert_notifications_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"user_reports": {
+                  Row: {
+                    "category": string,"created_at": string,"id": string,"loop_id": string | null,"note": string | null,"reported_id": string,"reporter_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category": string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id": string,"reporter_id": string
+                  }
+                  Update: {
+                    "category"?: string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id"?: string,"reporter_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_reports_loop_id_fkey"
+      columns: ["loop_id"]
+isOneToOne: false
+      referencedRelation: "loops"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_reports_reported_id_fkey"
+      columns: ["reported_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_reports_reporter_id_fkey"
+      columns: ["reporter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"user_blocks": {
+                  Row: {
+                    "blocked_id": string,"blocker_id": string,"created_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blocked_id": string,"blocker_id": string,"created_at"?: string
+                  }
+                  Update: {
+                    "blocked_id"?: string,"blocker_id"?: string,"created_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "user_blocks_blocked_id_fkey"
+      columns: ["blocked_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "user_blocks_blocker_id_fkey"
+      columns: ["blocker_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -419,6 +555,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "purge_old_data":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"purge_reminder_data":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "tools_delete_user_assets":

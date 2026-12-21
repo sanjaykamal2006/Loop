@@ -229,10 +229,10 @@ describe("SharedDriverDirectory", () => {
 
     fireEvent.click(screen.getByLabelText("Report Raju"));
     expect(
-      screen.getByText(/no review queue or timeline/i)
+      screen.getByText(/hides the listing from the directory right away/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/not removed automatically/)
+      screen.getByText(/no review timeline/i)
     ).toBeInTheDocument();
 
     fireEvent.change(
@@ -264,7 +264,7 @@ describe("SharedDriverDirectory", () => {
     // Cancel keeps the entry and deletes nothing.
     fireEvent.click(deleteBtn);
     expect(
-      await screen.findByText(/listing and all student votes on it are deleted/)
+      await screen.findByText(/listing, its phone number and all student votes on it are/)
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText("Keep Driver"));
     expect(calls.deletes).toEqual([]);
@@ -282,7 +282,7 @@ describe("SharedDriverDirectory", () => {
     expect(screen.getByText("Theirs")).toBeInTheDocument();
   });
 
-  it("a zero-row delete (blocked: hidden/reported) is reported honestly, entry stays", async () => {
+  it("a zero-row delete is reported honestly, entry stays", async () => {
     const { toast } = await import("@/components/ui/NativeToast");
     directoryRows = [row({ id: "d-1", driver_name: "Mine", is_mine: true, added_by: "u1" })];
     deleteResult = { data: [], error: null }; // RLS matched nothing
@@ -292,7 +292,7 @@ describe("SharedDriverDirectory", () => {
     fireEvent.click(await screen.findByText("Yes, Delete Mine"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/hidden or has reports, deletion is blocked/)
+        expect.stringMatching(/Only the student who added it can remove it/)
       )
     );
     expect(screen.getByText("Mine")).toBeInTheDocument();

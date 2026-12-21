@@ -135,7 +135,8 @@ export default function ProfileQuickActionsCard({
               <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                 JSON of your own data: profile, phone, emergency contacts, rides
                 you hosted, memberships of rides you joined, messages you
-                sent, driver entries/votes and fare entries.
+                sent, driver entries/votes, fare entries, route alerts,
+                rider reports you filed and people you blocked.
                 Other people&apos;s data, reactions and push-notification
                 keys are not included; the file lists exactly what is in
                 and out.
@@ -146,10 +147,12 @@ export default function ProfileQuickActionsCard({
         </button>
       )}
 
-      {/* Notifications: all three pushes (join alert to the host,
-          cancel alert to members, generic chat ping) plus the local
-          in-app chat alert share this one toggle, so the label must
-          cover all of them. */}
+      {/* Notifications: all five pushes (join alert to the host,
+          cancel alert to members, generic chat ping, departure
+          reminders, route-alert matches) plus the local in-app chat
+          alert share this one toggle, so the label must cover all
+          of them. Reminders are best-effort and only sent when the
+          external reminder scheduler is configured/running. */}
       <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -164,7 +167,7 @@ export default function ProfileQuickActionsCard({
               Notifications
             </span>
             <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              Best-effort pushes: someone joins your ride, the host cancels, and generic chat pings (no message text)
+              Best-effort pushes: someone joins your ride, the host cancels, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), and route-alert matches
             </span>
           </span>
         </div>
@@ -189,7 +192,7 @@ export default function ProfileQuickActionsCard({
             type="button"
             role="switch"
             aria-checked={notifEnabled}
-            aria-label="Enable notifications: join alerts, ride-cancel alerts and generic chat pings"
+            aria-label="Enable notifications: join alerts, ride-cancel alerts, generic chat pings, best-effort departure reminders and route-alert matches"
             aria-busy={notifBusy}
             disabled={notifBusy}
             onClick={onToggleNotifications}

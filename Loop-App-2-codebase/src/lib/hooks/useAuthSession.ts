@@ -251,7 +251,14 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
             localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(prevProfile));
           } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
         }
-        toast.error("Failed to update profile. Please try again.");
+        const dbMessage = (dbError as { message?: string })?.message || "";
+        toast.error(
+          /profiles_reg_no_lower_key/i.test(dbMessage)
+            ? "That registration number is already claimed by another account."
+            : /registration numbers cannot be modified/i.test(dbMessage)
+              ? "Registration numbers can't be changed once set. Contact support to correct it."
+              : "Failed to update profile. Please try again."
+        );
         return false;
       } else {
         if (

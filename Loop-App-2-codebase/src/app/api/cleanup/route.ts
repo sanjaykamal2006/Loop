@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import crypto from 'crypto';
 import type { Database } from '@/lib/database.types';
+import { syncWhitelistToDatabase } from '@/lib/syncWhitelist';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,10 @@ function safeCompare(a: string, b: string): boolean {
 // endpoint is the fallback/manual trigger (GitHub Action) and fails closed
 // when no maintenance bearer is configured. It runs the same expiry/purge
 // RPCs as pg_cron, so the fallback actually expires rides.
+// Whitelist revocation rides this scheduled caller: every cleanup run
+// syncs the env whitelist into allowed_external_emails, deleting rows
+// removed from the env list, so revocation no longer waits for a human
+// to call /api/admin/sync-whitelist.
 //
 // Bearer policy: the dedicated CLEANUP_CRON_SECRET is the only credential.
 // The service-role key is never accepted as a bearer here (it was, while no
@@ -76,8 +81,13 @@ export async function POST(request: NextRequest) {
       supabase.rpc('cleanup_unconfirmed_users'),
     ]);
 
-    if (expireError || purgeError || ridesError || unconfirmedError) {
-      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message].filter(Boolean).join(' ');
+    // Whitelist sync/revocation on the same schedule. A failure here
+    // fails the run (500) so the scheduled caller surfaces it instead of
+    // revocation silently never happening.
+    const whitelist = await syncWhitelistToDatabase();
+
+    if (expireError || purgeError || ridesError || unconfirmedError || !whitelist.success) {
+      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message, whitelist.success ? null : whitelist.error].filter(Boolean).join(' ');
       logger.error('Cleanup error:', errMsg);
       return NextResponse.json({
         success: false,
@@ -87,7 +97,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Expired rides ended, old data purged and unconfirmed users cleaned up successfully',
+      message: 'Expired rides ended, old data purged, unconfirmed users cleaned up and external whitelist synced (revocations applied) successfully',
+      whitelist: {
+        synced: whitelist.syncedEmails.length,
+        revoked: whitelist.revokedEmails?.length ?? 0,
+      },
       timestamp: new Date().toISOString(),
     });
   } catch (error: unknown) {

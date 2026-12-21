@@ -8,6 +8,7 @@ import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic, haptic } from "@/lib/haptics";
 import { HandDrawnArrow, WashiTape, HandDrawnSearch } from "@/components/ui/HandDrawnIcons";
 import PullToRefresh from "@/components/ui/PullToRefresh";
+import RouteAlertsPanel from "./RouteAlertsPanel";
 import type { Loop } from "@/lib/types";
 import {
   applyLoopFilters,
@@ -662,6 +663,7 @@ export default function HomeView() {
           {searchBar}
           {filterBar}
           {searchStatusLine}
+          <RouteAlertsPanel />
           {searchActive || filtersActive ? (
             <>
               {searchEmptyState}
@@ -769,6 +771,7 @@ export default function HomeView() {
       {searchBar}
       {filterBar}
       {searchStatusLine}
+      <RouteAlertsPanel />
 
       {searchEmptyState}
       {feedCards}

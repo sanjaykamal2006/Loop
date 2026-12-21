@@ -8,6 +8,7 @@ import { haptic } from "@/lib/haptics";
 import type { Session } from "@supabase/supabase-js";
 import type { Loop, Profile, View } from "@/lib/types";
 import { mapJoinLoopError, REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
+import { markNotificationPromptPending } from "@/lib/reminders";
 
 interface UseLoopMembershipsOptions {
   session: Session;
@@ -194,6 +195,13 @@ export function useLoopMemberships({
         setView("chat");
         haptic.success();
         toast.success("Joined loop!");
+
+        // First join (or first create) is when the one-time
+        // notification opt-in prompt may show; it self-suppresses
+        // once answered or when permission is already decided.
+        if (!isAlreadyMember) {
+          markNotificationPromptPending(session.user.id);
+        }
 
         // Fire-and-forget host notification. The server derives the
         // recipient and copy from the verified membership; the client only

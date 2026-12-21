@@ -87,6 +87,11 @@ export function mapJoinLoopError(message: string | null | undefined): string | n
   if (m.includes("already expired")) {
     return "This ride has already expired, so it can't be joined.";
   }
+  if (m.includes("cannot join this ride")) {
+    // Mutual-block guard (20261129) raises this generic text on
+    // purpose: it must not reveal that a block exists, or who set it.
+    return "You can't join this ride.";
+  }
   if (m.includes("too many rides joined")) {
     return "You've joined too many rides in the last 24 hours. Please try again later.";
   }

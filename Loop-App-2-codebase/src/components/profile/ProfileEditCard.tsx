@@ -173,7 +173,7 @@ export default function ProfileEditCard({
           <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
             {profile.is_student_verified ? "Reg. No. (from institutional email)" : "Org / College / Roll No."}
           </label>
-          {profile.is_student_verified && (
+          {Boolean(profile.reg_no?.trim()) && (
             <span
               className={`inline-flex items-center gap-0.5 text-[10px] font-bold uppercase tracking-wider ${
                 isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
@@ -187,11 +187,11 @@ export default function ProfileEditCard({
         <input
           type="text"
           value={tempRegNo}
-          disabled={Boolean(profile.is_student_verified && profile.reg_no)}
+          disabled={Boolean(profile.reg_no?.trim())}
           onChange={(e) => setTempRegNo(e.target.value)}
           placeholder="e.g. 24MIC7119"
           className={`w-full h-11 px-4 rounded-xl ${
-            profile.is_student_verified && profile.reg_no
+            profile.reg_no?.trim()
               ? "opacity-60 cursor-not-allowed"
               : ""
           } ${
