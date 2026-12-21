@@ -19,11 +19,15 @@ function safeCompare(a: string, b: string): boolean {
 
 // Departure reminders: push ride members ~60 and ~15 minutes before
 // departure. Web Push can only be sent from the app (VAPID keys live
-// here, not in Postgres), so pg_cron cannot do this — an external
-// scheduler must POST here every ~5 minutes. Until the owner sets
-// REMINDERS_CRON_SECRET in Vercel and adds that schedule, this route
+// here, not in Postgres), so pg_cron cannot do this — a scheduler
+// must POST here every ~5 minutes. That scheduler now exists in the
+// repo (.github/workflows/reminders.yml, every 5 minutes), but it
+// only works once the owner has set REMINDERS_CRON_SECRET in Vercel
+// and the matching GitHub Actions secrets; until then this route
 // fails closed with 503 and no reminders are sent (same contract as
 // /api/cleanup; the service-role key is never accepted as a bearer).
+// Whether the secrets are set in production cannot be verified from
+// the tree, so user copy keeps calling reminders best-effort.
 //
 // Each tick: live rides departing within the hour, members only
 // (loop_members plus the creator), cancelled/ended/expired excluded,
@@ -77,6 +81,10 @@ export async function POST(request: NextRequest) {
     const horizonIso = new Date(nowMs + 60 * 60 * 1000).toISOString();
     const nowIso = new Date(nowMs).toISOString();
 
+    // One row past the cap so truncation is detected and logged
+    // instead of silent. Soonest departures first: rides past the cap
+    // are the furthest from departure and are picked up by the next
+    // 5-minute tick, still inside their reminder window.
     const { data: rides, error: ridesError } = await adminClient
       .from("loops")
       .select("id, creator_id, destination, status, departure_time, expires_at")
@@ -84,14 +92,20 @@ export async function POST(request: NextRequest) {
       .gt("departure_time", nowIso)
       .lte("departure_time", horizonIso)
       .order("departure_time", { ascending: true })
-      .limit(MAX_RIDES_PER_TICK);
+      .order("id", { ascending: true })
+      .limit(MAX_RIDES_PER_TICK + 1);
 
     if (ridesError) {
       logger.error("cron/reminders: ride lookup failed:", ridesError.message);
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
+    if ((rides ?? []).length > MAX_RIDES_PER_TICK) {
+      logger.warn(
+        `cron/reminders: more than ${MAX_RIDES_PER_TICK} rides due this tick; furthest departures deferred to the next tick`
+      );
+    }
 
-    const dueRides = (rides ?? []).filter(
+    const dueRides = (rides ?? []).slice(0, MAX_RIDES_PER_TICK).filter(
       (ride) =>
         ride.departure_time &&
         !isRideExpired(ride.expires_at, nowMs) &&
@@ -103,21 +117,31 @@ export async function POST(request: NextRequest) {
     let failed = 0;
 
     if (dueRides.length > 0) {
-      const { data: members, error: membersError } = await adminClient
-        .from("loop_members")
-        .select("loop_id, user_id")
-        .in(
-          "loop_id",
-          dueRides.map((r) => r.id)
-        );
-
-      if (membersError) {
-        logger.error("cron/reminders: member lookup failed:", membersError.message);
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+      // Paginated: 200 rides' members can exceed the PostgREST row
+      // cap, and an unpaginated read would silently drop members.
+      const members: { loop_id: string; user_id: string }[] = [];
+      const MEMBER_PAGE_SIZE = 500;
+      for (let offset = 0; ; offset += MEMBER_PAGE_SIZE) {
+        const { data: page, error: membersError } = await adminClient
+          .from("loop_members")
+          .select("loop_id, user_id")
+          .in(
+            "loop_id",
+            dueRides.map((r) => r.id)
+          )
+          .order("loop_id", { ascending: true })
+          .order("user_id", { ascending: true })
+          .range(offset, offset + MEMBER_PAGE_SIZE - 1);
+        if (membersError) {
+          logger.error("cron/reminders: member lookup failed:", membersError.message);
+          return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+        }
+        members.push(...(page ?? []));
+        if (!page || page.length < MEMBER_PAGE_SIZE) break;
       }
 
       const membersByLoop = new Map<string, Set<string>>();
-      for (const member of members ?? []) {
+      for (const member of members) {
         if (!membersByLoop.has(member.loop_id)) {
           membersByLoop.set(member.loop_id, new Set());
         }

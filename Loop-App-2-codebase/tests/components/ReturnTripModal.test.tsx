@@ -80,7 +80,7 @@ vi.mock("@/lib/supabase", () => {
 (interactions as any).failLoopInsert = false;
 
 const baseContext = {
-  session: { user: { id: "author-1" } },
+  session: { user: { id: "author-1" }, access_token: "test-token" },
   theme: {
     isDark: true,
     bg: "bg-black",
@@ -169,6 +169,11 @@ describe("ReturnTripModal", () => {
 
   it("creates the return ride, registers the host, and posts the chat announcement", async () => {
     const onClose = vi.fn();
+    const fetchMock = vi.fn((url: string) => {
+      void url;
+      return Promise.resolve({ ok: true });
+    });
+    vi.stubGlobal("fetch", fetchMock);
     render(<ReturnTripModal isOpen onClose={onClose} primaryLoop={primaryLoop} />);
 
     await act(async () => {
@@ -202,6 +207,13 @@ describe("ReturnTripModal", () => {
       expect(onClose).toHaveBeenCalled();
       expect(baseContext.setView).toHaveBeenCalledWith("home");
     });
+
+    // Return rides trigger route alerts like any new ride, and the
+    // outbound members get a ride-update push, not only a chat post.
+    const pushedPaths = fetchMock.mock.calls.map((call) => call[0]);
+    expect(pushedPaths).toContain("/api/push/notify-route-alert");
+    expect(pushedPaths).toContain("/api/push/notify-ride-update");
+    vi.unstubAllGlobals();
   });
 
   it("surfaces a friendly toast when the return ride insert fails", async () => {

@@ -119,7 +119,7 @@ export default function NotificationOptInPrompt() {
           <p className={`text-xs mt-1 leading-relaxed ${isPaper ? "" : mutedText}`}>
             {iosNeedsInstall
               ? "On iPhone, push notifications only work after adding LOOP to your Home Screen (Share → Add to Home Screen). After that, turn them on from Profile."
-              : "Loop can send best-effort pushes when someone joins your ride, if the host cancels, for chat messages (no message text shown), when a ride matches a route alert you set, and departure reminders about 1 hour and 15 minutes before your ride leaves — reminders only if Loop's reminder scheduler is running, so they are not guaranteed. Nothing else, and you can turn it off anytime in Profile."}
+              : "Loop can send best-effort pushes when someone joins your ride, if the host cancels or updates your ride, for chat messages (no message text shown), when a ride matches a route alert you set, and departure reminders about 1 hour and 15 minutes before your ride leaves — reminders only if Loop's reminder scheduler is running, so they are not guaranteed. Nothing else, and you can turn it off anytime in Profile."}
           </p>
           <div className="flex items-center gap-2 mt-3">
             {!iosNeedsInstall && (

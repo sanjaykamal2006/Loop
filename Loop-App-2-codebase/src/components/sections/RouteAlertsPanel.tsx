@@ -14,6 +14,12 @@ import {
   ROUTE_ALERT_MAX_ADVANCE_DAYS,
   normalizeRouteText,
 } from "@/lib/reminders";
+import {
+  COMMON_PLACES,
+  isCommonPlaceLabel,
+  matchCommonPlace,
+  normalizePlaceText,
+} from "@/lib/places";
 
 interface RouteAlert {
   id: string;
@@ -33,12 +39,86 @@ function maxAlertDateStr(): string {
 
 /**
  * Private route alerts ("notify me"): the student saves a from/to/date
- * and gets a push if a matching ride is created for that date. This is
- * deliberately NOT a public board — RLS scopes every row to its owner,
- * other students never see the alert, and the ride host is not told
- * who was alerted. Alerts expire after their date (server purge); at
- * most 5 active at once (DB-enforced, mirrored here for honest copy).
+ * and gets a push if a matching ride is created — or edited into that
+ * route/date — for that date. This is deliberately NOT a public board
+ * — RLS scopes every row to its owner, other students never see the
+ * alert, and the ride host is not told who, or how many, were alerted.
+ * Alerts expire after their date (server purge); at most 5 active at
+ * once (DB-enforced, mirrored here for honest copy). From/to offer the
+ * common-places picker plus free text; a typed alias (BZA, PNBS) is
+ * stored as the canonical place so matching can use the alias list.
  */
+
+const OTHER_PLACE = "__other__";
+
+/**
+ * Common-place picker + free-text field for one alert endpoint, the
+ * same contract as ride creation: picking a place stores its
+ * canonical label; "Other" (or typing) keeps free text.
+ */
+function AlertPlaceField({
+  label,
+  inputLabel,
+  value,
+  onChange,
+  placeholder,
+  inputClass,
+  isDark,
+  isPaper,
+}: {
+  label: string;
+  inputLabel: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  inputClass: string;
+  isDark: boolean;
+  isPaper: boolean;
+}) {
+  const pickerValue = isCommonPlaceLabel(value)
+    ? COMMON_PLACES.find(
+        (place) => normalizePlaceText(place.label) === normalizePlaceText(value)
+      )?.label ?? OTHER_PLACE
+    : value.trim()
+      ? OTHER_PLACE
+      : "";
+  return (
+    <div className="space-y-1.5">
+      <select
+        aria-label={`${label} common places`}
+        value={pickerValue}
+        onChange={(e) => {
+          const picked = e.target.value;
+          if (picked === OTHER_PLACE) {
+            if (isCommonPlaceLabel(value)) onChange("");
+          } else if (picked) {
+            onChange(picked);
+          }
+        }}
+        className={`${inputClass} cursor-pointer ${
+          isPaper ? "[&>option]:bg-white" : isDark ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
+        }`}
+      >
+        <option value="">Pick a common place…</option>
+        {COMMON_PLACES.map((place) => (
+          <option key={place.id} value={place.label}>
+            {place.label}
+          </option>
+        ))}
+        <option value={OTHER_PLACE}>Other — type your own below</option>
+      </select>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={inputLabel}
+        placeholder={placeholder}
+        maxLength={80}
+        className={inputClass}
+      />
+    </div>
+  );
+}
+
 export default function RouteAlertsPanel() {
   const { session, theme } = useLoop();
   const { isDark, isPaper, border, cardBg, mutedText } = theme;
@@ -86,12 +166,18 @@ export default function RouteAlertsPanel() {
   const notificationsOn = isNotificationEnabled(userId);
 
   const handleCreate = async () => {
-    const fromTrimmed = from.trim().replace(/\s+/g, " ");
-    const toTrimmed = to.trim().replace(/\s+/g, " ");
-    if (fromTrimmed.length < 2 || toTrimmed.length < 2) {
+    const fromRaw = from.trim().replace(/\s+/g, " ");
+    const toRaw = to.trim().replace(/\s+/g, " ");
+    if (fromRaw.length < 2 || toRaw.length < 2) {
       toast.error("Enter both a starting point and a destination.");
       return;
     }
+    // Store the canonical common-place label when the text names one
+    // (typed alias included: "BZA" is saved as "Vijayawada Railway
+    // Station"), so the alert list reads clearly and server matching
+    // compares place to place instead of guessing from wording.
+    const fromTrimmed = matchCommonPlace(fromRaw)?.label ?? fromRaw;
+    const toTrimmed = matchCommonPlace(toRaw)?.label ?? toRaw;
     if (normalizeRouteText(fromTrimmed) === normalizeRouteText(toTrimmed)) {
       toast.error("Starting point and destination cannot be the same.");
       return;
@@ -126,7 +212,7 @@ export default function RouteAlertsPanel() {
       triggerHaptic(10);
       toast.success(
         notificationsOn
-          ? "Route alert set — we'll send a best-effort push if a matching ride is created."
+          ? "Route alert set — we'll send a best-effort push if a matching ride is created or edited to match."
           : "Route alert set. Turn notifications on in Profile so we can push you."
       );
       setFrom("");
@@ -209,11 +295,17 @@ export default function RouteAlertsPanel() {
           <p className={`text-xs leading-relaxed ${isPaper ? "" : mutedText}`}>
             No ride for your route yet? Save it privately (up to{" "}
             {MAX_ACTIVE_ROUTE_ALERTS} active) and we&apos;ll send a best-effort
-            push if a matching ride is created for that date — matching is by
-            route wording, so a differently-worded ride may be missed. Only
-            you can see your alerts — they are not posted anywhere, the host
-            is not told who was alerted — and each alert expires after its
-            date.
+            push if a matching ride is created, or edited to match, for that
+            date. Pick a common place where you can — aliases like BZA and
+            PNBS are understood — because free-text matching is by wording: a
+            differently-worded ride may be missed, and a vague word alone
+            (like &quot;station&quot;) won&apos;t match a specific place. Only
+            you can see your alerts — they are not posted anywhere, and the
+            host is not told who, or how many, were alerted. At most one push
+            per host for the same travel date in 24 hours, and if very many
+            alerts match one ride only the earliest-set ones are pushed, so
+            delivery is best-effort, never guaranteed. Each alert expires
+            after its date.
             {!notificationsOn &&
               " Notifications look off on this device: turn them on in Profile or the push can't reach you."}
           </p>
@@ -271,21 +363,25 @@ export default function RouteAlertsPanel() {
                 </p>
               ) : (
                 <div className="space-y-2">
-                  <input
+                  <AlertPlaceField
+                    label="From"
+                    inputLabel="Alert starting point"
                     value={from}
-                    onChange={(e) => setFrom(e.target.value)}
-                    aria-label="Alert starting point"
+                    onChange={setFrom}
                     placeholder="From (e.g. VIT-AP Campus)"
-                    maxLength={80}
-                    className={inputClass}
+                    inputClass={inputClass}
+                    isDark={Boolean(isDark)}
+                    isPaper={Boolean(isPaper)}
                   />
-                  <input
+                  <AlertPlaceField
+                    label="To"
+                    inputLabel="Alert destination"
                     value={to}
-                    onChange={(e) => setTo(e.target.value)}
-                    aria-label="Alert destination"
-                    placeholder="To (e.g. Vijayawada Railway Station)"
-                    maxLength={80}
-                    className={inputClass}
+                    onChange={setTo}
+                    placeholder="To (e.g. Vijayawada Railway Station, or BZA)"
+                    inputClass={inputClass}
+                    isDark={Boolean(isDark)}
+                    isPaper={Boolean(isPaper)}
                   />
                   <div className="flex items-center gap-2">
                     <input

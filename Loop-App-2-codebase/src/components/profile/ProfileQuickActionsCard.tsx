@@ -147,12 +147,13 @@ export default function ProfileQuickActionsCard({
         </button>
       )}
 
-      {/* Notifications: all five pushes (join alert to the host,
+      {/* Notifications: all six pushes (join alert to the host,
           cancel alert to members, generic chat ping, departure
-          reminders, route-alert matches) plus the local in-app chat
-          alert share this one toggle, so the label must cover all
-          of them. Reminders are best-effort and only sent when the
-          external reminder scheduler is configured/running. */}
+          reminders, route-alert matches, host ride-update ping)
+          plus the local in-app chat alert share this one toggle, so
+          the label must cover all of them. Reminders are best-effort
+          and only sent when Loop's reminder scheduler is
+          configured/running. */}
       <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -167,7 +168,7 @@ export default function ProfileQuickActionsCard({
               Notifications
             </span>
             <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              Best-effort pushes: someone joins your ride, the host cancels, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), and route-alert matches
+              Best-effort pushes: someone joins your ride, the host cancels or updates your ride, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), and route-alert matches
             </span>
           </span>
         </div>
@@ -192,7 +193,7 @@ export default function ProfileQuickActionsCard({
             type="button"
             role="switch"
             aria-checked={notifEnabled}
-            aria-label="Enable notifications: join alerts, ride-cancel alerts, generic chat pings, best-effort departure reminders and route-alert matches"
+            aria-label="Enable notifications: join alerts, ride-cancel and ride-update alerts, generic chat pings, best-effort departure reminders and route-alert matches"
             aria-busy={notifBusy}
             disabled={notifBusy}
             onClick={onToggleNotifications}

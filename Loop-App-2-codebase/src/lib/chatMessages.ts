@@ -50,7 +50,9 @@ export async function insertChatMessage(opts: {
  * (host updates, return-trip announcements). Never throws and never fails
  * the surrounding ride action, but returns whether the announcement
  * actually landed so the caller can tell the user instead of silently
- * swallowing it.
+ * swallowing it. Callers follow a landed announcement with
+ * notifyRideUpdatePush (clientPushNotify) so members are pushed, not
+ * only told in chat; the server verifies this message before pushing.
  */
 export async function postChatAnnouncement(
   loopId: string,

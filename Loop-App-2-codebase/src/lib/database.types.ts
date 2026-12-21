@@ -334,14 +334,14 @@ isOneToOne: false
                   ]
                 },"shared_driver_reports": {
                   Row: {
-                    "created_at": string,"driver_id": string,"id": string,"reason": string | null,"reporter_id": string
+                    "created_at": string,"driver_id": string,"id": string,"reason": string | null,"reporter_id": string,"resolution": string | null,"resolved_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"driver_id": string,"id"?: string,"reason"?: string | null,"reporter_id": string
+                    "created_at"?: string,"driver_id": string,"id"?: string,"reason"?: string | null,"reporter_id": string,"resolution"?: string | null,"resolved_at"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"driver_id"?: string,"id"?: string,"reason"?: string | null,"reporter_id"?: string
+                    "created_at"?: string,"driver_id"?: string,"id"?: string,"reason"?: string | null,"reporter_id"?: string,"resolution"?: string | null,"resolved_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -439,14 +439,14 @@ isOneToOne: false
                   ]
                 },"user_reports": {
                   Row: {
-                    "category": string,"created_at": string,"id": string,"loop_id": string | null,"note": string | null,"reported_id": string,"reporter_id": string
+                    "category": string,"created_at": string,"id": string,"loop_id": string | null,"note": string | null,"reported_id": string,"reporter_id": string,"resolution": string | null,"resolved_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "category": string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id": string,"reporter_id": string
+                    "category": string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id": string,"reporter_id": string,"resolution"?: string | null,"resolved_at"?: string | null
                   }
                   Update: {
-                    "category"?: string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id"?: string,"reporter_id"?: string
+                    "category"?: string,"created_at"?: string,"id"?: string,"loop_id"?: string | null,"note"?: string | null,"reported_id"?: string,"reporter_id"?: string,"resolution"?: string | null,"resolved_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -501,6 +501,18 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
+            "admin_moderate_driver":
+{ Args: { "p_action": string; "p_driver_id": string }; Returns: Json
+                           },
+"admin_resolve_driver_report":
+{ Args: { "p_report_id": string; "p_resolution": string }; Returns: Json
+                           },
+"admin_resolve_user_report":
+{ Args: { "p_report_id": string; "p_resolution": string }; Returns: boolean
+                           },
+"purge_old_reports":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
             "cleanup_old_rides":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },

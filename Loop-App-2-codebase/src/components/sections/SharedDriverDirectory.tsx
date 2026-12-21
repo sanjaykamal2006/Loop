@@ -188,7 +188,7 @@ export default function SharedDriverDirectory() {
     });
     if (error) {
       if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")) {
-        toast.info("You've already reported this driver — your earlier report is recorded and the listing is hidden pending review.");
+        toast.info("You've already reported this driver — your earlier report is in the review queue and the listing stays hidden. Review is best-effort, with no timeline.");
         setReporting(null);
         setReportReason("");
       } else {
@@ -200,7 +200,7 @@ export default function SharedDriverDirectory() {
       }
       return;
     }
-    toast.success("Report recorded — the listing is hidden from the directory pending review.");
+    toast.success("Report recorded — the listing is hidden right away and queued for best-effort review (no timeline).");
     void fetchDrivers({ silent: true });
     setReporting(null);
     setReportReason("");
@@ -377,7 +377,9 @@ export default function SharedDriverDirectory() {
                   {d.is_hidden && (
                     <p className="text-[11px] font-bold text-red-400 mt-1.5">
                       Hidden after a report — only you can see this listing.
-                      Delete it to remove the number, or wait for review.
+                      It is in a best-effort review queue with no timeline;
+                      moderation may restore or remove it, or you can
+                      delete it to remove the number.
                     </p>
                   )}
                 </div>
@@ -578,8 +580,9 @@ export default function SharedDriverDirectory() {
               Remove {deleting.driver_name} from the shared directory? The
               listing, its phone number and all student votes on it are
               deleted for everyone. This cannot be undone — you would have
-              to add the driver again. Reports about it are kept without
-              the listing attached.
+              to add the driver again, and a re-added listing starts
+              fresh: past reports and votes do not carry over. Reports
+              about it are kept without the listing attached.
             </p>
             <div className="space-y-2">
               <button
@@ -623,8 +626,10 @@ export default function SharedDriverDirectory() {
             </div>
             <p className={`text-xs font-bold leading-snug ${mutedText}`}>
               Reporting {reporting.driver_name} hides the listing from the
-              directory right away, pending review. There is no review
-              timeline; moderation may restore or remove it.
+              directory right away and queues it for review. Review is
+              best-effort with no review timeline or guaranteed outcome;
+              moderation may restore or remove it. You can report at
+              most 3 drivers per day.
             </p>
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>

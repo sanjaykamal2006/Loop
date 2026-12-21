@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { syncWhitelistToDatabase } from "@/lib/syncWhitelist";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { logger } from "@/lib/logger";
+import { readJsonBody } from "@/lib/requestBody";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,14 @@ function safeCompare(a: string, b: string): boolean {
  *    CRON_SECRET. The service-role key is never accepted as a bearer here;
  *    when CRON_SECRET is unset the route fails closed with 503
  * 3. No secrets in URL query parameters
- * 4. PII protection: Returns only status and count, no raw email dumps
+ * 4. PII protection: Returns only status and counts, no raw email dumps
+ *
+ * Optional JSON body: { "allowEmptyRevoke": true } — required (or the
+ * EXTERNAL_EMAIL_WHITELIST_ALLOW_EMPTY_REVOKE env flag) to empty the
+ * env list and revoke every env-synced row; without it an empty list
+ * with synced rows fails instead of revoking or silently keeping them.
+ * Revocation also bans the removed external auth users (see
+ * syncWhitelist.ts); manual rows are never deleted by sync.
  */
 export async function GET() {
   return NextResponse.json(
@@ -60,7 +68,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const result = await syncWhitelistToDatabase();
+  const parsed = await readJsonBody(request, 1024);
+  const allowEmptyRevoke =
+    parsed.ok &&
+    Boolean(
+      (parsed.value as { allowEmptyRevoke?: unknown } | null)?.allowEmptyRevoke
+    );
+  const result = await syncWhitelistToDatabase({ allowEmptyRevoke });
 
   if (!result.success) {
     return NextResponse.json(
@@ -76,6 +90,9 @@ export async function POST(request: NextRequest) {
     success: true,
     message: "External email whitelist successfully synced to Supabase database",
     count: result.syncedEmails.length,
+    revoked: result.revokedEmails?.length ?? 0,
+    banned: result.bannedEmails?.length ?? 0,
+    unbanned: result.unbannedEmails?.length ?? 0,
     timestamp: new Date().toISOString(),
   });
 }

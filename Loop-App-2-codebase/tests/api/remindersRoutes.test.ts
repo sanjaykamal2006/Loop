@@ -7,26 +7,54 @@ const MEMBER_ID = "33333333-3333-4333-8333-333333333333";
 const ALERT_USER_ID = "44444444-4444-4444-8444-444444444444";
 const BANNED_USER_ID = "55555555-5555-4555-8555-555555555555";
 const MALE_USER_ID = "66666666-6666-4666-8666-666666666666";
+const BLOCKED_USER_ID = "77777777-7777-4777-8777-777777777777";
 
-const sendPushMock = vi.fn((_opts: unknown) =>
-  Promise.resolve({ sent: 1, failed: 0, pruned: 0, configured: true })
+const sendPushMock = vi.fn((_opts: { userIds: string[] }) =>
+  Promise.resolve({
+    sent: 1,
+    failed: 0,
+    pruned: 0,
+    configured: true,
+    sentUserIds: _opts.userIds,
+    failedUserIds: [] as string[],
+  })
 );
 vi.mock("@/lib/webPush", () => ({
-  sendWebPushNotification: (...args: unknown[]) => sendPushMock(args[0]),
+  sendWebPushNotification: (...args: unknown[]) =>
+    sendPushMock(args[0] as { userIds: string[] }),
 }));
 
+const claimedSlots = new Set<string>();
 vi.mock("@/lib/rateLimit", () => ({
   getClientIp: vi.fn(() => "127.0.0.1"),
-  checkRateLimit: vi.fn(() =>
-    Promise.resolve({
+  // Multi-request limits always allow; single-slot limits (the
+  // route-alert re-push window) behave like the real store so the
+  // dedupe tests exercise claim/release.
+  checkRateLimit: vi.fn((key: string, maxRequests: number) => {
+    if (maxRequests === 1) {
+      if (claimedSlots.has(key)) {
+        return Promise.resolve({
+          allowed: false,
+          count: 1,
+          remaining: 0,
+          resetInSeconds: 60,
+          resetAt: Date.now() + 60000,
+        });
+      }
+      claimedSlots.add(key);
+    }
+    return Promise.resolve({
       allowed: true,
       count: 1,
       remaining: 1,
       resetInSeconds: 60,
       resetAt: Date.now() + 60000,
-    })
-  ),
-  releaseRateLimit: vi.fn(() => Promise.resolve()),
+    });
+  }),
+  releaseRateLimit: vi.fn((key: string) => {
+    claimedSlots.delete(key);
+    return Promise.resolve();
+  }),
 }));
 
 // Mutable fixtures the mocked admin client reads.
@@ -36,6 +64,10 @@ const fixtures = {
   members: [] as { loop_id: string; user_id: string }[],
   alerts: [] as Record<string, unknown>[],
   bans: [] as { user_id: string }[],
+  blocks: [] as { blocker_id: string; blocked_id: string }[],
+  messages: [] as { id: string; content: string; created_at: string }[],
+  bansError: false,
+  blocksError: false,
   profiles: [] as { id: string; gender: string }[],
   alreadyClaimedReminderUsers: new Set<string>(),
   alreadyClaimedAlertIds: new Set<string>(),
@@ -69,7 +101,15 @@ function builder(table: string) {
       case "route_alerts":
         return { data: fixtures.alerts, error: null };
       case "loop_bans":
-        return { data: fixtures.bans, error: null };
+        return fixtures.bansError
+          ? { data: null, error: { message: "bans lookup exploded" } }
+          : { data: fixtures.bans, error: null };
+      case "user_blocks":
+        return fixtures.blocksError
+          ? { data: null, error: { message: "blocks lookup exploded" } }
+          : { data: fixtures.blocks, error: null };
+      case "messages":
+        return { data: fixtures.messages, error: null };
       case "profiles":
         return { data: fixtures.profiles, error: null };
       default:
@@ -77,7 +117,7 @@ function builder(table: string) {
     }
   };
   const chain: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "in", "gt", "lte", "gte", "order", "limit"]) {
+  for (const method of ["select", "eq", "in", "gt", "lte", "gte", "order", "limit", "range", "or"]) {
     chain[method] = vi.fn(() => chain);
   }
   chain.upsert = vi.fn((payload: unknown) => {
@@ -155,7 +195,17 @@ function dueRide(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sendPushMock.mockResolvedValue({ sent: 1, failed: 0, pruned: 0, configured: true });
+  sendPushMock.mockImplementation((_opts: { userIds: string[] }) =>
+    Promise.resolve({
+      sent: 1,
+      failed: 0,
+      pruned: 0,
+      configured: true,
+      sentUserIds: _opts.userIds,
+      failedUserIds: [] as string[],
+    })
+  );
+  claimedSlots.clear();
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
@@ -165,6 +215,10 @@ beforeEach(() => {
   fixtures.members = [];
   fixtures.alerts = [];
   fixtures.bans = [];
+  fixtures.blocks = [];
+  fixtures.messages = [];
+  fixtures.bansError = false;
+  fixtures.blocksError = false;
   fixtures.profiles = [];
   fixtures.alreadyClaimedReminderUsers = new Set();
   fixtures.alreadyClaimedAlertIds = new Set();
@@ -239,21 +293,21 @@ describe("POST /api/push/notify-route-alert", () => {
         id: "a1",
         user_id: ALERT_USER_ID,
         from_location: "vit ap campus",
-        to_location: "station",
+        to_location: "BZA",
         travel_date: travelDate,
       },
       {
         id: "a2",
         user_id: HOST_ID, // host's own alert: excluded
         from_location: "VIT-AP Campus",
-        to_location: "Station",
+        to_location: "BZA",
         travel_date: travelDate,
       },
       {
         id: "a3",
         user_id: BANNED_USER_ID, // banned from this ride: excluded
         from_location: "VIT-AP Campus",
-        to_location: "Station",
+        to_location: "BZA",
         travel_date: travelDate,
       },
       {
@@ -281,7 +335,9 @@ describe("POST /api/push/notify-route-alert", () => {
     const res = await POST(alertReq());
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ success: true, claimed: 1 });
+    // Bare success only: claimed/sent/failed counts would let the host
+    // probe how many private alerts match (and who is subscribed).
+    expect(body).toEqual({ success: true });
     expect(fixtures.alertClaims.map((c) => c.user_id)).toEqual([ALERT_USER_ID]);
     const sent = sendPushMock.mock.calls[0][0] as { userIds: string[] };
     expect(sent.userIds).toEqual([ALERT_USER_ID]);
@@ -293,7 +349,7 @@ describe("POST /api/push/notify-route-alert", () => {
       id: "a5",
       user_id: MALE_USER_ID,
       from_location: "VIT-AP Campus",
-      to_location: "Station",
+      to_location: "BZA",
       travel_date: (fixtures.alerts[0] as { travel_date: string }).travel_date,
     });
     fixtures.profiles = [
@@ -303,7 +359,7 @@ describe("POST /api/push/notify-route-alert", () => {
     const { POST } = await import("@/app/api/push/notify-route-alert/route");
     const res = await POST(alertReq());
     const body = await res.json();
-    expect(body).toMatchObject({ success: true, claimed: 1 });
+    expect(body).toEqual({ success: true });
     expect(fixtures.alertClaims.map((c) => c.user_id)).toEqual([ALERT_USER_ID]);
   });
 
@@ -313,7 +369,131 @@ describe("POST /api/push/notify-route-alert", () => {
     const { POST } = await import("@/app/api/push/notify-route-alert/route");
     const res = await POST(alertReq());
     const body = await res.json();
-    expect(body).toMatchObject({ success: true, claimed: 0, sent: 0 });
+    expect(body).toEqual({ success: true });
     expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the ban lookup errors", async () => {
+    setupAlertFixtures();
+    fixtures.bansError = true;
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    const res = await POST(alertReq());
+    expect(res.status).toBe(500);
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(fixtures.alertClaims).toEqual([]);
+  });
+
+  it("fails closed when the block lookup errors", async () => {
+    setupAlertFixtures();
+    fixtures.blocksError = true;
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    const res = await POST(alertReq());
+    expect(res.status).toBe(500);
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("block pairs in either direction are never alerted", async () => {
+    setupAlertFixtures();
+    const travelDate = (fixtures.alerts[0] as { travel_date: string }).travel_date;
+    fixtures.alerts.push(
+      {
+        id: "a6",
+        user_id: BLOCKED_USER_ID, // host blocked them
+        from_location: "VIT-AP Campus",
+        to_location: "BZA",
+        travel_date: travelDate,
+      },
+      {
+        id: "a7",
+        user_id: MEMBER_ID, // they blocked the host
+        from_location: "VIT-AP Campus",
+        to_location: "BZA",
+        travel_date: travelDate,
+      }
+    );
+    fixtures.blocks = [
+      { blocker_id: HOST_ID, blocked_id: BLOCKED_USER_ID },
+      { blocker_id: MEMBER_ID, blocked_id: HOST_ID },
+    ];
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    const res = await POST(alertReq());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    expect(fixtures.alertClaims.map((c) => c.user_id)).toEqual([ALERT_USER_ID]);
+  });
+
+  it("an old ride edited into the route triggers via its announcement", async () => {
+    setupAlertFixtures({
+      created_at: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
+    });
+    fixtures.messages = [
+      {
+        id: "m1",
+        content: "[Update] Ride updated by host:\n• Destination: Vijayawada Railway Station",
+        created_at: new Date().toISOString(),
+      },
+    ];
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    const res = await POST(alertReq());
+    expect(res.status).toBe(200);
+    expect(fixtures.alertClaims.map((c) => c.user_id)).toEqual([ALERT_USER_ID]);
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("an old ride with no recent edit announcement cannot be replayed", async () => {
+    setupAlertFixtures({
+      created_at: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
+    });
+    fixtures.messages = [
+      {
+        id: "m1",
+        content: "see you there",
+        created_at: new Date().toISOString(),
+      },
+    ];
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    const res = await POST(alertReq());
+    expect(res.status).toBe(403);
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("cancel/recreate does not re-push the same owner for the same date", async () => {
+    setupAlertFixtures();
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    await POST(alertReq());
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+
+    // Host cancels and recreates an identical ride: new ride row, so
+    // the (alert, ride) claim would not dedupe — the 24h
+    // (host, owner, travel date) window must.
+    fixtures.alertClaims = [];
+    fixtures.alreadyClaimedAlertIds = new Set();
+    const res = await POST(alertReq());
+    expect(await res.json()).toEqual({ success: true });
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(fixtures.alertClaims).toEqual([]);
+  });
+
+  it("a failed push releases the window so a retry can reach the owner", async () => {
+    setupAlertFixtures();
+    sendPushMock.mockImplementationOnce((_opts: { userIds: string[] }) =>
+      Promise.resolve({
+        sent: 0,
+        failed: 1,
+        pruned: 0,
+        configured: true,
+        sentUserIds: [] as string[],
+        failedUserIds: _opts.userIds,
+      })
+    );
+    const { POST } = await import("@/app/api/push/notify-route-alert/route");
+    await POST(alertReq());
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+
+    // Claim was released by dispatch; window slot by the route.
+    fixtures.alertClaims = [];
+    const res = await POST(alertReq());
+    expect(res.status).toBe(200);
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
   });
 });

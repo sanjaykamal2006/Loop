@@ -1,21 +1,31 @@
 import { supabase } from "@/lib/supabase";
 
 /**
- * Report-a-rider and block-a-person client helpers (20261129).
+ * Report-a-rider and block-a-person client helpers (20261129,
+ * widened by 20261130).
  *
  * The DB is the authority: user_reports / user_blocks are own-only
  * under RLS, self-report/self-block are rejected by CHECK, caps are
  * enforced by guard triggers via consume_db_rate_limit, and a block
- * (either direction) stops joining each other's rides and hides the
- * blocked host's live rides from the blocker's feed/search. These
- * helpers only shape the calls and mirror the bounds for honest,
- * specific error messages.
+ * (either direction) separates the pair everywhere: neither can see
+ * (feed/search/deep-link) or join a ride the other is in as host or
+ * member, phone numbers are never revealed across the pair, the
+ * other's roster/profile row is hidden, and if they are already
+ * co-members both lose that ride's chat read-others/post/edit while both
+ * remain in it (other members are unaffected; the ride itself stays
+ * visible so either can leave). Blocks against a deleted account
+ * and reports about it are carried by the hashed-email tombstone
+ * and re-applied if the same email re-registers within 62 days of
+ * deletion (report notes are not carried); a report also survives
+ * its reporter's deletion, anonymised. These helpers only shape the
+ * calls and mirror the bounds for honest, specific error messages.
  *
- * Honest copy contract: a report is stored for manual review. Loop
- * does not promise action, a timeline, or feedback on a report, and
+ * Honest copy contract: a report is queued for best-effort manual
+ * review (admin queue, no SLA). Loop does not promise action, a
+ * timeline, or feedback on a report, and
  * the reported person is not shown the report. Blocking is private:
  * the other person is not notified, but they may notice they can no
- * longer join your rides.
+ * longer join rides you are in.
  */
 
 export const REPORT_CATEGORIES = [
@@ -38,10 +48,10 @@ export const BLOCKS_PER_DAY = 20;
 export const MAX_BLOCKED_PEOPLE = 200;
 
 export const REPORT_HONEST_COPY =
-  "Reports are private — the other person won't see this. Loop reviews reports manually; submitting one doesn't guarantee action or a reply. If you're in immediate danger, contact local emergency services first.";
+  "Reports are private — the other person won't see this. Loop reviews reports manually; submitting one doesn't guarantee action or a reply. Deleting an account doesn't erase reports about it: if they re-register with the same email within 62 days, the report applies to the new account (without your note). If you're in immediate danger, contact local emergency services first.";
 
 export const BLOCK_HONEST_COPY =
-  "They won't be notified. You won't see their rides, and neither of you will be able to join the other's rides. Rides you're already in together don't change — leave those separately if you need to.";
+  "They won't be notified. Neither of you will see or be able to join rides the other is in, and your phone numbers won't be shared with each other. If you're already in a ride together, you both lose that ride's chat while you're both in it — leave the ride separately if you need to. If they delete their account and re-register with the same email within 62 days, this block applies to the new account too.";
 
 export function isReportCategory(value: string): value is ReportCategory {
   return REPORT_CATEGORIES.some((c) => c.id === value);
@@ -72,7 +82,7 @@ export function mapTrustError(error: TrustErrorLike | null | undefined): string 
     return `You've sent ${REPORTS_PER_DAY} reports in the last 24 hours. Please try again later.`;
   }
   if (message.includes("already reported this person")) {
-    return "You've already reported this person recently. One report is enough — it's stored for manual review.";
+    return "You've already reported this person recently. One report is enough — it's queued for best-effort manual review.";
   }
   if (message.includes("too many people blocked")) {
     return `You've blocked ${BLOCKS_PER_DAY} people in the last 24 hours. Please try again later.`;
@@ -153,9 +163,9 @@ export async function unblockUser(input: {
 
 /**
  * Ids the caller has blocked (own rows only under RLS). Best-effort:
- * on any failure returns [] — the DB policy still hides blocked
- * hosts' rides from feed/search, this list only drives UI state and
- * filtering of already-cached rides.
+ * on any failure returns [] — the DB policy still hides rides
+ * containing a blocked person from feed/search, this list only
+ * drives UI state and filtering of already-cached rides.
  */
 export async function fetchMyBlockedIds(blockerId: string): Promise<string[]> {
   try {

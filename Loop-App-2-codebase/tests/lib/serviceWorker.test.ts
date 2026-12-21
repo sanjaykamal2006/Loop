@@ -113,3 +113,68 @@ describe("service worker notificationclick", () => {
     expect(openWindow).toHaveBeenCalledWith(SCOPE);
   });
 });
+
+describe("service worker push", () => {
+  async function pushNotification(
+    listeners: Record<string, (event: unknown) => void>,
+    payload: Record<string, unknown>
+  ) {
+    let waited: Promise<unknown> | undefined;
+    listeners["push"]({
+      data: { json: () => payload, text: () => JSON.stringify(payload) },
+      waitUntil: (p: Promise<unknown>) => {
+        waited = p;
+      },
+    });
+    await waited;
+  }
+
+
+  it("passes tag, title, body and url through to showNotification", async () => {
+    const showNotification = vi.fn(async () => undefined);
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const self = {
+      addEventListener: (type: string, cb: (event: unknown) => void) => {
+        listeners[type] = cb;
+      },
+      registration: { scope: SCOPE, showNotification },
+      clients: {
+        matchAll: vi.fn(async () => []),
+        openWindow: vi.fn(async () => undefined),
+        claim: vi.fn(async () => undefined),
+      },
+      location: { origin: "https://loop.example" },
+      skipWaiting: vi.fn(),
+    };
+    const code = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
+    new Function("self", "caches", code)(self, {
+      open: vi.fn(),
+      keys: vi.fn(async () => []),
+    });
+
+    await pushNotification(listeners, {
+      title: "Your ride leaves soon",
+      body: "Your ride to Airport leaves in about 15 minutes.",
+      url: "/?loop=abc",
+      tag: "loop-reminder-abc",
+    });
+    expect(showNotification).toHaveBeenCalledWith(
+      "Your ride leaves soon",
+      expect.objectContaining({
+        body: "Your ride to Airport leaves in about 15 minutes.",
+        tag: "loop-reminder-abc",
+        data: { url: "/?loop=abc" },
+      })
+    );
+
+    // No tag in payload: no tag option (notification stands alone),
+    // and defaults never claim a passenger joined.
+    await pushNotification(listeners, {});
+    const [, options] = showNotification.mock.calls[1] as unknown as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(options.tag).toBeUndefined();
+    expect(options.body).toBe("Open Loop to see the update.");
+  });
+});

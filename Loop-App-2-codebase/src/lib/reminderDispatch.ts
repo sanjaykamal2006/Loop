@@ -10,11 +10,13 @@
  * route_alert_notifications, service-role only): INSERT ... ON CONFLICT
  * DO NOTHING via upsert(ignoreDuplicates) and push only to rows this
  * call actually claimed, so overlapping cron ticks or retried client
- * calls cannot double-send. A total send failure (push down / VAPID
- * missing) deletes this call's claims so a later tick can retry inside
- * the window; partial success keeps them — re-sending would
- * double-notify those who already got it. "Nobody subscribed"
- * (0 sent, 0 failed, configured) also keeps the claim.
+ * calls cannot double-send. Claims are released for exactly the users
+ * the push never reached — a total send failure (push down / VAPID
+ * missing) releases all of this call's claims, and a partial failure
+ * releases only the failed users' claims, so a later tick/call can
+ * retry them inside the window without double-notifying anyone who
+ * already got it. "Nobody subscribed" (0 sent, 0 failed, configured)
+ * keeps the claim: there was nothing to deliver to.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -85,16 +87,23 @@ export async function dispatchDepartureReminder(args: {
     payload,
   });
 
-  if (result.sent === 0 && (result.failed > 0 || result.configured === false)) {
+  const reachedIds = new Set(result.sentUserIds ?? []);
+  const unreachedIds =
+    result.configured === false
+      ? claimedIds
+      : (result.failedUserIds ?? []).filter(
+          (id) => claimedIds.includes(id) && !reachedIds.has(id)
+        );
+  if (unreachedIds.length > 0) {
     logger.warn(
-      `departure reminder total send failure for loop ${args.loopId} kind=${args.kind} (failed=${result.failed}, configured=${result.configured}); releasing claims for retry`
+      `departure reminder send failure for loop ${args.loopId} kind=${args.kind} (sent=${result.sent}, failed=${result.failed}, configured=${result.configured}); releasing ${unreachedIds.length} unreached claim(s) for retry`
     );
     const { error: releaseError } = await args.adminClient
       .from("departure_reminder_log")
       .delete()
       .eq("loop_id", args.loopId)
       .eq("kind", args.kind)
-      .in("user_id", claimedIds);
+      .in("user_id", unreachedIds);
     if (releaseError) {
       logger.error(
         `departure reminder claim release failed for loop ${args.loopId}:`,
@@ -110,10 +119,16 @@ export interface RouteAlertDispatchResult {
   claimed: number;
   sent: number;
   failed: number;
+  /**
+   * Claimed users the push never reached (every subscription failed,
+   * or push unconfigured). Their claims are released here; the caller
+   * releases their re-push window slots so a later trigger can retry.
+   */
+  failedUserIds: string[];
 }
 
 /**
- * Claim + send route-alert pushes for one newly created ride to the
+ * Claim + send route-alert pushes for one created-or-edited ride to the
  * students whose alerts matched (matching/eligibility is the caller's
  * job; one claim row per alert, so a student with two matching alerts
  * is still pushed once — the caller dedupes by user, keeping one
@@ -132,7 +147,9 @@ export async function dispatchRouteAlertPush(args: {
       byUser.set(match.userId, match.alertId);
     }
   }
-  if (byUser.size === 0) return { claimed: 0, sent: 0, failed: 0 };
+  if (byUser.size === 0) {
+    return { claimed: 0, sent: 0, failed: 0, failedUserIds: [] };
+  }
 
   const { data: claimedRows, error: claimError } = await args.adminClient
     .from("route_alert_notifications")
@@ -151,11 +168,18 @@ export async function dispatchRouteAlertPush(args: {
       `route alert claim failed for loop ${args.loopId}:`,
       claimError.message
     );
-    return { claimed: 0, sent: 0, failed: byUser.size };
+    return {
+      claimed: 0,
+      sent: 0,
+      failed: byUser.size,
+      failedUserIds: Array.from(byUser.keys()),
+    };
   }
 
   const claimed = claimedRows ?? [];
-  if (claimed.length === 0) return { claimed: 0, sent: 0, failed: 0 };
+  if (claimed.length === 0) {
+    return { claimed: 0, sent: 0, failed: 0, failedUserIds: [] };
+  }
 
   const payload = buildRouteAlertPushPayload({
     loopId: args.loopId,
@@ -167,9 +191,16 @@ export async function dispatchRouteAlertPush(args: {
     payload,
   });
 
-  if (result.sent === 0 && (result.failed > 0 || result.configured === false)) {
+  const reachedIds = new Set(result.sentUserIds ?? []);
+  const unreached = claimed.filter(
+    (r) =>
+      result.configured === false ||
+      ((result.failedUserIds ?? []).includes(r.user_id) &&
+        !reachedIds.has(r.user_id))
+  );
+  if (unreached.length > 0) {
     logger.warn(
-      `route alert total send failure for loop ${args.loopId} (failed=${result.failed}, configured=${result.configured}); releasing claims for retry`
+      `route alert send failure for loop ${args.loopId} (sent=${result.sent}, failed=${result.failed}, configured=${result.configured}); releasing ${unreached.length} unreached claim(s) for retry`
     );
     const { error: releaseError } = await args.adminClient
       .from("route_alert_notifications")
@@ -177,7 +208,7 @@ export async function dispatchRouteAlertPush(args: {
       .eq("loop_id", args.loopId)
       .in(
         "alert_id",
-        claimed.map((r) => r.alert_id)
+        unreached.map((r) => r.alert_id)
       );
     if (releaseError) {
       logger.error(
@@ -187,5 +218,10 @@ export async function dispatchRouteAlertPush(args: {
     }
   }
 
-  return { claimed: claimed.length, sent: result.sent, failed: result.failed };
+  return {
+    claimed: claimed.length,
+    sent: result.sent,
+    failed: result.failed,
+    failedUserIds: unreached.map((r) => r.user_id),
+  };
 }
