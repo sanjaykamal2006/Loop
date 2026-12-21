@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { logger } from '@/lib/logger';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 import { readJsonBody } from '@/lib/requestBody';
+import { dispatchNotificationOutbox } from '@/lib/notificationOutbox';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,11 @@ function safeCompare(a: string, b: string): boolean {
  *   { action: "resolve_user_report", reportId, resolution: "actioned"|"dismissed" }
  *   { action: "resolve_driver_report", reportId, resolution: "restored"|"removed"|"dismissed" }
  *   { action: "moderate_driver", driverId, driverAction: "restore"|"remove"|"keep_hidden" }
+ *   { action: "ban_user", userId, reason?, days? }  -- sanction + Auth ban
+ *   { action: "lift_ban", userId }                  -- lift sanction + Auth unban
  *   { action: "purge" }  -- run the retention purge now
+ * GET also returns recent warnings + active sanctions (20261134), and
+ * withdrawn reports never appear in the queue.
  */
 
 // Untyped client: the generated Database type lags 20261132 (resolution
@@ -156,7 +161,8 @@ export async function GET(request: NextRequest) {
   try {
     let userQuery = supabase
       .from('user_reports')
-      .select('id, reporter_id, reported_id, category, note, loop_id, created_at, resolved_at, resolution')
+      .select('id, reporter_id, reported_id, category, note, loop_id, created_at, resolved_at, resolution, withdrawn_at, counted_at')
+      .is('withdrawn_at', null)
       .order('created_at', { ascending: true })
       .limit(limit);
     let driverQuery = supabase
@@ -172,7 +178,7 @@ export async function GET(request: NextRequest) {
       driverQuery = driverQuery.not('resolved_at', 'is', null);
     }
 
-    const [userRes, driverRes, hiddenRes] = await Promise.all([
+    const [userRes, driverRes, hiddenRes, warningsRes, sanctionsRes] = await Promise.all([
       userQuery,
       driverQuery,
       supabase
@@ -181,9 +187,20 @@ export async function GET(request: NextRequest) {
         .eq('is_hidden', true)
         .order('created_at', { ascending: true })
         .limit(limit),
+      supabase
+        .from('trust_warnings')
+        .select('id, subject_id, points_at_warning, source_kinds, created_at, acknowledged_at')
+        .order('created_at', { ascending: false })
+        .limit(limit),
+      supabase
+        .from('user_sanctions')
+        .select('id, user_id, kind, reason, created_at, expires_at, lifted_at')
+        .is('lifted_at', null)
+        .order('created_at', { ascending: false })
+        .limit(limit),
     ]);
 
-    const failed = [userRes, driverRes, hiddenRes].find((r) => r.error);
+    const failed = [userRes, driverRes, hiddenRes, warningsRes, sanctionsRes].find((r) => r.error);
     if (failed?.error) {
       logger.error('admin/reports: queue query failed:', failed.error.message);
       return NextResponse.json(
@@ -204,6 +221,8 @@ export async function GET(request: NextRequest) {
           ...userReports.flatMap((r) => [r.reporter_id, r.reported_id]),
           ...driverReports.map((r) => r.reporter_id),
           ...hiddenDrivers.map((d) => d.added_by),
+          ...((warningsRes.data ?? []) as { subject_id: string }[]).map((w) => w.subject_id),
+          ...((sanctionsRes.data ?? []) as { user_id: string }[]).map((x) => x.user_id),
         ].filter((id): id is string => Boolean(id))
       ),
     ];
@@ -238,6 +257,8 @@ export async function GET(request: NextRequest) {
         user_reports: userReports,
         driver_reports: driverReports,
         hidden_drivers: hiddenDrivers,
+        recent_warnings: warningsRes.data ?? [],
+        active_sanctions: sanctionsRes.data ?? [],
         people,
       },
       { headers: NO_STORE }
@@ -355,8 +376,85 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, result: data }, { headers: NO_STORE });
     }
 
+    if (action === 'ban_user' || action === 'lift_ban') {
+      const { userId } = body;
+      if (typeof userId !== 'string' || !UUID_RE.test(userId)) {
+        return badRequest('userId must be a UUID');
+      }
+      if (action === 'ban_user') {
+        const reason =
+          typeof body.reason === 'string' ? body.reason.slice(0, 500) : null;
+        const days =
+          typeof body.days === 'number' && Number.isFinite(body.days) && body.days > 0
+            ? Math.min(Math.floor(body.days), 3650)
+            : null;
+        const { data, error } = await supabase.rpc('admin_ban_user', {
+          p_user_id: userId,
+          p_reason: reason,
+          p_days: days,
+        });
+        if (error) {
+          logger.error('admin/reports: ban_user failed:', error.message);
+          return NextResponse.json(
+            { error: 'Upstream query failed' },
+            { status: 502, headers: NO_STORE }
+          );
+        }
+        // DB sanction freezes participation writes immediately; the
+        // Auth ban stops sign-in/refresh. An already-issued access
+        // token stays usable until expiry (~1h) for reads.
+        const { error: authError } = await supabase.auth.admin.updateUserById(userId, {
+          ban_duration: days ? `${days * 24}h` : '876000h',
+        });
+        void dispatchNotificationOutbox(supabase as never, 50);
+        return NextResponse.json(
+          {
+            success: true,
+            sanction_id: data,
+            auth_banned: !authError,
+            ...(authError
+              ? { auth_error: 'DB sanction applied but Auth ban failed; whitelist sync will retry it.' }
+              : {}),
+          },
+          { headers: NO_STORE }
+        );
+      }
+      const { data, error } = await supabase.rpc('admin_lift_ban', {
+        p_user_id: userId,
+      });
+      if (error) {
+        logger.error('admin/reports: lift_ban failed:', error.message);
+        return NextResponse.json(
+          { error: 'Upstream query failed' },
+          { status: 502, headers: NO_STORE }
+        );
+      }
+      // Only unban in Auth when no other active sanction remains and
+      // the whitelist would allow them anyway — whitelist sync owns
+      // external-account ban state and will re-ban a revoked external
+      // on its next run regardless.
+      const { data: remaining } = await supabase
+        .from('user_sanctions')
+        .select('id')
+        .eq('user_id', userId)
+        .is('lifted_at', null)
+        .limit(1);
+      let authUnbanned = false;
+      if (!remaining || remaining.length === 0) {
+        const { error: authError } = await supabase.auth.admin.updateUserById(userId, {
+          ban_duration: 'none',
+        });
+        authUnbanned = !authError;
+      }
+      void dispatchNotificationOutbox(supabase as never, 50);
+      return NextResponse.json(
+        { success: true, lifted: data === true, auth_unbanned: authUnbanned },
+        { headers: NO_STORE }
+      );
+    }
+
     return badRequest(
-      'action must be resolve_user_report, resolve_driver_report, moderate_driver or purge'
+      'action must be resolve_user_report, resolve_driver_report, moderate_driver, ban_user, lift_ban or purge'
     );
   } catch (error: unknown) {
     logger.error(

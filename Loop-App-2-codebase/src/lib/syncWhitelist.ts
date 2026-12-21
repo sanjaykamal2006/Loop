@@ -56,15 +56,19 @@ function isInstitutionalEmail(email: string): boolean {
  *    removals AND manual-row deletions (on the next sync/cleanup), and
  *    retries automatically if an earlier ban call failed. Accounts
  *    whose email is allowed again and currently banned are unbanned.
- *    Institutional-domain accounts are never banned/unbanned here.
+ *    Institutional-domain accounts are never banned/unbanned here
+ *    for whitelist reasons.
+ * 4. Moderation sanctions (20261134) outrank the whitelist: a user
+ *    with an active user_sanctions ban is Auth-banned here even when
+ *    their email is allowed or institutional, and is NEVER unbanned
+ *    by this sync. Lifting a sanction (admin route) clears both.
  *
  * Limits, stated plainly: a ban does not invalidate an already-issued
  * access token (it stays usable until expiry, ~1h); the app session
  * check signs a revoked external account out on load, but a direct API
- * caller holding a live token keeps RLS access until it expires.
- * Whitelist sync owns ban state for external accounts — do not use
- * Auth bans as a separate moderation tool for whitelisted externals,
- * the next sync would lift them.
+ * caller holding a live token keeps RLS access until it expires. For
+ * sanctioned users the DB freeze trigger blocks participation writes
+ * immediately, token or not.
  */
 export async function syncWhitelistToDatabase(
   options: WhitelistSyncOptions = {}
@@ -176,6 +180,31 @@ export async function syncWhitelistToDatabase(
     // manual delete; the next sync re-adds the row.
     for (const email of validEmails) allowed.add(email);
 
+    // Active moderation sanctions: never unban these users, and ban
+    // them in Auth even if allowed/institutional. If this read fails,
+    // ban/unban nobody and fail the run (unbanning a sanctioned user
+    // by mistake is the failure mode that matters).
+    const { data: sanctionRows, error: sanctionError } = await adminClient
+      .from("user_sanctions")
+      .select("user_id, expires_at")
+      .eq("kind", "ban")
+      .is("lifted_at", null);
+    if (sanctionError) {
+      logger.error("syncWhitelistToDatabase sanction read error:", sanctionError.message);
+      return {
+        success: false,
+        syncedEmails: validEmails,
+        revokedEmails,
+        error: sanctionError.message,
+      };
+    }
+    const nowMs = Date.now();
+    const sanctionedIds = new Set(
+      (sanctionRows ?? [])
+        .filter((r) => !r.expires_at || new Date(r.expires_at).getTime() > nowMs)
+        .map((r) => r.user_id)
+    );
+
     const bannedEmails: string[] = [];
     const unbannedEmails: string[] = [];
     const banErrors: string[] = [];
@@ -190,10 +219,21 @@ export async function syncWhitelistToDatabase(
       const users = data?.users ?? [];
       for (const user of users) {
         const email = (user.email ?? "").toLowerCase().trim();
-        if (!email.includes("@") || isInstitutionalEmail(email)) continue;
+        if (!email.includes("@")) continue;
         const isBanned =
           Boolean(user.banned_until) &&
           new Date(user.banned_until as string).getTime() > Date.now();
+        if (sanctionedIds.has(user.id)) {
+          if (!isBanned) {
+            const { error } = await adminClient.auth.admin.updateUserById(user.id, {
+              ban_duration: BAN_DURATION,
+            });
+            if (error) banErrors.push(`${email}: ${error.message}`);
+            else bannedEmails.push(email);
+          }
+          continue;
+        }
+        if (isInstitutionalEmail(email)) continue;
         if (!allowed.has(email) && !isBanned) {
           const { error } = await adminClient.auth.admin.updateUserById(user.id, {
             ban_duration: BAN_DURATION,

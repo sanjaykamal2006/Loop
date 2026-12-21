@@ -117,7 +117,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         const canView = async (viewer: string, target: string) => {
           await impersonate(viewer);
           const [row] = await tx<{ v: boolean }[]>`
-            SELECT public.can_view_profile(${target}) AS v
+            SELECT EXISTS(SELECT 1 FROM public.profiles WHERE id = ${target}) AS v
           `;
           await clearAuth();
           return row.v;
@@ -208,7 +208,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           Date.now() - 60_000
         );
 
-        // --- 3b: cancelled ride confers no profile visibility -------------
+        // --- 3b: direct profile reads are self-only, cancelled or not ------
         const cancelHost = await makeUser(4);
         const riderA = await makeUser(5);
         const riderB = await makeUser(6);
@@ -217,7 +217,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           INSERT INTO public.loop_members (loop_id, user_id) VALUES
             (${cancelLoop}, ${riderA}), (${cancelLoop}, ${riderB})
         `;
-        expect(await canView(riderA, riderB)).toBe(true);
+        expect(await canView(riderA, riderB)).toBe(false); // direct profiles self-only (20261133)
         await tx`UPDATE public.loops SET status = 'cancelled' WHERE id = ${cancelLoop}`;
         expect(await canView(riderA, riderB)).toBe(false);
         // cancelled -> ended is rejected, so visibility cannot revive.
@@ -227,7 +227,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         );
         expect(await canView(riderA, riderB)).toBe(false);
 
-        // --- 3c: window ends 7d after status change, future expires_at ----
+        // --- 3c: no direct-profile window even inside old 7d window ---------
         const windowHost = await makeUser(7);
         const windowA = await makeUser(8);
         const windowB = await makeUser(9);
@@ -239,7 +239,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         `;
         await tx`UPDATE public.loops SET status = 'ended' WHERE id = ${windowLoop}`;
         // Inside the 7-day window right after ending.
-        expect(await canView(windowA, windowB)).toBe(true);
+        expect(await canView(windowA, windowB)).toBe(false); // direct profiles self-only (20261133)
         // Simulate 8 days passing since the status change (the trigger
         // rightly forbids forging this through a normal update).
         await tx`ALTER TABLE public.loops DISABLE TRIGGER trg_guard_loops_lifecycle`;
@@ -252,7 +252,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         // expires_at is still ~30 days out, but visibility is over.
         expect(await canView(windowA, windowB)).toBe(false);
 
-        // --- 3d: ending a long-expired ride does not revive visibility ---
+        // --- 3d: ending a long-expired ride does not revive direct reads ----
         const staleHost = await makeUser(10);
         const staleA = await makeUser(11);
         const staleB = await makeUser(12);

@@ -15,6 +15,7 @@
 import { logger } from "./logger";
 import { checkRateLimit, releaseRateLimit } from "./rateLimit";
 import { sendWebPushNotification } from "./webPush";
+import { filterRecipientsNotBlockedWithActor } from "./blockPairs";
 import {
   CHAT_PUSH_CAP_WINDOW_MS,
   buildChatPushPayload,
@@ -34,8 +35,13 @@ export async function dispatchChatMessagePush(args: {
   loopId: string;
   destination: string | null | undefined;
   recipientIds: string[];
+  /** Sender: recipients in a block pair with them are never pinged. */
+  actorId?: string | null;
 }): Promise<ChatPushResult> {
-  const recipientIds = Array.from(new Set(args.recipientIds));
+  const recipientIds = await filterRecipientsNotBlockedWithActor(
+    args.actorId,
+    Array.from(new Set(args.recipientIds))
+  );
   if (recipientIds.length === 0) {
     return {
       notified: false,

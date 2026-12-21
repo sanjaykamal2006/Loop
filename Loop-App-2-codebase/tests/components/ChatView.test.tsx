@@ -181,7 +181,7 @@ describe('ChatView Component', () => {
       render(<ChatView />);
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent(/cancelled.*read-only/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/cancelled.*chat is closed/i);
     const input = screen.getByPlaceholderText('Chat is read-only');
     expect(input).toBeDisabled();
     expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled();

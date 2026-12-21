@@ -9,6 +9,7 @@ import { MessageSquare, ChevronRight, Bus, Plane, Train, Search, X, MapPin } fro
 import { AutoRickshawIcon, ScooterIcon, MotorcycleIcon, CarIcon, ShareAutoIcon } from "@/components/ui/VehicleIcons";
 import type { Database } from "@/lib/database.types";
 import { getProfileDisplayName } from "@/lib/profileNameCache";
+import { fetchDisplayProfiles } from "@/lib/loopDisplay";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 function formatDepartureDate(departureIso: string): string {
@@ -174,7 +175,7 @@ export default function ChatListView() {
       const fetchLimit = Math.min(Math.max(loopIds.length * 5, 20), 50);
       const { data, error } = await supabase
         .from("messages")
-        .select("id, loop_id, content, created_at, user_id, profiles:user_id(display_name)")
+        .select("id, loop_id, content, created_at, user_id")
         .in("loop_id", loopIds)
         .order("created_at", { ascending: false })
         .limit(fetchLimit);
@@ -185,50 +186,26 @@ export default function ChatListView() {
         content: string;
         created_at: string | null;
         user_id: string | null;
-        profiles?: { display_name: string | null } | { display_name: string | null }[] | null;
       }
 
-      let list: RecentMsgQueryRow[] | null = data as unknown as RecentMsgQueryRow[] | null;
-      if (error || !data) {
-        const fallback = await supabase
-          .from("messages")
-          .select("id, loop_id, content, created_at, user_id")
-          .in("loop_id", loopIds)
-          .order("created_at", { ascending: false })
-          .limit(fetchLimit);
-        list = fallback.data as RecentMsgQueryRow[] | null;
-      }
+      const list: RecentMsgQueryRow[] | null = error
+        ? null
+        : (data as unknown as RecentMsgQueryRow[] | null);
 
       if (list) {
-        const missingUserIds = list
-          .filter((m) => {
-            const prof = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
-            return !prof?.display_name && m.user_id;
-          })
-          .map((m) => m.user_id as string);
-
+        // Sender names via display RPC (profiles table is self-only).
+        const senderIds = list.map((m) => m.user_id).filter(Boolean) as string[];
+        const displayProfiles = await fetchDisplayProfiles(senderIds);
         const profileNameMap: Record<string, string> = {};
-        if (missingUserIds.length > 0) {
-          const { data: profs } = await supabase
-            .from("profiles")
-            .select("id, display_name")
-            .in("id", Array.from(new Set(missingUserIds)));
-          if (profs) {
-            profs.forEach((p) => {
-              if (p.id && p.display_name) profileNameMap[p.id] = p.display_name;
-            });
-          }
-        }
+        displayProfiles.forEach((p, id) => {
+          if (p.display_name) profileNameMap[id] = p.display_name;
+        });
 
         const msgMap: Record<string, RecentMsgData> = {};
         for (const m of list) {
           if (!m.loop_id) continue;
           if (!msgMap[m.loop_id]) {
-            const joinedProfiles = m.profiles;
-            const joinedName = Array.isArray(joinedProfiles)
-              ? joinedProfiles[0]?.display_name
-              : joinedProfiles?.display_name;
-            const senderName = joinedName || (m.user_id ? profileNameMap[m.user_id] : "") || "";
+            const senderName = (m.user_id ? profileNameMap[m.user_id] : "") || "";
             msgMap[m.loop_id] = {
               id: m.id,
               content: m.content,

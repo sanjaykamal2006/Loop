@@ -331,14 +331,16 @@ export function useEmergencySos({
           try {
             const raw = localStorage.getItem(leaseKey);
             if (raw) {
-              const parsed = JSON.parse(raw) as Loop;
+              const parsed = JSON.parse(raw) as Loop & { creator?: { reg_no?: string | null } | null };
               if (parsed.id === activeUserLoop.id) {
                 inheritedReg = parsed.creator?.reg_no;
               }
             }
           } catch { /* lease rewrite below replaces it */ }
-          const hostReg = activeUserLoop.creator?.reg_no || inheritedReg;
-          const leasedLoop: Loop = {
+          const hostReg = inheritedReg;
+          // Offline SOS lease only: host reg-no (from the roster) rides
+          // along in localStorage, never in the feed payload.
+          const leasedLoop = {
             ...activeUserLoop,
             creator: {
               display_name: activeUserLoop.creator?.display_name,
@@ -362,7 +364,7 @@ export function useEmergencySos({
                 try {
                   const raw = localStorage.getItem(leaseKey);
                   if (!raw) return;
-                  const parsed = JSON.parse(raw) as Loop & { lease_ttl?: number };
+                  const parsed = JSON.parse(raw) as Loop & { lease_ttl?: number; creator?: { display_name?: string | null; avatar_url?: string | null; reg_no?: string | null } | null };
                   if (parsed.id !== loopId) return;
                   parsed.creator = { ...parsed.creator, reg_no: reg };
                   localStorage.setItem(leaseKey, JSON.stringify(parsed));

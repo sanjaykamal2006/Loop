@@ -42,12 +42,15 @@ export default function UserProfileModal({
   isOpen,
   onClose,
   loopId,
+  departureTime,
 }: {
   user: UserProfileData | null;
   isOpen: boolean;
   onClose: () => void;
   /** Ride this profile was opened from, attached to a report if sent. */
   loopId?: string | null;
+  /** That ride's departure, for report eligibility copy. */
+  departureTime?: string | null;
 }) {
   const { theme, session, profile } = useLoop();
   const { isDark, mutedText, accentText, modalBackdrop } = theme;
@@ -59,11 +62,10 @@ export default function UserProfileModal({
 
   const isMe = user.user_id === currentUserId;
   const avatarUrl = user.avatar_url || (isMe ? profile.avatar_url : undefined);
-  const rawRegNo = (user.reg_no || "").trim().toUpperCase();
-
-  // Extract Batch if Reg No starts with 2 digits (e.g. 26BEE... -> '26 Batch)
-  const batchMatch = rawRegNo.match(/^(\d{2})/);
-  const batchTag = batchMatch ? `'${batchMatch[1]} Batch` : null;
+  // Registration number shows in the UI only on your own profile page
+  // (tomorrow round decision 6), even though the roster RPC may carry
+  // it for co-riders in the last 2 days for safety/SOS.
+  const rawRegNo = isMe ? (user.reg_no || profile.reg_no || "").trim().toUpperCase() : "";
 
   const handleCopyRegNo = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -133,7 +135,7 @@ export default function UserProfileModal({
             </div>
             {user.is_student_verified && (
               <div 
-                title="Institutional email account (student status not verified)"
+                title="College email verified" role="img" aria-label="College email verified"
                 className="absolute -bottom-1 -right-1 bg-emerald-500 text-black p-1 rounded-full border-2 border-black shadow-md"
               >
                 <ShieldCheck size={14} strokeWidth={3} />
@@ -155,36 +157,19 @@ export default function UserProfileModal({
 
           {/* Identity Badges Row */}
           <div className="flex items-center justify-center gap-1.5 flex-wrap pt-0.5">
-            {user.is_student_verified && (
-              <span className="text-[10px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2.5 py-1 rounded-full font-black uppercase tracking-wider flex items-center gap-1 shadow-sm">
-                <ShieldCheck size={12} strokeWidth={2.5} />
-                <span>Institutional email</span>
-              </span>
-            )}
-
-            {batchTag && (
-              <span className={`text-[10px] px-2.5 py-1 rounded-full font-black uppercase tracking-wider ${
-                isDark 
-                  ? "bg-purple-500/15 text-purple-300 border border-purple-500/30" 
-                  : "bg-purple-600/10 text-purple-700 border border-purple-600/25"
-              }`}>
-                {batchTag}
-              </span>
-            )}
-
             {user.gender && (
               <span className={`text-[10px] px-2.5 py-1 rounded-full font-black uppercase tracking-wider ${
                 user.gender.toLowerCase() === "female" 
                   ? "bg-pink-500/15 text-pink-400 border border-pink-500/30" 
                   : "bg-blue-500/15 text-blue-400 border border-blue-500/30"
               }`}>
-                {user.gender}
+                {user.gender} (self-reported)
               </span>
             )}
           </div>
         </div>
 
-        {/* Full Unmasked Registration Number Card */}
+        {/* Own registration number only */}
         {rawRegNo ? (
           <div 
             onClick={handleCopyRegNo}
@@ -260,7 +245,9 @@ export default function UserProfileModal({
           )
         )}
 
-        {/* Bio Card */}
+        {/* Bio Card: co-rider bio arrives only in the last 2 days
+            before a ride (roster RPC); absent bio is not "no bio". */}
+        {(user.bio?.trim() || isMe) && (
         <div className={`w-full p-3.5 ${
           isDark ? "bg-[#121214] border-[#27272A]" : "bg-zinc-50 border-[#E4E4E7]"
         } border rounded-2xl text-left space-y-1`}>
@@ -272,6 +259,7 @@ export default function UserProfileModal({
             {user.bio?.trim() ? user.bio : "No bio added yet."}
           </p>
         </div>
+        )}
 
         {/* Report / block (other riders only) */}
         {!isMe && user.user_id && currentUserId && (
@@ -280,6 +268,7 @@ export default function UserProfileModal({
             targetUserId={user.user_id}
             targetName={user.display_name}
             loopId={loopId}
+            departureTime={departureTime}
             isDark={isDark}
             mutedText={mutedText}
           />

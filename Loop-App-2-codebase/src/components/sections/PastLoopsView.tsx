@@ -4,114 +4,117 @@ import React, { useState, useEffect, useCallback } from "react";
 import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
-import { History, MapPin, Clock, Users, ArrowRight, ArrowLeft, RefreshCw, CheckCircle2, XCircle, MessageSquare } from "lucide-react";
+import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
+import { chatReadOnlyMessage } from "@/lib/rideState";
+import {
+  History,
+  MapPin,
+  Clock,
+  Users,
+  ArrowRight,
+  ArrowLeft,
+  RefreshCw,
+  CheckCircle2,
+  XCircle,
+  MessageSquare,
+  Hourglass,
+} from "lucide-react";
 import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic } from "@/lib/haptics";
 import type { Loop } from "@/lib/types";
 
+interface MyRide extends Loop {
+  waitlist_status?: "waiting" | "offered" | null;
+  waitlist_offer_expires_at?: string | null;
+}
+
+function isPastRide(loop: Loop, nowMs: number): boolean {
+  if (loop.status === "ended" || loop.status === "cancelled") return true;
+  if (loop.expires_at && new Date(loop.expires_at).getTime() < nowMs) return true;
+  return false;
+}
+
+/**
+ * My Rides (view id stays "past-loops" to avoid routing churn):
+ * upcoming hosted/joined/waitlisted rides and past rides in tabs.
+ * Past rides are purged 7 days after departure — not a permanent
+ * archive, and the copy says so.
+ */
 export default function PastLoopsView() {
   const { session, setView, setSelectedLoop, formatTime, theme, setChatSource } = useLoop();
   const { isDark, cardBg, border, mutedText } = theme;
+  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
+  const [rides, setRides] = useState<MyRide[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  // 1. Instant 0ms SWR Local Storage Cache Initialization
-  const [pastLoops, setPastLoops] = useState<Loop[]>(() => {
-    if (typeof window !== "undefined" && session?.user?.id) {
-      try {
-        const cached = localStorage.getItem(`loop_past_loops_cache_${session.user.id}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) {
-        logger.warn("Error parsing past loops cache:", e);
-      }
-    }
-    return [];
-  });
-
-  const [loading, setLoading] = useState<boolean>(() => {
-    if (typeof window !== "undefined" && session?.user?.id) {
-      try {
-        const cached = localStorage.getItem(`loop_past_loops_cache_${session.user.id}`);
-        if (cached && JSON.parse(cached).length > 0) return false;
-      } catch (err) { logger.error("src/components/sections/PastLoopsView.tsx: swallowed non-fatal error", err); }
-    }
-    return true;
-  });
-
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
-
-  // 2. High-Performance Parallel Queries (Promise.all)
-  const fetchPastLoops = useCallback(
+  const fetchRides = useCallback(
     async (isManualRefresh = false) => {
-      if (isManualRefresh || pastLoops.length === 0) {
-        setLoading(true);
-      } else {
-        setIsSyncing(true);
-      }
-
+      if (isManualRefresh) setIsSyncing(true);
       try {
-        const [createdRes, memberRes] = await Promise.all([
+        const [createdRes, memberRes, waitlistRes] = await Promise.all([
+          supabase.from("loops").select("*").eq("creator_id", session.user.id),
+          supabase.from("loop_members").select("loop_id, loops(*)").eq("user_id", session.user.id),
           supabase
-            .from("loops")
-            .select("*")
-            .eq("creator_id", session.user.id)
-            // Ended/cancelled, plus expired rides whose status cron has
-            // not flipped yet — both are past and chat-read-only.
-            .or(`status.in.(ended,cancelled),expires_at.lt.${new Date().toISOString()}`)
-            .order("created_at", { ascending: false }),
-          supabase
-            .from("loop_members")
-            .select("loop_id, loops(*)")
-            .eq("user_id", session.user.id),
+            .from("ride_waitlist")
+            .select("loop_id, status, offer_expires_at, loops(*)")
+            .eq("user_id", session.user.id)
+            .in("status", ["waiting", "offered"]),
         ]);
+        if (createdRes.error) throw createdRes.error;
+        if (memberRes.error) throw memberRes.error;
 
-        const createdLoops = (createdRes.data || []) as unknown as Loop[];
-        const memberRows = memberRes.data || [];
-
-        const nowMs = Date.now();
-        const memberLoops = memberRows
-          .map((r) => r.loops as unknown as Loop | null)
-          .filter(
-            (l): l is Loop =>
-              Boolean(
-                l &&
-                  (l.status === "ended" ||
-                    l.status === "cancelled" ||
-                    (l.expires_at && new Date(l.expires_at).getTime() < nowMs))
-              )
-          );
-
-        // Combine and deduplicate
-        const allLoopsMap = new Map<string, Loop>();
-        createdLoops.forEach((l) => allLoopsMap.set(l.id, l));
-        memberLoops.forEach((l) => allLoopsMap.set(l.id, l));
-
-        const sorted = Array.from(allLoopsMap.values()).sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
-
-        setPastLoops(sorted);
-
-        // Update local storage cache for instant next-time load
-        if (typeof window !== "undefined" && session?.user?.id) {
-          try {
-            localStorage.setItem(`loop_past_loops_cache_${session.user.id}`, JSON.stringify(sorted));
-          } catch (err) { logger.error("src/components/sections/PastLoopsView.tsx: swallowed non-fatal error", err); }
+        const byId = new Map<string, MyRide>();
+        for (const l of (createdRes.data || []) as unknown as Loop[]) byId.set(l.id, l);
+        for (const r of memberRes.data || []) {
+          const l = r.loops as unknown as Loop | null;
+          if (l) byId.set(l.id, l);
         }
+        if (!waitlistRes.error) {
+          for (const r of waitlistRes.data || []) {
+            const l = r.loops as unknown as Loop | null;
+            if (l && !byId.has(l.id)) {
+              byId.set(l.id, {
+                ...l,
+                waitlist_status: r.status as "waiting" | "offered",
+                waitlist_offer_expires_at: r.offer_expires_at,
+              });
+            }
+          }
+        }
+
+        const enriched = await enrichLoopsWithDisplay(Array.from(byId.values()));
+        const merged = enriched.map((l) => ({
+          ...l,
+          waitlist_status: byId.get(l.id)?.waitlist_status ?? null,
+          waitlist_offer_expires_at: byId.get(l.id)?.waitlist_offer_expires_at ?? null,
+        })) as MyRide[];
+        setRides(merged);
+        setLoadFailed(false);
       } catch (err) {
-        logger.error("Error fetching past loops:", err);
+        logger.error("Error fetching my rides:", err);
+        setLoadFailed(true);
       } finally {
         setLoading(false);
         setIsSyncing(false);
       }
     },
-    [session, pastLoops.length]
+    [session.user.id]
   );
 
   useEffect(() => {
-    fetchPastLoops();
-  }, [fetchPastLoops]);
+    void fetchRides();
+  }, [fetchRides]);
+
+  const nowMs = Date.now();
+  const upcoming = rides
+    .filter((l) => !isPastRide(l, nowMs))
+    .sort((a, b) => new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime());
+  const past = rides
+    .filter((l) => isPastRide(l, nowMs))
+    .sort((a, b) => new Date(b.departure_time).getTime() - new Date(a.departure_time).getTime());
+  const shown = tab === "upcoming" ? upcoming : past;
 
   const handleSelectLoop = (loop: Loop) => {
     triggerHaptic(12);
@@ -126,77 +129,93 @@ export default function PastLoopsView() {
     setView("chat");
   };
 
+  const tabBtn = (value: "upcoming" | "past", label: string, count: number) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={tab === value}
+      onClick={() => setTab(value)}
+      className={`flex-1 min-h-[44px] rounded-full text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer ${
+        tab === value
+          ? isDark
+            ? "bg-[#FFC554] text-black"
+            : "bg-[#881337] text-white"
+          : `${cardBg} border ${border} ${mutedText}`
+      }`}
+    >
+      {label} ({count})
+    </button>
+  );
+
   return (
     <div className="space-y-4 pt-1 pb-4">
-      {/* Header bar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             onClick={() => {
               triggerHaptic(10);
-              setView("profile");
+              setView("home");
             }}
-            aria-label="Back to profile"
-            className={`w-10 h-10 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm cursor-pointer`}
+            aria-label="Back to home"
+            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm cursor-pointer`}
           >
             <ArrowLeft size={18} />
           </button>
           <div>
-            <h2 className="text-xl font-black uppercase tracking-tight">Ride History</h2>
-            <p className={`text-[11px] font-bold ${mutedText}`}>Your completed & previous rides</p>
+            <h2 className="text-xl font-black uppercase tracking-tight">My Rides</h2>
+            <p className={`text-[11px] font-bold ${mutedText}`}>
+              Rides you host, joined, or are waiting for
+            </p>
           </div>
         </div>
-
         <button
           onClick={() => {
             triggerHaptic(10);
-            fetchPastLoops(true);
+            void fetchRides(true);
           }}
           disabled={loading || isSyncing}
-          aria-label="Refresh history"
-          className={`w-9 h-9 rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shrink-0 cursor-pointer`}
+          aria-label="Refresh my rides"
+          className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shrink-0 cursor-pointer`}
         >
           <RefreshCw size={14} className={loading || isSyncing ? "animate-spin text-[#FFC554]" : "opacity-70"} />
         </button>
       </div>
 
-      {/* Sleek Skeleton Placeholder Loader (Zero-Jank Shimmer) */}
-      {loading && pastLoops.length === 0 && (
-        <div className="space-y-3 pt-1">
+      <div className="flex gap-2" role="tablist" aria-label="My rides">
+        {tabBtn("upcoming", "Upcoming", upcoming.length)}
+        {tabBtn("past", "Past", past.length)}
+      </div>
+
+      {loading && rides.length === 0 && (
+        <div role="status" className="space-y-3 pt-1">
           {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className={`p-4 ${cardBg} border ${border} rounded-[24px] space-y-3 animate-pulse`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 flex-1">
-                  <div className={`w-11 h-11 rounded-[16px] ${isDark ? "bg-white/10" : "bg-black/10"} shrink-0`} />
-                  <div className="space-y-2 flex-1">
-                    <div className={`h-3 w-28 rounded-full ${isDark ? "bg-white/10" : "bg-black/10"}`} />
-                    <div className={`h-4.5 w-44 rounded-md ${isDark ? "bg-white/15" : "bg-black/15"}`} />
-                  </div>
-                </div>
-                <div className={`h-6 w-20 rounded-full ${isDark ? "bg-white/10" : "bg-black/10"} shrink-0`} />
-              </div>
-              <div className={`pt-2.5 border-t ${isDark ? "border-white/5" : "border-black/5"} flex justify-between items-center`}>
-                <div className={`h-3 w-24 rounded-full ${isDark ? "bg-white/10" : "bg-black/10"}`} />
-                <div className={`h-3 w-16 rounded-full ${isDark ? "bg-white/10" : "bg-black/10"}`} />
-              </div>
+            <div key={i} className={`p-4 ${cardBg} border ${border} rounded-[24px] space-y-3 animate-pulse`}>
+              <div className={`h-4 w-44 rounded-md ${isDark ? "bg-white/15" : "bg-black/15"}`} />
+              <div className={`h-3 w-24 rounded-full ${isDark ? "bg-white/10" : "bg-black/10"}`} />
             </div>
           ))}
         </div>
       )}
 
-      {/* Empty State */}
-      {!loading && pastLoops.length === 0 && (
-        <div className="py-16 flex flex-col items-center justify-center text-center space-y-4 px-4 animate-card-enter">
+      {!loading && loadFailed && rides.length === 0 && (
+        <p role="alert" className={`text-xs font-bold text-center py-10 ${mutedText}`}>
+          Couldn&apos;t load your rides. Use refresh above to try again.
+        </p>
+      )}
+
+      {!loading && !loadFailed && shown.length === 0 && (
+        <div className="py-14 flex flex-col items-center justify-center text-center space-y-4 px-4">
           <div className="w-20 h-20 rounded-[28px] bg-[#FFC554]/10 border border-[#FFC554]/20 flex items-center justify-center text-[#FFC554] shadow-lg">
             <History size={36} strokeWidth={2.2} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-black uppercase tracking-tight">No Past Loops Found</h3>
-            <p className={`text-xs font-medium ${mutedText} max-w-[240px] leading-relaxed`}>
-              Finished rides appear here until they are purged, 7 days after the scheduled departure — this is not a permanent archive.
+            <h3 className="text-base font-black uppercase tracking-tight">
+              {tab === "upcoming" ? "No upcoming rides" : "No past rides"}
+            </h3>
+            <p className={`text-xs font-medium ${mutedText} max-w-[260px] leading-relaxed`}>
+              {tab === "upcoming"
+                ? "Rides you create, join, or wait for will appear here."
+                : "Finished rides appear here until they are purged, 7 days after the scheduled departure — this is not a permanent archive."}
             </p>
           </div>
           <button
@@ -204,32 +223,29 @@ export default function PastLoopsView() {
               triggerHaptic(12);
               setView("home");
             }}
-            className="mt-2 px-6 py-3 bg-[#FFC554] text-black font-black text-xs uppercase tracking-wider rounded-full active:scale-95 shadow-xl shadow-[#FFC554]/10 transition-transform cursor-pointer"
+            className="mt-2 min-h-[44px] px-6 rounded-full bg-[#FFC554] text-black font-black text-xs uppercase tracking-wider active:scale-95 shadow-xl transition-transform cursor-pointer"
           >
-            Find Active Loops
+            Find rides
           </button>
         </div>
       )}
 
-      {/* Past Loops List with Staggered Fluid Card Entrance */}
-      {pastLoops.length > 0 && (
+      {shown.length > 0 && (
         <div className="space-y-3">
-          {pastLoops.map((loop, idx) => {
-            const isCompleted = loop.status === "ended";
-            const dateStr = loop.departure_time || loop.created_at
-              ? new Date(loop.departure_time || loop.created_at).toLocaleDateString("en-IN", {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })
-              : "Past Date";
-
+          {shown.map((loop, idx) => {
+            const isCancelled = loop.status === "cancelled";
+            const isOffered = loop.waitlist_status === "offered";
+            const chatClosed = chatReadOnlyMessage(loop) !== null;
+            const dateStr = new Date(loop.departure_time || loop.created_at).toLocaleDateString(
+              "en-IN",
+              { day: "numeric", month: "short", year: "numeric" }
+            );
             return (
               <div
                 key={loop.id}
                 role="button"
                 tabIndex={0}
-                aria-label={`Ride to ${loop.destination}, ${isCompleted ? "completed" : loop.status === "cancelled" ? "cancelled" : "ended"}. View details.`}
+                aria-label={`Ride to ${loop.destination}. View details.`}
                 style={{ "--stagger-delay": `${Math.min(idx, 8) * 45}ms` } as React.CSSProperties}
                 onClick={() => handleSelectLoop(loop)}
                 onKeyDown={(e) => {
@@ -240,16 +256,11 @@ export default function PastLoopsView() {
                 }}
                 className={`p-3.5 sm:p-4 ${cardBg} border ${border} rounded-[24px] space-y-3 shadow-sm hover:border-[#FFC554]/40 transition-all duration-150 cursor-pointer active:scale-[0.965] animate-card-enter focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
               >
-                {/* Route Header */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    {/* Vehicle Type Icon Container */}
-                    <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 ${
-                      isDark ? "bg-white/[0.04] border border-white/10" : "bg-black/[0.04] border border-black/10"
-                    }`}>
+                    <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 ${isDark ? "bg-white/[0.04] border border-white/10" : "bg-black/[0.04] border border-black/10"}`}>
                       <VehicleTypeIcon vehicleType={loop.vehicle_type} size={20} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} strokeWidth={2} />
                     </div>
-
                     <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5 text-xs font-bold opacity-60">
                         <MapPin size={12} className="text-[#FFC554] shrink-0" />
@@ -261,56 +272,73 @@ export default function PastLoopsView() {
                       </h3>
                     </div>
                   </div>
-
-                  {/* Status Badge */}
                   <div className="shrink-0">
-                    {isCompleted || loop.status !== "cancelled" ? (
+                    {isOffered ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                        <Hourglass size={11} /> Seat held — claim it
+                      </span>
+                    ) : loop.waitlist_status === "waiting" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <Hourglass size={11} /> Waiting list
+                      </span>
+                    ) : isCancelled ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
+                        <XCircle size={11} /> Cancelled
+                      </span>
+                    ) : tab === "past" ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         <CheckCircle2 size={11} /> Completed
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
-                        <XCircle size={11} /> Cancelled
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        {loop.creator_id === session.user.id ? "Hosting" : "Joined"}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Details Footer */}
                 <div className={`flex items-center justify-between pt-2.5 border-t ${isDark ? "border-white/5" : "border-black/5"} text-[11px] font-bold opacity-75`}>
                   <div className="flex items-center gap-1.5">
                     <Clock size={13} className="text-[#FFC554]" />
                     <span>{dateStr}</span>
-                    {loop.departure_time && (
-                      <span className="opacity-60">• {formatTime(loop.departure_time)}</span>
-                    )}
+                    {loop.departure_time && <span className="opacity-60">• {formatTime(loop.departure_time)}</span>}
                   </div>
-
                   <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label={`View read-only chat for ride to ${loop.destination}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenChat(loop);
-                      }}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FFC554]/10 border border-[#FFC554]/25 text-[#FFC554] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
-                    >
-                      <MessageSquare size={11} strokeWidth={2.5} />
-                      Chat
-                    </button>
-                    {loop.total_fare ? (
-                      <span className="text-[#FFC554] font-black">₹{loop.total_fare}</span>
-                    ) : null}
+                    {!loop.waitlist_status && (
+                      <button
+                        type="button"
+                        aria-label={`${chatClosed ? "View read-only chat" : "Open chat"} for ride to ${loop.destination}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenChat(loop);
+                        }}
+                        className="flex items-center gap-1 min-h-[36px] px-2.5 rounded-full bg-[#FFC554]/10 border border-[#FFC554]/25 text-[#FFC554] text-[10px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <MessageSquare size={11} strokeWidth={2.5} />
+                        {chatClosed ? "Chat (read-only)" : "Chat"}
+                      </button>
+                    )}
+                    {loop.total_fare ? <span className="text-[#FFC554] font-black">₹{loop.total_fare}</span> : null}
                     <div className="flex items-center gap-1">
                       <Users size={12} />
-                      <span>{loop.participants_limit || 8} max</span>
+                      <span>{loop.member_count ?? "—"}/{loop.participants_limit || 8}</span>
                     </div>
                   </div>
                 </div>
+                {isOffered && loop.waitlist_offer_expires_at && (
+                  <p className="text-[11px] font-bold text-amber-400">
+                    Seat held until {formatTime(loop.waitlist_offer_expires_at)} — open the ride to claim it.
+                  </p>
+                )}
               </div>
             );
           })}
+          {tab === "past" && (
+            <p className={`text-[11px] font-medium text-center ${mutedText}`}>
+              Past rides are purged 7 days after departure — this is not a permanent archive.
+              Chat stays open until 1 day after departure, then read-only.
+            </p>
+          )}
         </div>
       )}
     </div>

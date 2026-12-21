@@ -23,7 +23,7 @@ This document covers production operations for `https://loop-app.runs-on.dev` an
 | `ADMIN_REPORTS_SECRET` | Bearer secret for `GET`/`POST /api/admin/reports` (report review queue) — **required, dedicated** (no fallback to any cron/admin secret; 503 if unset). Use a different value from `ADMIN_STATS_SECRET`; set in Vercel before deploying |
 | `EXTERNAL_EMAIL_WHITELIST` | Optional comma-separated outside emails allowed past the institutional-domain gate. Personal emails are NOT hardcoded in the bundle; the DB `allowed_external_emails` table remains authoritative for signups. Syncing revokes previously env-synced rows removed from this list and bans those existing auth users (login denied; re-adding unbans). Manual/seeded rows are never touched by sync. Institutional accounts are never locked out. See "Whitelist revocation" in section 5. |
 | `EXTERNAL_EMAIL_WHITELIST_ALLOW_EMPTY_REVOKE` | Set to `true` **only** when intentionally emptying `EXTERNAL_EMAIL_WHITELIST` to revoke every env-synced external account. Without it, an empty env list with synced rows present fails the sync (revokes/bans nobody) instead of silently wiping or silently keeping them |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Exactly six fixed-template events are wired, all best-effort (delivery not guaranteed): host join alert via `POST /api/push/notify-join` (joiner display name + destination in the payload); member cancel alert via `POST /api/push/notify-cancel` (destination only, no host name); generic chat ping via `POST /api/push/notify-chat` (destination only, no sender name/message text, capped one per ride/recipient/10 minutes); departure reminders about 1h/15m before departure via `POST /api/cron/reminders` (destination + approximate minutes only; **sent by the repo scheduler workflow `.github/workflows/reminders.yml` once `REMINDERS_CRON_SECRET` is set in Vercel + GitHub — otherwise no reminders at all**); private route-alert matches via `POST /api/push/notify-route-alert` on ride creation/return trip/edit into a match (route only, no host name); host ride-update ping via `POST /api/push/notify-ride-update` on host edit/return-trip announcement (destination only, plus the phone-sharing-reset fact when it happened, capped one per ride/recipient/10 minutes). `POST /api/push/send` is a separate service-role-only dispatch route, not used by these alerts. Tapping a push opens the ride it is about, whether the app was closed or already open in the background; the cancel alert is best-effort only, so a host cancellation does not guarantee joined members are notified. |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Web Push. Generate with `npx web-push generate-vapid-keys`. Fixed-template events are wired, all best-effort (delivery not guaranteed), actor-triggered pushes block-filtered: host join alert via `POST /api/push/notify-join` (joiner display name + destination in the payload); member cancel alert via `POST /api/push/notify-cancel` (destination only, no host name); generic chat ping via `POST /api/push/notify-chat` (destination only, no sender name/message text, capped one per ride/recipient/10 minutes); departure reminders about 1h/15m before departure via `POST /api/cron/reminders` (destination + approximate minutes only; **sent by the repo scheduler workflow `.github/workflows/reminders.yml` once `REMINDERS_CRON_SECRET` is set in Vercel + GitHub — otherwise no reminders at all**); private route-alert matches via `POST /api/push/notify-route-alert` on ride creation/return trip/edit into a match (route only, no host name); host ride-update ping via `POST /api/push/notify-ride-update` on host edit/return-trip announcement (destination only, plus the phone-sharing-reset fact when it happened, capped one per ride/recipient/10 minutes). `POST /api/push/send` is a separate service-role-only dispatch route, not used by these alerts. Tapping a push opens the ride it is about, whether the app was closed or already open in the background; the cancel alert is best-effort only, so a host cancellation does not guarantee joined members are notified. |
 | `CRON_SECRET` | Bearer secret for `/api/admin/sync-whitelist` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Must be set in Vercel before deploying |
 | `REMINDERS_CRON_SECRET` | Bearer secret for `POST /api/cron/reminders` — the **only** credential that route accepts (no service-role fallback; 503 if unset). Departure reminders are best-effort. The scheduler workflow is **in this repo** (`.github/workflows/reminders.yml`, every ~5 minutes); the remaining owner step is setting this secret in Vercel **and** as the matching GitHub Actions secret. Until both are set, no reminders are sent. Production delivery is unverified from the tree — verify with the manual check in section 5. |
 | `NEXT_PUBLIC_SITE_URL` | Canonical public origin for robots/sitemap/OpenGraph |
@@ -121,7 +121,7 @@ Migration `20261024_ride_lifecycle_and_privacy.sql` introduced real ride lifecyc
    select jobname, schedule, active from cron.job;
    select status, count(*) from cron.job_run_details where jobname='loop-expire-rides' group by status;
    ```
-2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC; the endpoint expires rides past their window, purges old data (including `purge_old_reports`: resolved reports >90 days after resolution, unresolved >180 days after filing), and syncs/revokes the external-email whitelist from `EXTERNAL_EMAIL_WHITELIST` (removing an address from the env revokes its synced row **and bans that existing auth user** on the next cleanup run; `/api/admin/sync-whitelist` remains for an immediate manual sync). Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and the repo secret `CLEANUP_CRON_SECRET` matching the deployment. `CLEANUP_CRON_SECRET` is the only credential `/api/cleanup` accepts — there is no service-role fallback, and the route returns 503 if the secret is unset in Vercel — so set it in both Vercel and GitHub Actions before deploying. A 401 means the two values disagree (e.g. rotated in one place only) and stays 401 until they match again. A red run is actionable — check the workflow log for the HTTP status.
+2. **GitHub Action fallback:** `.github/workflows/cleanup.yml` POSTs to `/api/cleanup` daily at 03:33 UTC; the endpoint expires rides past their window, purges old data (including `purge_old_reports`: resolved reports >90 days after resolution, unresolved >180 days after filing; `purge_trust_data`: trust points expired +90 days, notifications/participation older than 180 days), expires stale waiting-list offers and promotes the next person (`expire_waitlist_offers` — promotion is otherwise opportunistic on ride touch), drains the notification push outbox, and syncs/revokes the external-email whitelist from `EXTERNAL_EMAIL_WHITELIST` (never unbanning a moderation-sanctioned user) (removing an address from the env revokes its synced row **and bans that existing auth user** on the next cleanup run; `/api/admin/sync-whitelist` remains for an immediate manual sync). Needs the `LOOP_APP_URL` secret/variable (or `NEXT_PUBLIC_SITE_URL`) and the repo secret `CLEANUP_CRON_SECRET` matching the deployment. `CLEANUP_CRON_SECRET` is the only credential `/api/cleanup` accepts — there is no service-role fallback, and the route returns 503 if the secret is unset in Vercel — so set it in both Vercel and GitHub Actions before deploying. A 401 means the two values disagree (e.g. rotated in one place only) and stays 401 until they match again. A red run is actionable — check the workflow log for the HTTP status.
 3. **Manual:** trigger the workflow from the Actions tab, or call the endpoint yourself:
    ```bash
    curl -X POST "https://loop-app.runs-on.dev/api/cleanup" \
@@ -193,11 +193,15 @@ it at least weekly** (and after any report-related complaint).
 Auth: `Authorization: Bearer $ADMIN_REPORTS_SECRET` (dedicated secret,
 required in Vercel, no fallback; 503 if unset, 401 on mismatch). The
 route is IP rate-limited (10 requests / 10 min) ahead of the bearer
-check. `GET` returns oldest first: `user_reports`, `driver_reports`,
+check. `GET` returns oldest first: `user_reports` (withdrawn reports
+excluded), `driver_reports`,
 `hidden_drivers` (listings currently hidden, including ones whose
 reports aged out — they stay hidden until restored/removed or the
-adder deletes them), and `people` (display name/reg-no for everyone
-named). `limit` defaults to 50, caps at 100 per list; `truncated`
+adder deletes them), `recent_warnings`, `active_sanctions`, and
+`people` (display name/reg-no for everyone named). Reports are
+co-rider-only (both present at departure, 30-day window, undoable);
+5 distinct reporters issue a warning automatically and notify the
+reporters — check `recent_warnings` before deciding on a ban. `limit` defaults to 50, caps at 100 per list; `truncated`
 flags a capped list. Retention is automatic (`purge_old_reports`,
 daily pg_cron where available and via `/api/cleanup`): resolved
 reports purged 90 days after resolution, unresolved 180 days after
@@ -230,6 +234,19 @@ curl -s -X POST "https://loop-app.runs-on.dev/api/admin/reports" \
   -H "Content-Type: application/json" \
   -d '{"action":"resolve_driver_report","reportId":"<uuid>","resolution":"dismissed"}'
 
+# Ban a user (DB sanction freeze + Auth ban; days optional, omit = indefinite)
+curl -s -X POST "https://loop-app.runs-on.dev/api/admin/reports" \
+  -H "Authorization: Bearer $ADMIN_REPORTS_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"ban_user","userId":"<uuid>","reason":"<short reason>"}'
+
+# Lift a ban (clears sanction; Auth unban only if no sanction remains —
+# whitelist sync still re-bans a revoked external account)
+curl -s -X POST "https://loop-app.runs-on.dev/api/admin/reports" \
+  -H "Authorization: Bearer $ADMIN_REPORTS_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"lift_ban","userId":"<uuid>"}'
+
 # Run the retention purge now
 curl -s -X POST "https://loop-app.runs-on.dev/api/admin/reports" \
   -H "Authorization: Bearer $ADMIN_REPORTS_SECRET" \
@@ -255,6 +272,11 @@ with `CRON_SECRET`, and every scheduled `/api/cleanup` run) bans auth
 users whose external email is no longer allowed and unbans re-allowed
 ones. Institutional-domain accounts (`@vitapstudent.ac.in`,
 `@vitap.ac.in`) are never banned or locked out by whitelist changes.
+Moderation sanctions outrank the whitelist: sync Auth-bans a
+sanctioned user (even institutional/allowed) and never unbans them;
+lift sanctions only via `lift_ban` above. An already-issued access
+token remains usable until expiry (~1h) for reads, but the DB
+sanction freeze blocks participation writes immediately.
 
 Runbook:
 
@@ -320,7 +342,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (55 migrations in the repo — latest `20261130_block_everywhere_tombstone.sql` and `20261132_reports_whitelist.sql`, no `20261131`; verify the production ledger matches before quoting 55 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (58 migrations in the repo — latest `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 58 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -336,7 +358,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 23 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.

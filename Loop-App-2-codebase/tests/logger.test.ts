@@ -4,6 +4,16 @@ import { logger, getDiagnosticLogs } from "@/lib/logger";
 describe("Logger & Diagnostics Utility", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // registerTelemetryHandler replaces the default diagnostic-buffer
+    // handler; restore buffer behaviour so test order cannot starve
+    // the buffer assertions below.
+    logger.registerTelemetryHandler((entry) => {
+      if (entry.level === "error") {
+        const buffer = getDiagnosticLogs() as unknown as unknown[];
+        buffer.push(entry);
+        if (buffer.length > 20) buffer.shift();
+      }
+    });
   });
 
   it("formats and emits info logs", () => {

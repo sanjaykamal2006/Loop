@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
  *       consumption is restored, and the tombstone is consumed.
  *   Wants: ride_intents table and its RPCs/helpers are gone. Counts
  *       below are the current schema after 20261127-20261129:
- *       23 public tables, 56 policies.
+ *       29 public tables, 62 policies (after 20261133-20261135).
  *
  * All mutations happen inside a transaction that is always rolled back.
  * Skipped automatically when TEST_DATABASE_URL is not set (local dev).
@@ -543,7 +543,7 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
       });
   }, DB_TIMEOUT_MS);
 
-  it("Ride Wanted is gone: table, RPCs and helpers dropped, 23 tables / 56 policies", async () => {
+  it("Ride Wanted is gone: table, RPCs and helpers dropped, 29 tables / 62 policies", async () => {
     const [counts] = await sql<{ tables: number; policies: number }[]>`
       SELECT
         (SELECT count(*)::int FROM pg_tables
@@ -551,8 +551,8 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         (SELECT count(*)::int FROM pg_policies
           WHERE schemaname = 'public') AS policies
     `;
-    expect(counts.tables).toBe(23);
-    expect(counts.policies).toBe(56);
+    expect(counts.tables).toBe(29);
+    expect(counts.policies).toBe(62);
 
     const [gone] = await sql<
       { tbl: string | null; fns: number }[]

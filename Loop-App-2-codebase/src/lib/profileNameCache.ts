@@ -1,6 +1,6 @@
 "use client";
 
-import { supabase } from "@/lib/supabase";
+import { fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { logger } from "@/lib/logger";
 
 /**
@@ -19,12 +19,8 @@ export async function getProfileDisplayName(userId: string): Promise<string | nu
   if (hit && Date.now() - hit.at < NAME_TTL_MS) return hit.name || null;
 
   try {
-    const { data } = await supabase
-      .from("profiles")
-      .select("display_name")
-      .eq("id", userId)
-      .maybeSingle();
-    const name = data?.display_name ?? null;
+    const profiles = await fetchDisplayProfiles([userId]);
+    const name = profiles.get(userId)?.display_name ?? null;
     cache.set(userId, { name: name ?? "", at: Date.now() });
     return name;
   } catch (err) {

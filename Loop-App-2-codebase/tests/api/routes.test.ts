@@ -394,6 +394,13 @@ describe("API Routes Test Suite", () => {
       process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
 
       const { createClient } = await import("@supabase/supabase-js");
+      const outboxChain: any = {
+        select: vi.fn(() => outboxChain),
+        in: vi.fn(() => outboxChain),
+        lt: vi.fn(() => outboxChain),
+        order: vi.fn(() => outboxChain),
+        limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
+      };
       vi.mocked(createClient).mockReturnValueOnce({
         rpc: vi.fn((fnName: string) => {
           if (fnName === "cleanup_old_rides") {
@@ -401,6 +408,7 @@ describe("API Routes Test Suite", () => {
           }
           return Promise.resolve({ error: null });
         }),
+        from: vi.fn(() => outboxChain),
       } as any);
 
       const { POST } = await import("@/app/api/cleanup/route");
@@ -426,9 +434,17 @@ describe("API Routes Test Suite", () => {
       const { createClient } = await import("@supabase/supabase-js");
       vi.mocked(createClient).mockReturnValueOnce({
         rpc: rpcSpy,
-        from: vi.fn(() => ({
-          delete: vi.fn(() => ({ lt: vi.fn(() => Promise.resolve({ error: null })) })),
-        })),
+        from: vi.fn(() => {
+          const chain: any = {
+            delete: vi.fn(() => ({ lt: vi.fn(() => Promise.resolve({ error: null })) })),
+            select: vi.fn(() => chain),
+            in: vi.fn(() => chain),
+            lt: vi.fn(() => chain),
+            order: vi.fn(() => chain),
+            limit: vi.fn(() => Promise.resolve({ data: [], error: null })),
+          };
+          return chain;
+        }),
       } as any);
 
       const { POST } = await import("@/app/api/cleanup/route");
@@ -453,6 +469,8 @@ describe("API Routes Test Suite", () => {
       expect(rpcSpy).toHaveBeenCalledWith("cleanup_unconfirmed_users");
       // Report retention purge rides the same caller (20261132).
       expect(rpcSpy).toHaveBeenCalledWith("purge_old_reports");
+      expect(rpcSpy).toHaveBeenCalledWith("expire_waitlist_offers");
+      expect(rpcSpy).toHaveBeenCalledWith("purge_trust_data");
     });
 
     it("rejects the service-role key even when CLEANUP_CRON_SECRET is configured", async () => {
@@ -527,6 +545,11 @@ describe("API Routes Test Suite", () => {
     });
 
     it("denies an external login that is not whitelisted (revocation cuts existing accounts)", async () => {
+      // Self-contained env: without the service key the route fails
+      // closed with 503, so this must not rely on an earlier test (or
+      // another file in the same worker) having set it.
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       const { POST } = await import("@/app/api/auth/validate-email/route");
       const req = new NextRequest("http://localhost/api/auth/validate-email", {
         method: "POST",
@@ -563,6 +586,8 @@ describe("API Routes Test Suite", () => {
     });
 
     it("rejects non-institutional emails not in whitelist with 403", async () => {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
       const { POST } = await import("@/app/api/auth/validate-email/route");
       const req = new NextRequest("http://localhost/api/auth/validate-email", {
         method: "POST",

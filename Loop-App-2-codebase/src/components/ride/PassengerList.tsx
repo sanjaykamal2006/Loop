@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck, MessageCircle, Phone, UserMinus } from "lucide-react";
+import { BadgeCheck, MessageCircle, Phone, UserMinus, UserX } from "lucide-react";
 import FastAvatar from "@/components/ui/FastAvatar";
 import { toast } from "@/components/ui/NativeToast";
 import type { Loop, LoopMember, Profile, ThemeClasses } from "@/lib/types";
@@ -23,6 +23,10 @@ interface PassengerListProps {
   /** Viewer's own per-ride phone consent, when known (drives placeholder copy). */
   viewerPhoneShared?: boolean | null;
   nowMs?: number;
+  /** Host-only no-show marking after departure (20261134). */
+  canMarkNoShow?: boolean;
+  noShowMarks?: ReadonlySet<string>;
+  onToggleNoShow?: (userId: string, marked: boolean) => void;
 }
 
 export function PassengerList({
@@ -39,6 +43,9 @@ export function PassengerList({
   theme,
   viewerPhoneShared,
   nowMs,
+  canMarkNoShow = false,
+  noShowMarks,
+  onToggleNoShow,
 }: PassengerListProps) {
   const { bg, border, cardBg, mutedText, accentText } = theme;
   // Numbers come only from the DB (both members shared + within 2h of
@@ -92,7 +99,9 @@ export function PassengerList({
             const isMe = member.user_id === sessionUserId;
             const avatar = member.profiles?.avatar_url || (isMe ? profile.avatar_url : undefined);
             const displayName = isMe && profile.display_name ? profile.display_name : member.profiles?.display_name || "Member";
-            const regNo = isMe && profile.reg_no ? profile.reg_no : member.profiles?.reg_no;
+            // Reg-no renders only on your own profile page; never pass a
+            // co-rider reg-no into the profile modal.
+            const regNo = isMe ? profile.reg_no : undefined;
             const gender = isMe && profile.gender ? profile.gender : member.profiles?.gender;
             const bio = isMe && profile.bio ? profile.bio : member.profiles?.bio;
             const phone = isMe && profile.phone_number ? profile.phone_number : member.profiles?.phone_number;
@@ -142,17 +151,12 @@ export function PassengerList({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-sm font-bold leading-tight break-words">{displayName}</span>
                       {isStudentVerified && (
-                        <span title="Institutional email on file (student status not verified)" className="shrink-0 text-emerald-400">
-                          <ShieldCheck size={13} strokeWidth={2.5} />
+                        <span title="College email verified" role="img" aria-label="College email verified" className="shrink-0 text-emerald-500">
+                          <BadgeCheck size={14} strokeWidth={2.5} />
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                      {regNo && (
-                        <span className="text-[8px] bg-white/10 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider text-zinc-400 truncate max-w-[90px]">
-                          {regNo}
-                        </span>
-                      )}
                       {member.user_id === loop.creator_id && loop.is_driver_offering ? (
                         <span className={`text-[8px] bg-[#FFC554]/15 border border-[#FFC554]/25 ${accentText} px-1.5 py-0.5 rounded font-black uppercase tracking-wider`}>
                           Driver
@@ -223,7 +227,10 @@ export function PassengerList({
                     </div>
                   )}
 
-                  <span className={`text-[10px] font-black ${mutedText} capitalize`}>
+                  <span
+                    title={gender ? "Gender is self-reported, not verified by Loop" : undefined}
+                    className={`text-[10px] font-black ${mutedText} capitalize`}
+                  >
                     {gender || "—"}
                   </span>
 
@@ -238,6 +245,35 @@ export function PassengerList({
                       className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-500 flex items-center justify-center active:scale-90 ml-1 transition-colors cursor-pointer"
                     >
                       <UserMinus size={13} strokeWidth={2.5} />
+                    </button>
+                  )}
+
+                  {canMarkNoShow && !isMe && onToggleNoShow && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleNoShow(member.user_id, Boolean(noShowMarks?.has(member.user_id)));
+                      }}
+                      aria-label={
+                        noShowMarks?.has(member.user_id)
+                          ? `Undo no-show mark for ${displayName}`
+                          : `Mark ${displayName} as no-show`
+                      }
+                      aria-pressed={Boolean(noShowMarks?.has(member.user_id))}
+                      title={
+                        noShowMarks?.has(member.user_id)
+                          ? "Marked no-show — tap to undo"
+                          : "Mark as no-show (1 warning point; 3 points = warning)"
+                      }
+                      className={`min-h-[44px] px-2.5 rounded-lg flex items-center gap-1 text-[10px] font-black uppercase tracking-wider active:scale-90 ml-1 transition-colors cursor-pointer ${
+                        noShowMarks?.has(member.user_id)
+                          ? "bg-red-500/20 hover:bg-red-500/30 text-red-400 border border-red-500/40"
+                          : "bg-white/5 hover:bg-red-500/15 text-zinc-400 hover:text-red-400 border border-white/10"
+                      }`}
+                    >
+                      <UserX size={13} strokeWidth={2.5} />
+                      <span>{noShowMarks?.has(member.user_id) ? "No-show" : "No-show?"}</span>
                     </button>
                   )}
                 </div>

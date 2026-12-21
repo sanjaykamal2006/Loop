@@ -130,6 +130,7 @@ export async function POST(req: NextRequest) {
       loopId,
       destination: loop.destination,
       recipientIds,
+      actorId: user.id,
     });
 
     return NextResponse.json({

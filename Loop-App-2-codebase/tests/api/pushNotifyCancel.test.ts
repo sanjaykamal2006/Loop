@@ -64,7 +64,14 @@ vi.mock("@supabase/supabase-js", () => ({
           if (table === "loops") {
             const c: Record<string, unknown> = {};
             c.eq = vi.fn(() => c);
+  c.in = vi.fn(() => c);
             c.maybeSingle = vi.fn(() => Promise.resolve({ data: fixtures.loop, error: null }));
+            return c;
+          }
+          if (table === "user_blocks") {
+            const c: Record<string, unknown> = {};
+            c.eq = vi.fn(() => c);
+            c.in = vi.fn(() => Promise.resolve({ data: [], error: null }));
             return c;
           }
           // loop_members: awaited directly after .eq()

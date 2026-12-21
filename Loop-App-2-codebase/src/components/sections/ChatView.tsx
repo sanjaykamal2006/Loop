@@ -175,7 +175,7 @@ export default function ChatView() {
         isDark={isDark}
       />
 
-      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} />
+      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} />
 
       <MessageActionModal
         actionMenuMsg={actionMenuMsg}
@@ -191,6 +191,7 @@ export default function ChatView() {
         onClose={() => setActionMenuMsg(null)}
         onStartEdit={room.startEditMessage}
         onDeleteMessage={deleteMessage}
+        canEdit={!room.chatReadOnly}
       />
     </div>
   );

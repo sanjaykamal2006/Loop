@@ -90,8 +90,18 @@ describe.skipIf(!hasDb)("reports queue + retention (20261132)", () => {
         const adder = await makeUser(3);
         const reporter2 = await makeUser(4);
 
-        // Rider report: client-supplied resolution is stripped.
+        // Direct client inserts are revoked (20261134): reports go
+        // through submit_report with co-rider eligibility.
         await impersonate(reporter);
+        await expectReject(
+          (sp) => sp`
+            INSERT INTO public.user_reports (reporter_id, reported_id, category)
+            VALUES (${reporter}, ${reported}, 'unsafe')
+          `,
+          /permission denied/i
+        );
+        await clearAuth();
+        // Service insert: supplied resolution is stripped by trigger.
         const [riderReport] = await tx<
           { id: string; resolved_at: Date | null; resolution: string | null }[]
         >`
@@ -102,6 +112,7 @@ describe.skipIf(!hasDb)("reports queue + retention (20261132)", () => {
         `;
         expect(riderReport.resolved_at).toBeNull();
         expect(riderReport.resolution).toBeNull();
+        await impersonate(reporter);
 
         // Authenticated cannot use the admin RPCs or purge.
         await expectReject(

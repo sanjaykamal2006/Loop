@@ -247,7 +247,7 @@ describe("GenderModal (required onboarding)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("validates name, role, and gender before saving", async () => {
+  it("validates name, registration number, and gender before saving", async () => {
     const { toast } = await import("@/components/ui/NativeToast");
     render(<GenderModal />);
 
@@ -256,10 +256,10 @@ describe("GenderModal (required onboarding)", () => {
 
     fireEvent.change(screen.getByPlaceholderText("Your name"), { target: { value: "Sanjay" } });
     fireEvent.click(screen.getByText("Save & Continue"));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("College, Workplace, or Tag is required"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Registration number is required"));
 
-    fireEvent.change(screen.getByPlaceholderText("e.g. Google, VIT-AP, Designer"), {
-      target: { value: "VIT-AP" },
+    fireEvent.change(screen.getByPlaceholderText("e.g. 24MIC7119"), {
+      target: { value: "24MIC7130" },
     });
     fireEvent.click(screen.getByText("Save & Continue"));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Gender is required"));
@@ -277,7 +277,7 @@ describe("GenderModal (required onboarding)", () => {
     render(<GenderModal />);
 
     fireEvent.change(screen.getByPlaceholderText("Your name"), { target: { value: "Sanjay" } });
-    fireEvent.change(screen.getByPlaceholderText("e.g. Google, VIT-AP, Designer"), {
+    fireEvent.change(screen.getByPlaceholderText("e.g. 24MIC7119"), {
       target: { value: "24MIC7130" },
     });
     fireEvent.click(screen.getByRole("button", { name: "male" }));
@@ -310,7 +310,7 @@ describe("GenderModal (required onboarding)", () => {
 
     render(<GenderModal />);
     fireEvent.change(screen.getByPlaceholderText("Your name"), { target: { value: "A" } });
-    fireEvent.change(screen.getByPlaceholderText("e.g. Google, VIT-AP, Designer"), { target: { value: "B" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 24MIC7119"), { target: { value: "24MIC7131" } });
     fireEvent.click(screen.getByRole("button", { name: "female" }));
     fireEvent.click(screen.getByText("Save & Continue"));
 

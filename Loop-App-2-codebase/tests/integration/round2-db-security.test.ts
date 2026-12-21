@@ -258,7 +258,7 @@ describe.skipIf(!hasDb)("Round-2 DB/security hardening (20261117)", () => {
             INSERT INTO public.messages (loop_id, user_id, content)
             VALUES (${deadChatLoop}, ${deadChatRider}, 'after cancel')
           `,
-          /read-only/i
+          /chat is closed/i
         );
         await impersonate(deadChatRider);
         const history = await tx`

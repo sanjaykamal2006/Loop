@@ -31,6 +31,7 @@ export default function CreateView() {
     session,
     profile,
     setView,
+    setSelectedLoop,
     fetchLoops,
     fetchUserMemberships,
     registerCreatedLoop,
@@ -58,6 +59,11 @@ export default function CreateView() {
   const [travelDate, setTravelDate] = useState("");
   const [isReturnTrip, setIsReturnTrip] = useState(false);
   const [createdLoopInfo, setCreatedLoopInfo] = useState<PrimaryLoopDetails | null>(null);
+  const [createdLoop, setCreatedLoop] = useState<Loop | null>(null);
+  const landInRide = (loop: Loop) => {
+    setSelectedLoop(loop);
+    setView("ride-details");
+  };
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [limit, setLimit] = useState(4);
   const [isFemaleOnly, setIsFemaleOnly] = useState(false);
@@ -297,18 +303,18 @@ export default function CreateView() {
 
         // Immediately persist newly created loop into activeLoops, userLoops, userJoinedLoops & localStorage
         // so turning off internet right after creation still preserves the ride on the Home screen and SOS lease
-        registerCreatedLoop?.(
-          {
-            ...data,
-            creator_id: data.creator_id || session.user.id,
-            member_count: enrolled ? 1 : 0,
-            creator: {
-              display_name: profile.display_name || "You",
-              avatar_url: profile.avatar_url,
-            },
-          } as Loop,
-          { joined: enrolled }
-        );
+        const created = {
+          ...data,
+          creator_id: data.creator_id || session.user.id,
+          member_count: enrolled ? 1 : 0,
+          creator: {
+            display_name: profile.display_name || "You",
+            avatar_url: profile.avatar_url,
+            is_student_verified: profile.is_student_verified,
+          },
+        } as Loop;
+        registerCreatedLoop?.(created, { joined: enrolled });
+        setCreatedLoop(created);
 
         // Fire-and-forget route-alert dispatch. The server verifies
         // the caller just created this ride and derives matching
@@ -332,7 +338,7 @@ export default function CreateView() {
           setIsDriver(false);
           setIsReturnTrip(false);
           setCreatePrefill(null);
-          setView("home");
+          landInRide(created);
           fetchLoops(true);
           fetchUserMemberships(true);
           haptic.success();
@@ -535,9 +541,13 @@ export default function CreateView() {
       {/* Return Trip Modal */}
       <ReturnTripModal
         isOpen={showReturnModal}
-        onClose={() => {
+        onClose={(returnLoop) => {
           setShowReturnModal(false);
-          setView("home");
+          // Land in a ride either way: the return ride if one was
+          // created, otherwise the ride just created.
+          const target = returnLoop || createdLoop;
+          if (target) landInRide(target);
+          else setView("home");
         }}
         primaryLoop={createdLoopInfo}
       />

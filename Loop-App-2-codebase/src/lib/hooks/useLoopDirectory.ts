@@ -333,7 +333,7 @@ export function useLoopDirectory({
 
   // Fetch joined rides by id (active statuses only, last 7 days) so the
   // chat list does not depend on the home feed's page/departure window.
-  // Cancelled/ended rides stay in Past Loops, not Chats.
+  // Cancelled/ended rides stay in My Rides, not Chats.
   const joinedIdsKey = userJoinedLoops.join(",");
   useEffect(() => {
     const ids = joinedIdsKey ? joinedIdsKey.split(",") : [];

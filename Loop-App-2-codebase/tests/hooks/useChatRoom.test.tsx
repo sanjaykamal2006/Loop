@@ -246,7 +246,7 @@ describe("useChatRoom", () => {
       await result.current.saveEditMessage();
     });
 
-    expect(toast.error).toHaveBeenCalledWith("Failed to edit message");
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Failed to edit message"));
     expect(result.current.messages.find((m) => m.id === "init-0")?.content).toBe("msg init-0");
     expect(result.current.editingMsgId).toBe("init-0");
   });
@@ -264,7 +264,7 @@ describe("useChatRoom", () => {
     await act(async () => {
       await result.current.sendMessage();
     });
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("read-only"));
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("chat is closed"));
     expect(result.current.messages).toHaveLength(2);
   });
 

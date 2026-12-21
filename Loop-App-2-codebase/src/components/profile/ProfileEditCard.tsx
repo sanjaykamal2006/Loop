@@ -171,7 +171,7 @@ export default function ProfileEditCard({
       <div className="space-y-1">
         <div className="flex items-center gap-1.5">
           <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
-            {profile.is_student_verified ? "Reg. No. (from institutional email)" : "Org / College / Roll No."}
+            {"Registration Number"}
           </label>
           {Boolean(profile.reg_no?.trim()) && (
             <span
@@ -180,7 +180,7 @@ export default function ProfileEditCard({
               }`}
             >
               <Lock size={10} strokeWidth={2.4} />
-              <span>Not editable here — contact support to correct</span>
+              <span>Not editable here</span>
             </span>
           )}
         </div>

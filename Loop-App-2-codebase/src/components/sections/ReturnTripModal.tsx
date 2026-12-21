@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import type { Loop } from "@/lib/types";
 import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
@@ -42,7 +43,8 @@ export interface PrimaryLoopDetails {
 
 interface ReturnTripModalProps {
   isOpen: boolean;
-  onClose: () => void;
+  /** Called with the return ride when one was created, else undefined. */
+  onClose: (returnLoop?: Loop) => void;
   primaryLoop: PrimaryLoopDetails | null;
 }
 
@@ -51,7 +53,7 @@ export default function ReturnTripModal({
   onClose,
   primaryLoop,
 }: ReturnTripModalProps) {
-  const { session, theme, setView, fetchLoops, fetchUserMemberships } = useLoop();
+  const { session, theme, fetchLoops, fetchUserMemberships, registerCreatedLoop, profile } = useLoop();
   const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [returnDate, setReturnDate] = useState("");
@@ -228,10 +230,20 @@ export default function ReturnTripModal({
         }
 
         toast.success("Return ride created successfully");
+        const created = {
+          ...data,
+          creator_id: data.creator_id || session.user.id,
+          member_count: 1,
+          creator: {
+            display_name: profile?.display_name || "You",
+            avatar_url: profile?.avatar_url,
+            is_student_verified: profile?.is_student_verified,
+          },
+        } as Loop;
+        registerCreatedLoop?.(created, { joined: true });
         fetchLoops(true);
         fetchUserMemberships(true);
-        onClose();
-        setView("home");
+        onClose(created);
       }
     } catch (err) {
       logger.error("Return loop error:", err);
@@ -244,7 +256,6 @@ export default function ReturnTripModal({
   const handleSkip = () => {
     triggerHaptic(8);
     onClose();
-    setView("home");
   };
 
   return (

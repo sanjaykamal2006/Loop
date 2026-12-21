@@ -192,6 +192,7 @@ export async function POST(req: NextRequest) {
         kind === "update" &&
         announcementResetsPhoneSharing(announcement.message.content),
       recipientIds,
+      actorId: user.id,
     });
 
     return NextResponse.json({

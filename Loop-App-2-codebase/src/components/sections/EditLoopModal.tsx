@@ -283,7 +283,7 @@ export default function EditLoopModal({
           expires_at: expiresAt.toISOString(),
         })
         .eq("id", loop.id)
-        .select("*, loop_members(count), creator:profiles!fk_loops_creator_id(display_name, avatar_url)")
+        .select("*, loop_members(count)")
         .single();
 
       if (error || !updated) {
@@ -342,6 +342,7 @@ export default function EditLoopModal({
       const memberCount = updatedData.loop_members?.[0]?.count ?? currentMemberCount;
       onUpdated({
         ...(updated as unknown as Loop),
+        creator: loop.creator ?? null,
         member_count: memberCount,
       });
       onClose();

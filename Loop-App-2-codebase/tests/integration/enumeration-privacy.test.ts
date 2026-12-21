@@ -135,15 +135,16 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
         await impersonate(rider);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loops WHERE id = ${cancelledLoop}`)).toBe(1);
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${cancelledLoop}`)).toBe(2);
-        // Co-member profile on a live ride still visible.
-        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(1);
+        // Direct profile reads are self-only (20261133), co-member or not.
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(0);
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${rider}`)).toBe(1);
 
         // --- Profile visibility expiry ------------------------------------
         await impersonate(host);
         // Ended 8 days ago: co-member profile no longer visible.
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${oldRider}`)).toBe(0);
-        // Ended 1 day ago: still inside the 7-day window.
-        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${recentRider}`)).toBe(1);
+        // Ended 1 day ago: direct reads still self-only.
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${recentRider}`)).toBe(0);
         // Creator still sees own ended/cancelled rides.
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loops WHERE id IN (${oldLoop}, ${cancelledLoop})`)).toBe(2);
 

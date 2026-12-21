@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics";
 import { useChatSearch } from "./useChatSearch";
 import { useMessageHoldActions } from "./useMessageHoldActions";
 import { useChatRoster } from "./useChatRoster";
-import { insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
+import { enrichMessageProfiles, insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import {
   chatReadOnlyMessage,
@@ -244,14 +244,21 @@ export function useChatRoom({
               created_at: m.created_at || new Date().toISOString(),
               edited_at: m.edited_at,
               reactions: (m.reactions && typeof m.reactions === "object" ? m.reactions : {}) as Message["reactions"],
-              profiles: sender?.profiles || { display_name: "Member" },
+              profiles: sender?.profiles
+                ? {
+                    display_name: sender.profiles.display_name,
+                    avatar_url: sender.profiles.avatar_url ?? null,
+                    is_student_verified: sender.profiles.is_student_verified ?? null,
+                  }
+                : { display_name: "Member" },
             } as Message;
           });
           applyFetchedPage(loopId, enriched, fallbackData.length, fallbackFetchedAtMs);
           requestAnimationFrame(() => scrollToBottom(false));
         }
       } else if (data) {
-        const msgs = (data as unknown as Message[]).reverse();
+        const msgs = await enrichMessageProfiles((data as unknown as Message[]).reverse());
+        if (gen !== fetchGenRef.current) return;
         applyFetchedPage(loopId, msgs, data.length, fetchedAtMs);
         requestAnimationFrame(() => scrollToBottom(false));
       }
@@ -429,7 +436,11 @@ export function useChatRoom({
       return;
     }
     if (data && data.length > 0) {
-      const olderMessages = (data as unknown as Message[]).reverse();
+      const olderMessages = await enrichMessageProfiles((data as unknown as Message[]).reverse());
+      if (currentLoopIdRef.current !== loopId) {
+        setIsLoadingMore(false);
+        return;
+      }
       setMessages((prev) => {
         // Reconcile deletions inside the older window this page covered,
         // and persist to localStorage too (memory-only left deleted
@@ -527,9 +538,7 @@ export function useChatRoom({
       profiles: {
         display_name: profile.display_name || "You",
         avatar_url: profile.avatar_url,
-        reg_no: profile.reg_no,
-        gender: profile.gender,
-        bio: profile.bio,
+        is_student_verified: profile.is_student_verified,
       },
     });
     scrollToBottom(true);
@@ -579,9 +588,7 @@ export function useChatRoom({
           profiles: {
             display_name: profile.display_name || "You",
             avatar_url: profile.avatar_url,
-            reg_no: profile.reg_no,
-            gender: profile.gender,
-            bio: profile.bio,
+            is_student_verified: profile.is_student_verified,
           },
         } as Message,
         loopId
@@ -592,6 +599,10 @@ export function useChatRoom({
 
   const saveEditMessage = async () => {
     if (!editingMsgId || !editingContent.trim()) return;
+    if (chatReadOnly) {
+      toast.error(chatReadOnly);
+      return;
+    }
     const { data: updatedRows, error } = await supabase
       .from("messages")
       .update({ content: editingContent.trim(), edited_at: new Date().toISOString() })
@@ -601,7 +612,7 @@ export function useChatRoom({
     if (error || !updatedRows || updatedRows.length === 0) {
       // 0 rows = RLS filtered it out (not your message / no longer a
       // member). Never paint the edit as saved when nothing changed.
-      toast.error("Failed to edit message");
+      toast.error(chatReadOnly || "Failed to edit message — chat may have closed (1 day after departure, or the ride was cancelled).");
     } else {
       const editedAt = new Date().toISOString();
       const applyEdit = (list: Message[]) =>
@@ -672,8 +683,7 @@ export function useChatRoom({
           profiles: {
             display_name: profile.display_name || "Me",
             avatar_url: profile.avatar_url,
-            gender: profile.gender || "",
-            reg_no: profile.reg_no,
+            is_student_verified: profile.is_student_verified,
           },
         });
         if (chatScrollRef.current) {
@@ -707,8 +717,7 @@ export function useChatRoom({
               profiles: {
                 display_name: profile.display_name || "Me",
                 avatar_url: profile.avatar_url,
-                gender: profile.gender || "",
-                reg_no: profile.reg_no,
+                is_student_verified: profile.is_student_verified,
               },
             } as Message,
             loopId

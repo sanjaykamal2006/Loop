@@ -439,7 +439,7 @@ isOneToOne: false
                   ]
                 },"user_reports": {
                   Row: {
-                    "category": string,"created_at": string,"id": string,"loop_id": string | null,"note": string | null,"reported_id": string,"reporter_id": string,"resolution": string | null,"resolved_at": string | null
+                    "category": string,"created_at": string,"id": string,"loop_id": string | null,"note": string | null,"reported_id": string,"reporter_id": string,"resolution": string | null,"resolved_at": string | null,"withdrawn_at": string | null,"counted_at": string | null,"cluster_event_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
@@ -495,6 +495,48 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },
+            "ride_participation": {
+                  Row: { "id": string,"loop_id": string | null,"user_id": string,"role": string,"departure_time": string,"joined_at": string,"left_at": string | null,"created_at": string }
+                  ComputedFields: never
+                  Insert: { "id": string,"loop_id": string | null,"user_id": string,"role": string,"departure_time": string,"joined_at": string,"left_at": string | null,"created_at": string }
+                  Update: { "id"?: string,"loop_id"?: string | null,"user_id"?: string,"role"?: string,"departure_time"?: string,"joined_at"?: string,"left_at"?: string | null,"created_at"?: string }
+                  Relationships: []
+                },
+            "trust_events": {
+                  Row: { "id": string,"subject_id": string,"actor_id": string | null,"kind": string,"points": number,"loop_id": string | null,"dedupe_key": string,"created_at": string,"expires_at": string,"consumed_at": string | null,"consumed_by_warning_id": string | null,"retracted_at": string | null }
+                  ComputedFields: never
+                  Insert: { "id": string,"subject_id": string,"actor_id": string | null,"kind": string,"points": number,"loop_id": string | null,"dedupe_key": string,"created_at": string,"expires_at": string,"consumed_at": string | null,"consumed_by_warning_id": string | null,"retracted_at": string | null }
+                  Update: { "id"?: string,"subject_id"?: string,"actor_id"?: string | null,"kind"?: string,"points"?: number,"loop_id"?: string | null,"dedupe_key"?: string,"created_at"?: string,"expires_at"?: string,"consumed_at"?: string | null,"consumed_by_warning_id"?: string | null,"retracted_at"?: string | null }
+                  Relationships: []
+                },
+            "trust_warnings": {
+                  Row: { "id": string,"subject_id": string,"points_at_warning": number,"source_kinds": string[],"created_at": string,"acknowledged_at": string | null }
+                  ComputedFields: never
+                  Insert: { "id": string,"subject_id": string,"points_at_warning": number,"source_kinds": string[],"created_at": string,"acknowledged_at": string | null }
+                  Update: { "id"?: string,"subject_id"?: string,"points_at_warning"?: number,"source_kinds"?: string[],"created_at"?: string,"acknowledged_at"?: string | null }
+                  Relationships: []
+                },
+            "user_notifications": {
+                  Row: { "id": string,"user_id": string,"kind": string,"loop_id": string | null,"payload": Json,"dedupe_key": string | null,"read_at": string | null,"push_status": string,"push_attempts": number,"created_at": string }
+                  ComputedFields: never
+                  Insert: { "id": string,"user_id": string,"kind": string,"loop_id": string | null,"payload": Json,"dedupe_key": string | null,"read_at": string | null,"push_status": string,"push_attempts": number,"created_at": string }
+                  Update: { "id"?: string,"user_id"?: string,"kind"?: string,"loop_id"?: string | null,"payload"?: Json,"dedupe_key"?: string | null,"read_at"?: string | null,"push_status"?: string,"push_attempts"?: number,"created_at"?: string }
+                  Relationships: []
+                },
+            "user_sanctions": {
+                  Row: { "id": string,"user_id": string,"kind": string,"reason": string | null,"created_at": string,"expires_at": string | null,"lifted_at": string | null }
+                  ComputedFields: never
+                  Insert: { "id": string,"user_id": string,"kind": string,"reason": string | null,"created_at": string,"expires_at": string | null,"lifted_at": string | null }
+                  Update: { "id"?: string,"user_id"?: string,"kind"?: string,"reason"?: string | null,"created_at"?: string,"expires_at"?: string | null,"lifted_at"?: string | null }
+                  Relationships: []
+                },
+            "ride_waitlist": {
+                  Row: { "id": string,"loop_id": string,"user_id": string,"status": string,"created_at": string,"offered_at": string | null,"offer_expires_at": string | null,"resolved_at": string | null }
+                  ComputedFields: never
+                  Insert: { "id": string,"loop_id": string,"user_id": string,"status": string,"created_at": string,"offered_at": string | null,"offer_expires_at": string | null,"resolved_at": string | null }
+                  Update: { "id"?: string,"loop_id"?: string,"user_id"?: string,"status"?: string,"created_at"?: string,"offered_at"?: string | null,"offer_expires_at"?: string | null,"resolved_at"?: string | null }
+                  Relationships: []
                 }
           }
           Views: {
@@ -595,6 +637,61 @@ isOneToOne: false
               "avatar_url": string | null,"bio": string | null,"display_name": string | null,"gender": string | null,"is_student_verified": boolean | null,"joined_at": string | null,"reg_no": string | null,"user_id": string
             }[]
                            }
+
+"submit_report":
+{ Args: { "p_reported_id": string; "p_category": string; "p_note": string | null; "p_loop_id": string }; Returns: string
+                           },
+"undo_report":
+{ Args: { "p_report_id": string }; Returns: boolean
+                           },
+"my_active_report":
+{ Args: { "p_reported_id": string; "p_loop_id": string }; Returns: string | null
+                           },
+"mark_no_show":
+{ Args: { "p_loop_id": string; "p_user_id": string }; Returns: boolean
+                           },
+"unmark_no_show":
+{ Args: { "p_loop_id": string; "p_user_id": string }; Returns: boolean
+                           },
+"my_no_show_marks":
+{ Args: { "p_loop_id": string }; Returns: { "user_id": string }[]
+                           },
+"acknowledge_warning":
+{ Args: { "p_warning_id": string }; Returns: boolean
+                           },
+"mark_notifications_read":
+{ Args: { "p_ids"?: string[] | null }; Returns: number
+                           },
+"my_trust_status":
+{ Args: Record<PropertyKey, never>; Returns: { "active_points": number,"unacknowledged_warnings": number,"sanctioned": boolean,"unread_notifications": number }[]
+                           },
+"admin_ban_user":
+{ Args: { "p_user_id": string; "p_reason"?: string | null; "p_days"?: number | null }; Returns: string
+                           },
+"admin_lift_ban":
+{ Args: { "p_user_id": string }; Returns: boolean
+                           },
+"purge_trust_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"join_waitlist":
+{ Args: { "p_loop_id": string }; Returns: { "status": string,"queue_position": number,"offer_expires_at": string | null }[]
+                           },
+"leave_waitlist":
+{ Args: { "p_loop_id": string }; Returns: boolean
+                           },
+"claim_waitlist_seat":
+{ Args: { "p_loop_id": string }; Returns: boolean
+                           },
+"get_waitlist_status":
+{ Args: { "p_loop_id": string }; Returns: { "my_status": string | null,"my_position": number | null,"offer_expires_at": string | null,"queue_count": number | null,"is_full": boolean }[]
+                           },
+"expire_waitlist_offers":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"get_my_blocked_people":
+{ Args: Record<PropertyKey, never>; Returns: { "user_id": string,"display_name": string | null,"avatar_url": string | null,"blocked_at": string }[]
+                           },
           }
           Enums: {
             [_ in never]: never

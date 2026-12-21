@@ -204,8 +204,10 @@ describe("ReturnTripModal", () => {
     await waitFor(() => {
       expect(baseContext.fetchLoops).toHaveBeenCalledWith(true);
       expect(baseContext.fetchUserMemberships).toHaveBeenCalledWith(true);
-      expect(onClose).toHaveBeenCalled();
-      expect(baseContext.setView).toHaveBeenCalledWith("home");
+      // Create lands in the ride: modal hands the return loop to the
+      // caller instead of navigating home itself.
+      expect(onClose).toHaveBeenCalledWith(expect.objectContaining({ id: "ret-1" }));
+      expect(baseContext.setView).not.toHaveBeenCalledWith("home");
     });
 
     // Return rides trigger route alerts like any new ride, and the

@@ -6,6 +6,7 @@ import { Users, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
+import { validateProfileNameBio } from "@/lib/profilePii";
 
 export default function GenderModal() {
   const { showGenderSelect, setShowGenderSelect, profile, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView, view } = useLoop();
@@ -38,7 +39,9 @@ export default function GenderModal() {
 
   const handleSave = async () => {
     if (!name.trim()) return toast.error("Name is required");
-    if (!regNo.trim()) return toast.error("College, Workplace, or Tag is required");
+    if (!regNo.trim()) return toast.error("Registration number is required");
+    const piiError = validateProfileNameBio({ displayName: name });
+    if (piiError) return toast.error(piiError);
     if (!gender) return toast.error("Gender is required");
 
     setIsSubmitting(true);
@@ -96,7 +99,7 @@ export default function GenderModal() {
           <h2 className="text-lg font-black tracking-tight uppercase">Complete Profile</h2>
           <p className={`text-[10px] font-bold ${mutedText} uppercase tracking-[0.2em]`}>Required to create or join a ride</p>
           <p className="text-xs opacity-60 text-center max-w-[260px] mx-auto leading-relaxed">
-            Gender is self-reported, editable in your profile (locked while you&apos;re in an active female-only ride), and shown to co-riders. It also powers the &apos;Female Only&apos; ride filter. Loop does not verify it.
+            Gender is self-reported and not verified by Loop. Co-riders see only your name and photo until the last 2 days before a ride, when your registration number, gender and bio become visible to them. Gender also powers the &apos;Female Only&apos; ride filter.
           </p>
         </div>
 
@@ -117,13 +120,13 @@ export default function GenderModal() {
           </div>
 
           <div className="space-y-1">
-            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>College / Workplace / Role</label>
+            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>Registration Number</label>
             <input
               type="text"
               value={regNo}
               disabled={Boolean(profile.reg_no?.trim())}
               onChange={(e) => setRegNo(e.target.value)}
-              placeholder="e.g. Google, VIT-AP, Designer"
+              placeholder="e.g. 24MIC7119"
               className={`w-full h-11 ${cardBg} ${
                 isPaper ? "border-2 border-[#2A2420] text-[#2A2420]" : `border ${border}`
               } rounded-[18px] px-4 text-xs font-bold outline-none ${
@@ -132,8 +135,8 @@ export default function GenderModal() {
             />
             <p className={`text-[10px] font-medium ${mutedText}`}>
               {profile.reg_no?.trim()
-                ? "Locked once set — contact support to correct it."
-                : "This is unique to your account and locks once set, so enter your own registration number."}
+                ? "Locked once set — it can't be edited here."
+                : "Unique to your account and locks once set, so enter your own registration number. It shows on your profile page, and to co-riders only in the last 2 days before a ride."}
             </p>
           </div>
 
@@ -180,7 +183,7 @@ export default function GenderModal() {
             </button>
             {gender === "female" && (
               <p className="text-[10px] text-center text-pink-400 font-medium pt-1.5 leading-normal animate-fade-in">
-                Gender is self-reported, editable in Profile (locked during an active female-only ride), shown to co-riders, and not verified by Loop.
+                Gender is self-reported, editable in Profile (locked during an active female-only ride), shown to co-riders only in the last 2 days before a ride, and not verified by Loop.
               </p>
             )}
           </div>

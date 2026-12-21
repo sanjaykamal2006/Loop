@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/NativeToast";
 import { clearUserStorage } from "@/lib/storage";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
+import { validateProfileNameBio } from "@/lib/profilePii";
 
 interface UseAuthSessionOptions {
   session: Session;
@@ -116,7 +117,6 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         id: session.user.id,
         display_name: defaultName,
         reg_no: defaultRegNo,
-        is_student_verified: isStudent,
         theme: "dark",
         updated_at: new Date().toISOString(),
       });
@@ -155,7 +155,6 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
           .update({
             display_name: name,
             reg_no: regNo,
-            is_student_verified: isStudent,
             updated_at: new Date().toISOString(),
           })
           .eq("id", session.user.id)
@@ -186,6 +185,14 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
   // Update profile
   const updateProfile = useCallback(
     async (updates: Partial<Profile>): Promise<boolean> => {
+      const piiError = validateProfileNameBio({
+        displayName: updates.display_name,
+        bio: updates.bio,
+      });
+      if (piiError) {
+        toast.error(piiError);
+        return false;
+      }
       // Optimistically update local state & cache instantly
       const prevProfile = profileRef.current;
       const nextProfile = { ...prevProfile, ...updates };
@@ -204,7 +211,8 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       if (updates.reg_no !== undefined) profileUpdates.reg_no = updates.reg_no;
       if (updates.avatar_url !== undefined) profileUpdates.avatar_url = updates.avatar_url;
       if (updates.bio !== undefined) profileUpdates.bio = updates.bio;
-      if (updates.is_student_verified !== undefined) profileUpdates.is_student_verified = updates.is_student_verified;
+      // is_student_verified is server-computed from the college email
+      // domain (20261133); the client never sends it.
 
       const promises: PromiseLike<{ error?: unknown }>[] = [];
 
@@ -256,8 +264,10 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
           /profiles_reg_no_lower_key/i.test(dbMessage)
             ? "That registration number is already claimed by another account."
             : /registration numbers cannot be modified/i.test(dbMessage)
-              ? "Registration numbers can't be changed once set. Contact support to correct it."
-              : "Failed to update profile. Please try again."
+              ? "Registration numbers can't be changed once set."
+              : /check_profiles_name_bio_no_pii/i.test(dbMessage)
+                ? "Display name and bio can't contain a phone number or email address."
+                : "Failed to update profile. Please try again."
         );
         return false;
       } else {

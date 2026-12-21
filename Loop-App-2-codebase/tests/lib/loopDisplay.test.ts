@@ -43,13 +43,11 @@ describe("fetchDisplayProfiles", () => {
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
-  it("falls back to a profiles read when the RPC is missing (pre-migration)", async () => {
+  it("never falls back to a direct profiles read (self-only, 20261133)", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "function does not exist" } });
-    mocks.from.mockReturnValue(
-      tableChain([{ id: "u1", display_name: "Host", avatar_url: null, is_student_verified: null }])
-    );
     const result = await fetchDisplayProfiles(["u1"]);
-    expect(result.get("u1")?.display_name).toBe("Host");
+    expect(result.get("u1")).toBeUndefined();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });
 
@@ -68,15 +66,15 @@ describe("fetchLoopMemberCounts / enrichLoopsWithDisplay", () => {
     const [enriched] = await enrichLoopsWithDisplay([
       { id: "loop1", creator_id: "host1", destination: "Station" },
     ]);
-    expect(enriched.creator).toEqual({ display_name: "Host One", avatar_url: "h.webp" });
+    expect(enriched.creator).toEqual({ display_name: "Host One", avatar_url: "h.webp", is_student_verified: true });
     expect(enriched.member_count).toBe(3);
   });
 
-  it("counts fallback rows when the counts RPC is missing", async () => {
+  it("degrades to no counts when the counts RPC fails (no table fallback)", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: "missing" } });
-    mocks.from.mockReturnValue(tableChain([{ loop_id: "loop1" }, { loop_id: "loop1" }]));
     const counts = await fetchLoopMemberCounts(["loop1"]);
-    expect(counts.get("loop1")).toBe(2);
+    expect(counts.get("loop1")).toBeUndefined();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });
 

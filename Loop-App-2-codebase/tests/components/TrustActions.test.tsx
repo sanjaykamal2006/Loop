@@ -9,10 +9,18 @@ const db = vi.hoisted(() => ({
   blockedIds: [] as string[],
   inserts: [] as { table: string; row: Record<string, unknown> }[],
   deletes: [] as { table: string; row: Record<string, unknown> }[],
+  rpcs: [] as { fn: string; args: Record<string, unknown> }[],
 }));
 
 vi.mock("@/lib/supabase", () => ({
   supabase: {
+    auth: { getSession: vi.fn(() => Promise.resolve({ data: { session: null } })) },
+    rpc: vi.fn((fn: string, args: Record<string, unknown>) => {
+      db.rpcs.push({ fn, args });
+      if (fn === "submit_report") return Promise.resolve({ data: "report-1", error: null });
+      if (fn === "undo_report") return Promise.resolve({ data: true, error: null });
+      return Promise.resolve({ data: null, error: null });
+    }),
     from: vi.fn((table: string) => ({
       select: vi.fn(() => ({
         eq: vi.fn(() =>
@@ -47,6 +55,7 @@ function renderTrust() {
       targetUserId="them"
       targetName="Rider One"
       loopId="loop-1"
+      departureTime={new Date(Date.now() - 3600000).toISOString()}
       isDark
       mutedText="text-zinc-400"
     />
@@ -58,29 +67,34 @@ describe("TrustActions", () => {
     db.blockedIds = [];
     db.inserts = [];
     db.deletes = [];
+    db.rpcs = [];
   });
 
   it("sends a categorized report with honest copy and no promise", async () => {
     renderTrust();
     fireEvent.click(screen.getByRole("button", { name: /report/i }));
-    expect(screen.getByText(/reviews reports manually/i)).toBeInTheDocument();
+    expect(screen.getByText(/only co-riders who actually took the ride/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 different co-riders/i)).toBeInTheDocument();
     expect(screen.getByText(/doesn't guarantee action/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /unsafe behaviour/i }));
     fireEvent.change(screen.getByLabelText(/report note/i), {
       target: { value: "  Drove dangerously  " },
     });
     fireEvent.click(screen.getByRole("button", { name: /send report/i }));
-    await waitFor(() => expect(db.inserts).toHaveLength(1));
-    expect(db.inserts[0]).toEqual({
-      table: "user_reports",
-      row: {
-        reporter_id: "me",
-        reported_id: "them",
-        category: "unsafe",
-        note: "Drove dangerously",
-        loop_id: "loop-1",
-      },
+    await waitFor(() =>
+      expect(db.rpcs.some((r) => r.fn === "submit_report")).toBe(true)
+    );
+    expect(db.rpcs.find((r) => r.fn === "submit_report")?.args).toEqual({
+      p_reported_id: "them",
+      p_category: "unsafe",
+      p_note: "Drove dangerously",
+      p_loop_id: "loop-1",
     });
+    // Undo is offered after sending.
+    fireEvent.click(await screen.findByRole("button", { name: /undo report/i }));
+    await waitFor(() =>
+      expect(db.rpcs.some((r) => r.fn === "undo_report")).toBe(true)
+    );
   });
 
   it("blocks only after confirming, with mutual-effect copy", async () => {

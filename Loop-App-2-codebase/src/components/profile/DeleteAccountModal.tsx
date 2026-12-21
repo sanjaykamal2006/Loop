@@ -106,7 +106,7 @@ export default function DeleteAccountModal({
         role="dialog"
         aria-modal="true"
         aria-label="Delete account"
-        className={`w-full max-w-sm ${
+        className={`w-full max-w-sm max-h-[90vh] overflow-y-auto ${
           isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"
         } border ${border} rounded-2xl p-5 space-y-3.5 shadow-2xl`}
       >
@@ -117,12 +117,17 @@ export default function DeleteAccountModal({
           <h3 className="text-base font-black">Delete Account?</h3>
         </div>
         <p className={`text-xs font-semibold leading-relaxed ${mutedText}`}>
-          This deletes your profile, memberships, contacts, trusted driver entries, route alerts, your own rider
-          reports and blocks, avatar, and login, and scrubs your messages. Reports you filed survive anonymised,
-          and if you have driver votes/reports, people have blocked/reported you, or a cap or ride ban is active,
-          a hashed-email tombstone keeps those for up to 62 days so re-registering with the same email re-applies
-          them (your own blocks/reports are not restored; a different email evades it). A ride you hosted keeps its route, time, and fare visible to its members until the
-          7-day purge, and backups, logs, and device caches are not erased. This action cannot be undone.
+          This deletes your profile, memberships, contacts, your private trusted-driver list, route alerts,
+          waiting-list entries, notifications, your own rider reports and blocks, avatar, and login, and scrubs
+          your messages. A shared-driver listing you added to the student directory — including the
+          driver&apos;s phone number — is NOT deleted: it stays in the directory, detached from you. Delete
+          that listing first if you don&apos;t want it to remain. Reports you filed survive anonymised, and if
+          you have driver votes/reports, people have blocked/reported you, a cap or ride ban is active, or you
+          have warning points, warnings or a suspension, a hashed-email tombstone keeps those for up to 62
+          days so re-registering with the same email re-applies them (your own blocks/reports are not
+          restored; a different email evades it). A ride you hosted keeps its route, time, and fare visible
+          to its members until the 7-day purge, and backups, logs, and device caches are not erased. This
+          action cannot be undone.
         </p>
         <label className={`block text-xs font-semibold ${mutedText}`}>
           Type DELETE to confirm

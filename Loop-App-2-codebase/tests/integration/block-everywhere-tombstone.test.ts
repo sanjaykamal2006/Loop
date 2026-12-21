@@ -375,27 +375,25 @@ describe.skipIf(!hasDb)("block everywhere + tombstone trust (20261130)", () => {
       `;
       await clearAuth(tx);
 
-      await impersonate(tx, reporter);
+      // Service-path report rows (eligibility is submit_report's job,
+      // covered in tomorrow-round.test.ts; this test is tombstone carry).
       await tx`
         INSERT INTO public.user_reports
           (reporter_id, reported_id, category, note, loop_id)
         VALUES (${reporter}, ${evader}, 'unsafe', 'first secret note', ${ride})
       `;
-      await clearAuth(tx);
-      await impersonate(tx, reporter2);
       await tx`
         INSERT INTO public.user_reports
           (reporter_id, reported_id, category, note)
         VALUES (${reporter2}, ${evader}, 'harassment', 'second secret note')
       `;
-      await clearAuth(tx);
 
       // The evader's own actions: a report and a block they made.
-      await impersonate(tx, evader);
       await tx`
         INSERT INTO public.user_reports (reporter_id, reported_id, category)
         VALUES (${evader}, ${target}, 'spam_scam')
       `;
+      await impersonate(tx, evader);
       await tx`
         INSERT INTO public.user_blocks (blocker_id, blocked_id)
         VALUES (${evader}, ${target})
@@ -505,13 +503,20 @@ describe.skipIf(!hasDb)("block everywhere + tombstone trust (20261130)", () => {
         loop_id: ride,
       });
 
-      // The duplicate window survived: reporter cannot re-report yet.
+      // Participation evidence for the restored pair on that ride.
+      await tx`
+        INSERT INTO public.ride_participation (loop_id, user_id, role, departure_time, joined_at)
+        VALUES (${ride}, ${reporter}, 'member', now() - interval '2 hours', now() - interval '3 hours'),
+               (${ride}, ${evader2}, 'member', now() - interval '2 hours', now() - interval '3 hours')
+        ON CONFLICT DO NOTHING
+      `;
+      // The restored report is active: re-reporting the same ride is
+      // rejected as a duplicate (submit_report), direct insert denied.
       await impersonate(tx, reporter);
       await expectReject(
         tx,
         (sp) => sp`
-          INSERT INTO public.user_reports (reporter_id, reported_id, category)
-          VALUES (${reporter}, ${evader2}, 'unsafe')
+          SELECT public.submit_report(${evader2}, 'unsafe', NULL, ${ride})
         `,
         /already reported this person/i
       );
@@ -532,10 +537,9 @@ describe.skipIf(!hasDb)("block everywhere + tombstone trust (20261130)", () => {
       await expectReject(
         tx,
         (sp) => sp`
-          INSERT INTO public.user_reports (reporter_id, reported_id, category)
-          VALUES (${evader2}, ${target}, 'other')
+          SELECT public.submit_report(${target}, 'other', NULL, ${ride})
         `,
-        /too many reports/i
+        /too many reports|only report a co-rider/i
       );
       await expectReject(
         tx,

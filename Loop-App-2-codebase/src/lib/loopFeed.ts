@@ -31,7 +31,7 @@ export function mergeLoopPages(existing: Loop[], page: Loop[]): Loop[] {
   return [...byId.values()].sort(compareLoopsByDeparture);
 }
 
-/** Statuses that belong in Chats. Cancelled/ended rides live in Past Loops. */
+/** Statuses that belong in Chats. Cancelled/ended rides live in My Rides. */
 export const ACTIVE_CHAT_STATUSES = ["open", "started", "active", "in_progress"] as const;
 
 /** Live rides shown on Home — started rides must not vanish from the feed. */
@@ -53,7 +53,7 @@ export function isActiveChatLoop(loop: Loop): boolean {
  * Chat-list source: joined rides must not vanish just because they fell
  * outside the home feed's first page or departed >2h ago. Union the feed's
  * joined rides with the separately fetched joined-ride rows. Cancelled and
- * ended rides are excluded — they belong in Past Loops, not Chats.
+ * ended rides are excluded — they belong in My Rides, not Chats.
  */
 export function mergeChatLoops(feedLoops: Loop[], joinedLoops: Loop[], joinedIds: string[]): Loop[] {
   const joined = new Set(joinedIds);
@@ -208,11 +208,17 @@ export function isLoopStillLive(loop: Loop, nowMs: number = Date.now()): boolean
 export function filterCachedLoops(loops: Loop[], nowMs: number = Date.now()): Loop[] {
   return loops
     .filter((loop) => isLoopStillLive(loop, nowMs))
-    .map((loop) =>
-      loop.creator?.reg_no
-        ? { ...loop, creator: { ...loop.creator, reg_no: undefined } }
-        : loop
-    );
+    .map((loop) => {
+      // Legacy snapshots may carry creator.reg_no; it never belongs in
+      // the feed payload (roster RPC is the sole source, 20261133).
+      const creator = loop.creator as
+        | (Loop["creator"] & { reg_no?: string | null })
+        | null
+        | undefined;
+      if (!creator?.reg_no) return loop;
+      const { reg_no: _stripped, ...rest } = creator;
+      return { ...loop, creator: rest };
+    });
 }
 
 /**

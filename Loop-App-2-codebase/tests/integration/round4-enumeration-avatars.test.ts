@@ -162,7 +162,7 @@ describe.skipIf(!hasDb)("round4 enumeration & avatars (20261119)", () => {
         expect(memberRoster).toHaveLength(2);
         expect(memberRoster.find((r) => r.user_id === host)?.reg_no).toBe("R4-002");
         expect(memberRoster.find((r) => r.user_id === host)?.bio).toBe("host bio");
-        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(1);
+        expect(await count(await tx`SELECT count(*)::int AS c FROM public.profiles WHERE id = ${host}`)).toBe(0); // self-only direct reads
         expect(await count(await tx`SELECT count(*)::int AS c FROM public.loop_members WHERE loop_id = ${liveLoop}`)).toBe(2);
 
         // --- Host: banning grants no display unlock (20261127) ----------

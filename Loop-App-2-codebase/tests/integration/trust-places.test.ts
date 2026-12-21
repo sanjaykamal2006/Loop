@@ -98,20 +98,46 @@ describe.skipIf(!hasDb)("trust pack: reports + blocks (20261129)", () => {
         const reporter = await makeUser(1);
         const reported = await makeUser(2);
         const third = await makeUser(3);
+        const others: string[] = [];
+        for (let n = 10; n < 16; n++) others.push(await makeUser(n));
 
-        // Backdating attempt: created_at is server-forced, so the
-        // 7-day duplicate window cannot be evaded by the client.
-        await impersonate(reporter);
-        const [sent] = await tx<{ id: string; created_at: Date }[]>`
-          INSERT INTO public.user_reports
-            (reporter_id, reported_id, category, note, created_at)
-          VALUES (${reporter}, ${reported}, 'unsafe', '  drove dangerously  ',
-                  now() - interval '30 days')
-          RETURNING id, created_at
+        // Past co-ride: reporter hosted, everyone else rode along.
+        const [ride] = await tx<{ id: string }[]>`
+          INSERT INTO public.loops
+            (creator_id, destination, participants_limit, status, departure_time, expires_at)
+          VALUES (${reporter}, 'Station', 10, 'ended',
+                  now() - interval '2 hours', now() + interval '3 hours')
+          RETURNING id
         `;
-        expect(new Date(sent.created_at).getTime()).toBeGreaterThan(
-          Date.now() - 60_000
+        for (const member of [reported, third, ...others]) {
+          await tx`
+            INSERT INTO public.ride_participation (loop_id, user_id, role, departure_time, joined_at)
+            VALUES (${ride.id}, ${member}, 'member', now() - interval '2 hours', now() - interval '3 hours')
+          `;
+        }
+        await tx`
+          UPDATE public.ride_participation
+          SET joined_at = departure_time - interval '1 hour'
+          WHERE loop_id = ${ride.id} AND user_id = ${reporter}
+        `;
+
+        await impersonate(reporter);
+        // Direct inserts are revoked; submit_report is the only path.
+        await expectReject(
+          (sp) => sp`
+            INSERT INTO public.user_reports (reporter_id, reported_id, category)
+            VALUES (${reporter}, ${reported}, 'unsafe')
+          `,
+          /permission denied/i
         );
+        const [sentRow] = await tx<{ id: string }[]>`
+          SELECT public.submit_report(${reported}, 'unsafe', '  drove dangerously  ', ${ride.id}) AS id
+        `;
+        const sent = { id: sentRow.id };
+        const [sentMeta] = await tx<{ created_at: Date }[]>`
+          SELECT created_at FROM public.user_reports WHERE id = ${sent.id}
+        `;
+        expect(new Date(sentMeta.created_at).getTime()).toBeGreaterThan(Date.now() - 60_000);
 
         // Reporter reads their own report back (note trimmed).
         const own = await tx<{ note: string }[]>`
@@ -119,49 +145,27 @@ describe.skipIf(!hasDb)("trust pack: reports + blocks (20261129)", () => {
         `;
         expect(own.map((r) => r.note)).toEqual(["drove dangerously"]);
 
-        // Duplicate about the same person inside 7 days: rejected.
+        // Duplicate about the same person on the same ride: rejected.
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${reporter}, ${reported}, 'harassment')
-          `,
+          (sp) => sp`SELECT public.submit_report(${reported}, 'harassment', NULL, ${ride.id})`,
           /already reported this person/i
         );
         // Self-report, bad category, over-long note: rejected.
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${reporter}, ${reporter}, 'other')
-          `,
+          (sp) => sp`SELECT public.submit_report(${reporter}, 'other', NULL, ${ride.id})`,
           /cannot report yourself/i
         );
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${reporter}, ${third}, 'rude')
-          `,
-          /check_user_reports_category/i
+          (sp) => sp`SELECT public.submit_report(${third}, 'rude', NULL, ${ride.id})`,
+          /pick a reason/i
         );
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category, note)
-            VALUES (${reporter}, ${third}, 'other', ${"x".repeat(501)})
-          `,
-          /check_user_reports_note_len/i
+          (sp) => sp`SELECT public.submit_report(${third}, 'other', ${"x".repeat(501)}, ${ride.id})`,
+          /under 500 characters/i
         );
-        // Forging someone else as the reporter: RLS rejects.
+        // No direct edit/delete through the API (undo is the RPC).
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${third}, ${reported}, 'other')
-          `,
-          /row-level security/i
-        );
-        // No edit/withdraw through the API.
-        await expectReject(
-          (sp) => sp`
-            UPDATE public.user_reports SET note = 'changed' WHERE id = ${sent.id}
-          `,
+          (sp) => sp`UPDATE public.user_reports SET note = 'changed' WHERE id = ${sent.id}`,
           /permission denied/i
         );
         await expectReject(
@@ -173,30 +177,18 @@ describe.skipIf(!hasDb)("trust pack: reports + blocks (20261129)", () => {
         // The reported person and third parties read nothing.
         for (const viewer of [reported, third]) {
           await impersonate(viewer);
-          const seen = await tx`
-            SELECT id FROM public.user_reports WHERE id = ${sent.id}
-          `;
+          const seen = await tx`SELECT id FROM public.user_reports WHERE id = ${sent.id}`;
           expect(seen).toHaveLength(0);
           await clearAuth();
         }
 
-        // Daily cap: 5 reports about 5 different people pass (the
-        // first report above already consumed one), the 6th distinct
-        // report in 24h is rejected.
-        const others: string[] = [];
-        for (let n = 10; n < 16; n++) others.push(await makeUser(n));
+        // Daily cap: first report consumed one; 4 more pass, 6th rejected.
         await impersonate(reporter);
         for (const target of others.slice(0, 4)) {
-          await tx`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${reporter}, ${target}, 'no_show')
-          `;
+          await tx`SELECT public.submit_report(${target}, 'no_show', NULL, ${ride.id})`;
         }
         await expectReject(
-          (sp) => sp`
-            INSERT INTO public.user_reports (reporter_id, reported_id, category)
-            VALUES (${reporter}, ${others[4]}, 'no_show')
-          `,
+          (sp) => sp`SELECT public.submit_report(${others[4]}, 'no_show', NULL, ${ride.id})`,
           /too many reports/i
         );
         await clearAuth();
