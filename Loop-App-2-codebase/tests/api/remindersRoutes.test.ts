@@ -158,7 +158,7 @@ beforeEach(() => {
   sendPushMock.mockResolvedValue({ sent: 1, failed: 0, pruned: 0, configured: true });
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   delete process.env.REMINDERS_CRON_SECRET;
   fixtures.loop = null;
   fixtures.rides = [];

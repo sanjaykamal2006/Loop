@@ -92,7 +92,7 @@ TEST_DATABASE_URL=postgresql://postgres@localhost:5432/loop_test node scripts/ru
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/loop_test npm run test:db
 ```
 
-Schema counts above (53 migrations, 23 public tables, RLS on 23/23, 56 public policies) are the current schema. Last measured test run (fresh security/trust/reminders round, 2026-12-21, local scratch PostgreSQL 16; CI runs PostgreSQL 17): fresh DB 53/53 migrations, DB integration 58/58, unit suite 814 passed / 58 skipped (skips are DB integration tests without a database URL) with coverage 72.98% statements, 62.66% branches, 72.25% functions, 74.63% lines (thresholds passing); e2e 13/13 including tag-scoped axe (`wcag2a`/`wcag2aa`) across dark/light/paper themes; typecheck, lint (0 errors, 55 warnings), secret scan (329 tracked files) and production build passed. The CI badge above is the live status — trust it over these numbers if they ever disagree.
+Schema counts above (53 migrations, 23 public tables, RLS on 23/23, 56 public policies) are the current schema. Last measured test run (fresh security/trust/reminders round, 2026-12-21, local scratch PostgreSQL 16; CI runs PostgreSQL 17): fresh DB 53/53 migrations, DB integration 58/58, unit suite 814 passed / 58 skipped (skips are DB integration tests without a database URL) with coverage 72.98% statements, 62.66% branches, 72.25% functions, 74.63% lines (thresholds passing); e2e 13/13 including tag-scoped axe (`wcag2a`/`wcag2aa`) across dark/light/paper themes; typecheck, lint (0 errors, 55 warnings), secret scan (350 tracked files) and production build passed. The CI badge above is the live status — trust it over these numbers if they ever disagree.
 
 ## Contributing
 
