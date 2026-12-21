@@ -183,10 +183,10 @@ export default function VehiclePreferencesCard({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between ml-1">
             <label className={`text-[10px] sm:text-[11px] uppercase font-black ${mutedText} tracking-[0.15em]`}>
-              Passenger Seats to Offer
+              Passenger seats (not including you)
             </label>
             <span className={`text-[11px] font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
-              {limit} {limit === 1 ? "passenger" : "passengers"} (+ driver)
+              {limit} {limit === 1 ? "passenger" : "passengers"} + you driving
             </span>
           </div>
           <div className="flex gap-2">
@@ -232,7 +232,7 @@ export default function VehiclePreferencesCard({
             </div>
             <div>
               <p className={`text-[10px] uppercase font-black ${mutedText} tracking-wider`}>Capacity</p>
-              <p className="text-xs sm:text-sm font-black">1 Passenger Seat (Pillion)</p>
+              <p className="text-xs sm:text-sm font-black">1 passenger seat + you</p>
             </div>
           </div>
           <span
@@ -248,9 +248,14 @@ export default function VehiclePreferencesCard({
         </div>
       ) : !isDriver ? (
         <div className="space-y-1.5">
-          <label className={`text-[10px] sm:text-[11px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>
-            Total Group Size
-          </label>
+          <div className="flex items-center justify-between ml-1">
+            <label className={`text-[10px] sm:text-[11px] uppercase font-black ${mutedText} tracking-[0.15em]`}>
+              Seats (including you)
+            </label>
+            <span className={`text-[11px] font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
+              {limit} people total, including you
+            </span>
+          </div>
           <div className="space-y-2">
             <div className="flex gap-2">
               {[2, 3, 4, 5, 6].map((n) => (

@@ -51,6 +51,8 @@ export default function ProfileView() {
     handleSignOut,
     theme,
     setView,
+    activeLoops,
+    userJoinedLoops,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, mutedText } = theme;
 
@@ -65,6 +67,65 @@ export default function ProfileView() {
   const [, setNotifPermission] = useState<NotificationPermission>("default");
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+
+  // Gender lock mirrors the DB trigger (protect_profile_updates): while
+  // hosting or joined in an active female-only ride, gender cannot change
+  // away from female. The DB rejects it even if this UI is bypassed; here
+  // we just show the lock instead of letting the save fail silently.
+  const ACTIVE_RIDE_STATUSES = ["open", "started", "active", "in_progress"];
+  const genderLocked =
+    profile.gender === "female" &&
+    (activeLoops ?? []).some(
+      (loop) =>
+        loop.is_female_only &&
+        (!loop.status || ACTIVE_RIDE_STATUSES.includes(loop.status)) &&
+        (loop.creator_id === session?.user?.id ||
+          (userJoinedLoops ?? []).includes(loop.id))
+    );
+
+  const handleExportData = async () => {
+    if (exportBusy) return;
+    setExportBusy(true);
+    try {
+      const {
+        data: { session: currentSession },
+      } = await supabase.auth.getSession();
+      const token = currentSession?.access_token;
+      if (!token) {
+        toast.error("Please sign in again to download your data.");
+        return;
+      }
+      const res = await fetch("/api/account/export", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        toast.error(
+          res.status === 429
+            ? "Too many export requests. Please try again later."
+            : "Couldn't prepare your data download. Please try again."
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") ?? "";
+      const filename =
+        disposition.match(/filename="([^"]+)"/)?.[1] ?? "loop-my-data.json";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Your data download has started.");
+    } catch {
+      toast.error("Couldn't prepare your data download. Please try again.");
+    } finally {
+      setExportBusy(false);
+    }
+  };
 
   // Derive the toggle from the real device subscription + server row for
   // THIS user, not the local flag: a stale flag, an expired subscription,
@@ -183,7 +244,7 @@ export default function ProfileView() {
 
     const cleanPhone = sanitizeIndianPhoneNumber(tempPhone);
     if (cleanPhone && cleanPhone.length !== 10) {
-      return toast.error("Please enter a valid 10-digit mobile/WhatsApp number");
+      return toast.error("Please enter a valid 10-digit phone number");
     }
 
     const success = await updateProfile({
@@ -342,17 +403,29 @@ export default function ProfileView() {
         />
       )}
 
-      {/* 3. Details Card (WhatsApp, Bio, Gender) */}
+      {/* 3. Details Card (Phone, Bio, Gender) — hidden while editing so
+          the same fields are not shown read-only under the edit form. */}
+      {!isEditingProfile && (
       <ProfileDetailsCard
         profile={profile}
+        genderLocked={genderLocked}
         onAddPhone={() => setIsEditingProfile(true)}
-        onSelectGender={(gender) => updateProfile({ gender })}
+        onSelectGender={(gender) => {
+          if (genderLocked && gender !== profile.gender) {
+            toast.error(
+              "Gender is locked while you're in an active female-only ride."
+            );
+            return;
+          }
+          updateProfile({ gender });
+        }}
         cardBg={cardBg}
         border={border}
         mutedText={mutedText}
         isDark={isDark}
         isPaper={isPaper}
       />
+      )}
 
       {/* 4. Quick Actions & Preferences Card */}
       <ProfileQuickActionsCard
@@ -361,6 +434,8 @@ export default function ProfileView() {
         notifBusy={notifBusy}
         onToggleNotifications={handleToggleNotifications}
         onTestAlert={handleTestAlert}
+        onExportData={handleExportData}
+        exportBusy={exportBusy}
         cardBg={cardBg}
         border={border}
         isDark={isDark}

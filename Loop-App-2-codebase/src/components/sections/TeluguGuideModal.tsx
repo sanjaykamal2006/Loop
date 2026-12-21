@@ -6,6 +6,7 @@ import { X, Search, Copy, Check, Languages, ArrowLeft, Volume2, Maximize2, Light
 import { toast } from "@/components/ui/NativeToast";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 
 interface Phrase {
   id: string;
@@ -195,7 +196,7 @@ export default function TeluguGuideModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-3 sm:p-4 animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-3 sm:p-4 animate-fade-in`}>
       <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Telugu guide" className={`w-full max-w-md h-[90vh] max-h-[820px] flex flex-col ${isDark ? "bg-[#111113]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] shadow-2xl overflow-hidden`}>
         
         {/* Full-Screen Driver Display Mode */}
@@ -326,7 +327,7 @@ export default function TeluguGuideModal({
             </div>
 
             {/* Category Pills (Linear-Grade Vector Icon Pills) */}
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide shrink-0">
+            <div className="flex flex-wrap gap-2 pb-1 shrink-0">
               {CATEGORIES.map(c => {
                 const isSelected = selectedCat === c.id;
                 const Icon = c.icon;
@@ -337,7 +338,7 @@ export default function TeluguGuideModal({
                       triggerHaptic(8);
                       setSelectedCat(c.id);
                     }}
-                    className={`h-9 px-3.5 rounded-full text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all active:scale-95 cursor-pointer border flex items-center gap-1.5 ${
+                    className={`min-h-9 px-3.5 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer border flex items-center gap-1.5 shrink-0 ${
                       isSelected
                         ? "bg-[#FFC554] text-black border-[#FFC554] shadow-sm"
                         : `${isDark ? "bg-white/5 border-white/10" : "bg-black/5 border-black/10"} ${mutedText} hover:text-white`
@@ -460,6 +461,6 @@ export default function TeluguGuideModal({
           </div>
         )}
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

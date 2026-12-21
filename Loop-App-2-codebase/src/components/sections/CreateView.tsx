@@ -10,9 +10,11 @@ import { getLocalTodayStr, buildDepartureDate } from "@/lib/dateFormatter";
 import { triggerHaptic, haptic } from "@/lib/haptics";
 import { formatLocation } from "@/lib/locationFormatter";
 import ReturnTripModal, { PrimaryLoopDetails } from "./ReturnTripModal";
+import ModalPortal from "@/components/ui/ModalPortal";
 import RouteSelectorCard from "@/components/create/RouteSelectorCard";
 import ScheduleSelectorCard from "@/components/create/ScheduleSelectorCard";
 import VehiclePreferencesCard from "@/components/create/VehiclePreferencesCard";
+import PurposeFareCard, { type PreferredVehicle } from "@/components/create/PurposeFareCard";
 import type { Loop } from "@/lib/types";
 import {
   ADVANCE_LIMIT_MESSAGE,
@@ -35,7 +37,7 @@ export default function CreateView() {
     createPrefill,
     setCreatePrefill,
   } = useLoop();
-  const { isDark, isPaper, border, cardBg, mutedText } = theme;
+  const { isDark, isPaper, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [startPoint, setStartPoint] = useState("");
   const [dest, setDest] = useState("");
@@ -51,7 +53,39 @@ export default function CreateView() {
   const [isFemaleOnly, setIsFemaleOnly] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
   const [vehicleType, setVehicleType] = useState<"scooter" | "bike" | "car">("bike");
+  const [purpose, setPurpose] = useState("");
+  const [fare, setFare] = useState("");
+  const [preferredVehicle, setPreferredVehicle] = useState<PreferredVehicle>(null);
   const [isCreatingLoop, setIsCreatingLoop] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  // Field-level validation: every problem is highlighted in place and
+  // the first one is scrolled into view, instead of a lone toast.
+  type CreateField = "start" | "dest" | "date" | "time" | "purpose" | "fare";
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<CreateField, string>>>({});
+  const clearFieldError = (field: CreateField) =>
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+
+  const isDraftDirty = Boolean(
+    startPoint.trim() || dest.trim() || hour || minute || travelDate ||
+    purpose.trim() || fare.trim() || preferredVehicle || isFemaleOnly || isDriver
+  );
+
+  const discardDraft = () => {
+    setShowDiscardConfirm(false);
+    setStartPoint(""); setDest(""); setHour(""); setMinute("");
+    setTravelDate(""); setPurpose(""); setFare("");
+    setPreferredVehicle(null); setIsFemaleOnly(false);
+    setIsDriver(false); setIsReturnTrip(false);
+    setFieldErrors({});
+    setCreatePrefill(null);
+    setView("home");
+  };
+
+  const handleCancelDraft = () => {
+    triggerHaptic(8);
+    if (isDraftDirty) setShowDiscardConfirm(true);
+    else discardDraft();
+  };
 
   const handleSwapLocations = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -149,35 +183,56 @@ export default function CreateView() {
     }
     const formattedStart = formatLocation(startPoint);
     const formattedDest = formatLocation(dest);
+    const trimmedPurpose = purpose.trim();
+    const parsedFare = fare.trim() === "" ? null : Number(fare);
 
-    if (!formattedStart) return toast.error("Starting Point is required");
-    if (!formattedDest) return toast.error("Destination is required");
-    if (formattedStart.toLowerCase() === formattedDest.toLowerCase()) {
-      return toast.error("Starting point and destination cannot be the same");
+    // Collect every field problem at once, highlight them in place and
+    // scroll to the first (topmost) one.
+    const errors: Partial<Record<CreateField, string>> = {};
+    if (!formattedStart) errors.start = "Starting Point is required";
+    if (!formattedDest) errors.dest = "Destination is required";
+    if (formattedStart && formattedDest && formattedStart.toLowerCase() === formattedDest.toLowerCase()) {
+      errors.dest = "Starting point and destination cannot be the same";
     }
+    if (!travelDate) errors.date = "Date of Travel is required";
+    if (!hour.trim() || !minute.trim()) errors.time = "Time of Travel is required";
+    if (!isReturnTrip && trimmedPurpose.toLowerCase() === "return") {
+      errors.purpose = "\"Return\" is reserved for return rides — describe the trip instead";
+    }
+    if (!isDriver && parsedFare !== null && (!Number.isInteger(parsedFare) || parsedFare < 0 || parsedFare > 20000)) {
+      errors.fare = "Fare must be a whole amount between ₹0 and ₹20,000";
+    }
+
+    let departure: Date | null = null;
+    if (travelDate && hour.trim() && minute.trim()) {
+      departure = buildDepartureDate(travelDate, hour, minute, ampm);
+      if (travelDate === todayStr && departure.getTime() < Date.now() - 5 * 60 * 1000) {
+        errors.time = "Departure time has already passed for today. Please pick a future time or date.";
+      } else if (isDepartureBeyondAdvanceLimit(departure)) {
+        errors.date = ADVANCE_LIMIT_MESSAGE;
+      }
+    }
+
+    const fieldOrder: CreateField[] = ["start", "dest", "date", "time", "purpose", "fare"];
+    const firstError = fieldOrder.find((f) => errors[f]);
+    if (firstError) {
+      setFieldErrors(errors);
+      toast.error(errors[firstError] as string);
+      // Wait a tick so the highlight/error text is in the DOM.
+      requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-create-field="${firstError}"]`);
+        if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    setFieldErrors({});
+
     if (isFemaleOnly && profile.gender !== "female") {
       return toast.error("Applicable for female travellers only");
     }
-    if (!hour.trim() || !minute.trim()) return toast.error("Time of Travel is required");
-    if (isCreatingLoop) return;
-
+    if (isCreatingLoop || !departure) return;
     setIsCreatingLoop(true);
-    if (!travelDate) {
-      setIsCreatingLoop(false);
-      return toast.error("Date of Travel is required");
-    }
-
-    const departure = buildDepartureDate(travelDate, hour, minute, ampm);
-
-    // If user selected Today and the time has already passed
-    if (travelDate === todayStr && departure.getTime() < Date.now() - 5 * 60 * 1000) {
-      setIsCreatingLoop(false);
-      return toast.error("Departure time has already passed for today. Please pick a future time or date.");
-    }
-    if (isDepartureBeyondAdvanceLimit(departure)) {
-      setIsCreatingLoop(false);
-      return toast.error(ADVANCE_LIMIT_MESSAGE);
-    }
 
     const expiresAt = new Date(departure);
     expiresAt.setHours(expiresAt.getHours() + 5);
@@ -195,10 +250,13 @@ export default function CreateView() {
           participants_limit: finalLimit,
           is_female_only: isFemaleOnly,
           is_driver_offering: isDriver,
-          vehicle_type: isDriver ? vehicleType : null,
+          // Driver: their own vehicle. Pooled ride: the vehicle the
+          // host wants to share (null = any), so search/filter work.
+          vehicle_type: isDriver ? vehicleType : preferredVehicle,
+          total_fare: isDriver ? null : parsedFare,
           expires_at: expiresAt.toISOString(),
           status: "open",
-          purpose: isReturnTrip ? "return" : null,
+          purpose: isReturnTrip ? "return" : trimmedPurpose || null,
         })
         .select()
         .single();
@@ -244,6 +302,7 @@ export default function CreateView() {
           setHour("");
           setMinute("");
           setTravelDate("");
+          setPurpose(""); setFare(""); setPreferredVehicle(null);
           setIsDriver(false);
           setIsReturnTrip(false);
           setCreatePrefill(null);
@@ -275,6 +334,7 @@ export default function CreateView() {
           setHour("");
           setMinute("");
           setTravelDate("");
+          setPurpose(""); setFare(""); setPreferredVehicle(null);
           setIsDriver(false);
           setCreatePrefill(null);
           fetchLoops(true);
@@ -315,9 +375,11 @@ export default function CreateView() {
       {/* Route Card (From & To) */}
       <RouteSelectorCard
         startPoint={startPoint}
-        setStartPoint={setStartPoint}
+        setStartPoint={(v) => { setStartPoint(v); clearFieldError("start"); }}
         dest={dest}
-        setDest={setDest}
+        setDest={(v) => { setDest(v); clearFieldError("dest"); }}
+        startError={fieldErrors.start}
+        destError={fieldErrors.dest}
         onSwap={handleSwapLocations}
         cardBg={cardBg}
         border={border}
@@ -328,7 +390,9 @@ export default function CreateView() {
       {/* Schedule Card (Date & Time Side-by-Side) */}
       <ScheduleSelectorCard
         travelDate={travelDate}
-        setTravelDate={setTravelDate}
+        setTravelDate={(v) => { setTravelDate(v); clearFieldError("date"); }}
+        dateError={fieldErrors.date}
+        timeError={fieldErrors.time}
         todayStr={todayStr}
         formatJourneyDate={formatJourneyDate}
         hasTime={hasTime}
@@ -336,7 +400,7 @@ export default function CreateView() {
         minute={minute}
         ampm={ampm}
         rawTime24={rawTime24}
-        onTimeChange={handleTimeChange}
+        onTimeChange={(e) => { handleTimeChange(e); clearFieldError("time"); }}
         cardBg={cardBg}
         border={border}
         isDark={isDark}
@@ -360,6 +424,25 @@ export default function CreateView() {
         isPaper={isPaper}
       />
 
+      {/* Purpose / preferred vehicle / expected fare */}
+      <PurposeFareCard
+        purpose={purpose}
+        setPurpose={(v) => { setPurpose(v); clearFieldError("purpose"); }}
+        fare={fare}
+        setFare={(v) => { setFare(v); clearFieldError("fare"); }}
+        preferredVehicle={preferredVehicle}
+        setPreferredVehicle={setPreferredVehicle}
+        isDriver={isDriver}
+        isReturnTrip={isReturnTrip}
+        purposeError={fieldErrors.purpose}
+        fareError={fieldErrors.fare}
+        cardBg={cardBg}
+        border={border}
+        mutedText={mutedText}
+        isDark={isDark}
+        isPaper={isPaper}
+      />
+
       {/* Submit Button */}
       <button
         onClick={createLoop}
@@ -374,6 +457,54 @@ export default function CreateView() {
       >
         {isCreatingLoop ? "Creating..." : isDriver ? "Offer Ride" : "Create Loop"}
       </button>
+
+      <button
+        type="button"
+        onClick={handleCancelDraft}
+        disabled={isCreatingLoop}
+        className={`w-full min-h-[44px] rounded-[22px] border ${border} ${cardBg} text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer ${isDark ? "text-zinc-300" : "text-stone-700"}`}
+      >
+        Cancel
+      </button>
+
+      {showDiscardConfirm && (
+        <ModalPortal><div
+          className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
+          onKeyDown={(e) => { if (e.key === "Escape") setShowDiscardConfirm(false); }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="discard-draft-title"
+            aria-describedby="discard-draft-desc"
+            className={`w-full max-w-sm ${cardBg} border ${border} rounded-[28px] p-5 space-y-4 shadow-2xl`}
+          >
+            <h2 id="discard-draft-title" className="text-sm font-black uppercase tracking-wider">
+              Discard this draft?
+            </h2>
+            <p id="discard-draft-desc" className={`text-xs font-medium leading-relaxed ${mutedText}`}>
+              You&apos;ve filled in part of this ride. Discarding clears everything you entered — the ride won&apos;t be created.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShowDiscardConfirm(false)}
+                className={`h-11 rounded-[20px] border ${border} text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                onClick={discardDraft}
+                className="h-11 rounded-[20px] bg-red-500 hover:bg-red-600 text-white text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer"
+              >
+                Discard draft
+              </button>
+            </div>
+          </div>
+        </div></ModalPortal>
+      )}
 
       {/* Return Trip Modal */}
       <ReturnTripModal

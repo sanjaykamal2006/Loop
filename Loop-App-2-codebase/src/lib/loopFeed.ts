@@ -95,7 +95,70 @@ const SEARCH_ALIAS_GROUPS: readonly (readonly string[])[] = [
   ["Vijayawada", "vja"],
   ["Guntur", "gnt"],
   ["Hyderabad", "hyd"],
+  // Vehicle synonyms: students type "cab"/"taxi" for rides stored as
+  // vehicle_type "car", "rickshaw" for "auto", etc. Without these,
+  // searching "cab" matched nothing even with car rides live.
+  ["car", "cab", "taxi"],
+  ["auto", "autorickshaw", "rickshaw", "share_auto", "share auto"],
+  ["bike", "motorcycle", "motorbike"],
+  ["scooter", "scooty", "activa"],
 ];
+
+/** Canonical vehicle kind for search/filter/display, or null if unset/unknown. */
+export function canonicalVehicleType(
+  vehicleType?: string | null
+): "car" | "bike" | "scooter" | "auto" | null {
+  switch ((vehicleType || "").toLowerCase().trim()) {
+    case "car":
+    case "cab":
+    case "taxi":
+      return "car";
+    case "bike":
+    case "motorcycle":
+    case "motorbike":
+      return "bike";
+    case "scooter":
+    case "scooty":
+    case "activa":
+      return "scooter";
+    case "auto":
+    case "autorickshaw":
+    case "rickshaw":
+    case "share_auto":
+    case "share auto":
+      return "auto";
+    default:
+      return null;
+  }
+}
+
+/** Human label for a stored vehicle_type; null when the ride has none. */
+export function vehicleLabel(vehicleType?: string | null): string | null {
+  switch (canonicalVehicleType(vehicleType)) {
+    case "car":
+      return "Car / Cab";
+    case "bike":
+      return "Bike";
+    case "scooter":
+      return "Scooter";
+    case "auto":
+      return "Auto";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Human label for a stored purpose. "return" is the internal marker for
+ * return rides (host-only badge elsewhere); other values are the host's
+ * own words, shown as-is. Empty/"general" carry no information.
+ */
+export function purposeLabel(purpose?: string | null): string | null {
+  const p = (purpose || "").trim();
+  if (!p || p.toLowerCase() === "general") return null;
+  if (p.toLowerCase() === "return") return "Return ride";
+  return p;
+}
 
 /**
  * Expand a raw query into the distinct terms to substring-match server-side:
@@ -158,4 +221,106 @@ export function filterCachedLoops(loops: Loop[], nowMs: number = Date.now()): Lo
  */
 export function mergeSearchResults(localMatches: Loop[], serverResults: Loop[]): Loop[] {
   return mergeLoopPages(serverResults, localMatches);
+}
+
+/**
+ * Local (already-loaded feed) search match. Mirrors the server search
+ * fields (destination / pickup / purpose / vehicle) plus host name,
+ * which only exists locally. Vehicle synonyms match ("cab" finds a
+ * "car" ride, "rickshaw" finds "auto"), and multi-word queries match
+ * token-by-token so "cab station" finds a car ride to the station.
+ */
+export function loopMatchesSearchQuery(loop: Loop, rawQuery: string): boolean {
+  const q = rawQuery.toLowerCase().trim();
+  if (!q) return true;
+  const formattedQuery = formatLocation(rawQuery).toLowerCase();
+  const expanded = expandSearchTerms(rawQuery).map((t) => t.toLowerCase());
+
+  const fields = [
+    loop.destination,
+    loop.start_point,
+    loop.purpose,
+    loop.creator?.display_name,
+  ]
+    .filter(Boolean)
+    .map((v) => (v as string).toLowerCase());
+
+  const fieldMatches = (term: string): boolean => {
+    if (!term) return false;
+    const termClean = term.replace(/[-_\s]+/g, "");
+    return fields.some(
+      (f) =>
+        f.includes(term) ||
+        (termClean.length > 0 && f.replace(/[-_\s]+/g, "").includes(termClean))
+    );
+  };
+
+  // Whole-query match: substring, canonical location form, or any
+  // expanded alias/synonym term.
+  if (fieldMatches(q) || fieldMatches(formattedQuery)) return true;
+  if (expanded.some((t) => fieldMatches(t))) return true;
+
+  const vehicle = canonicalVehicleType(loop.vehicle_type);
+  const tokenMatches = (token: string): boolean => {
+    if (fieldMatches(token)) return true;
+    const tokenVehicle = canonicalVehicleType(token);
+    if (tokenVehicle && vehicle === tokenVehicle) return true;
+    if (
+      (token === "female" || token === "women" || token === "woman" || token === "girl" || token === "girls") &&
+      loop.is_female_only
+    )
+      return true;
+    if ((token === "driver" || token === "offer" || token === "offering") && loop.is_driver_offering)
+      return true;
+    // Alias token (bza, pnbs, cab, ...) expands to terms that may match.
+    return expandSearchTerms(token).some((t) => {
+      const tl = t.toLowerCase();
+      return fieldMatches(tl) || (vehicle !== null && canonicalVehicleType(tl) === vehicle);
+    });
+  };
+
+  const tokens = q.split(/\s+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every(tokenMatches);
+}
+
+/** Home feed filters (vehicle / female-only / departure date). */
+export interface LoopFeedFilters {
+  /** Canonical vehicle kind, or null for any. Rides with no vehicle set
+   *  never match a specific vehicle filter. */
+  vehicle: "car" | "bike" | "scooter" | "auto" | null;
+  femaleOnly: boolean;
+  /** Local calendar date (YYYY-MM-DD) the ride departs on, or null. */
+  date: string | null;
+}
+
+export const EMPTY_LOOP_FILTERS: LoopFeedFilters = {
+  vehicle: null,
+  femaleOnly: false,
+  date: null,
+};
+
+export function hasActiveLoopFilters(filters: LoopFeedFilters): boolean {
+  return filters.vehicle !== null || filters.femaleOnly || filters.date !== null;
+}
+
+function localDateStr(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
+export function loopMatchesFilters(loop: Loop, filters: LoopFeedFilters): boolean {
+  if (filters.vehicle && canonicalVehicleType(loop.vehicle_type) !== filters.vehicle)
+    return false;
+  if (filters.femaleOnly && !loop.is_female_only) return false;
+  if (filters.date && localDateStr(loop.departure_time || "") !== filters.date)
+    return false;
+  return true;
+}
+
+export function applyLoopFilters(loops: Loop[], filters: LoopFeedFilters): Loop[] {
+  if (!hasActiveLoopFilters(filters)) return loops;
+  return loops.filter((l) => loopMatchesFilters(l, filters));
 }

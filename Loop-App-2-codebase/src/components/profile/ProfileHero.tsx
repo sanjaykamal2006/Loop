@@ -4,6 +4,7 @@ import React from "react";
 import { Edit2 } from "lucide-react";
 import FastAvatar from "@/components/ui/FastAvatar";
 import type { Profile } from "@/lib/types";
+import { getNameInitials } from "@/lib/nameInitials";
 
 interface ProfileHeroProps {
   profile: Profile;
@@ -42,6 +43,7 @@ export default function ProfileHero({
           <FastAvatar
             src={activeAvatar || undefined}
             name={profile.display_name}
+            initialsText={getNameInitials(profile.display_name)}
             sizeClassName="w-full h-full"
             roundedClassName="rounded-[26px]"
             priority={true}
@@ -52,7 +54,7 @@ export default function ProfileHero({
       </div>
 
       {/* User Info Under Avatar */}
-      <div className="mt-3 space-y-1 max-w-xs px-2">
+      <div className="mt-3 space-y-1 w-full max-w-sm px-2">
         <div className="flex items-center justify-center gap-1.5 flex-wrap">
           <h2
             className={`text-xl sm:text-2xl font-black tracking-tight leading-tight ${
@@ -63,7 +65,7 @@ export default function ProfileHero({
           </h2>
           {profile.is_student_verified && (
             <span className="text-[9px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-1.5 py-0.2 rounded-full font-black uppercase tracking-wider shrink-0">
-              "Institutional email"
+              Institutional email
             </span>
           )}
         </div>
@@ -75,7 +77,7 @@ export default function ProfileHero({
         >
           {profile.reg_no || "Reg. No. / Tag"}
         </p>
-        <p className={`text-xs font-medium ${mutedText} truncate`}>{email}</p>
+        <p className={`text-xs font-medium ${mutedText} break-all`}>{email}</p>
 
         {/* Edit Profile Button */}
         {!isEditingProfile && (

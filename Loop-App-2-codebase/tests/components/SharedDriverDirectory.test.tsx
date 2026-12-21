@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import SharedDriverDirectory from "@/components/sections/SharedDriverDirectory";
 
@@ -17,7 +17,9 @@ const calls = {
   rpc: [] as { fn: string; args?: unknown }[],
   upserts: [] as { table: string; payload: unknown; opts: unknown }[],
   inserts: [] as { table: string; payload: unknown }[],
+  deletes: [] as { table: string; id: unknown }[],
 };
+let deleteResult: { data: unknown; error: unknown } = { data: [{ id: "d-1" }], error: null };
 
 let directoryRows: unknown[] = [];
 let directoryError: unknown = null;
@@ -49,6 +51,12 @@ vi.mock("@/lib/supabase", () => ({
         calls.inserts.push({ table, payload });
         return Promise.resolve({ data: null, error: reportError });
       }),
+      delete: vi.fn(() => ({
+        eq: vi.fn((_col: string, id: unknown) => {
+          calls.deletes.push({ table, id });
+          return { select: vi.fn(() => Promise.resolve(deleteResult)) };
+        }),
+      })),
     })),
   },
 }));
@@ -57,8 +65,8 @@ const row = (over: Record<string, unknown>) => ({
   id: "d-1",
   driver_name: "Raju",
   vehicle_type: "auto",
-  plate_number: "AP39AB1234",
-  plate_normalized: "AP39AB1234",
+  phone_number: "9876543210",
+  phone_normalized: "9876543210",
   added_by: "u2",
   is_mine: false,
   created_at: "2026-12-01T00:00:00Z",
@@ -76,6 +84,8 @@ describe("SharedDriverDirectory", () => {
     calls.rpc = [];
     calls.upserts = [];
     calls.inserts = [];
+    calls.deletes = [];
+    deleteResult = { data: [{ id: "d-1" }], error: null };
     directoryRows = [];
     directoryError = null;
     addResult = { data: [{ id: "d-new", created: true }], error: null };
@@ -98,7 +108,7 @@ describe("SharedDriverDirectory", () => {
       row({
         id: "d-2",
         driver_name: "Laxmi",
-        plate_number: "AP39CD5678",
+        phone_number: "8765432109",
         upvotes: 7,
         downvotes: 2,
         vote_count: 9,
@@ -111,14 +121,18 @@ describe("SharedDriverDirectory", () => {
       await screen.findByText(/Self-reported by Loop users — not verified by Loop/)
     ).toBeInTheDocument();
     expect(screen.getByText("Raju")).toBeInTheDocument();
-    expect(screen.getByText("AP39AB1234")).toBeInTheDocument();
+    expect(screen.getByText("+91 98765 43210")).toBeInTheDocument();
+    // Tap-to-call with the driver's number.
+    expect(screen.getByLabelText("Call Raju")).toHaveAttribute(
+      "href",
+      "tel:+919876543210"
+    );
     // 4 votes: no counts shown, even though the payload carries them.
     expect(screen.getByText(/Not enough ratings yet/)).toBeInTheDocument();
     expect(screen.queryByText(/3 of 4/)).not.toBeInTheDocument();
     // 9 votes: X of Y shown.
     expect(screen.getByText(/7 of 9 students recommend/)).toBeInTheDocument();
-    // No phone numbers / call links in the directory.
-    expect(screen.queryByText(/Call/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Call")).toHaveLength(2);
   });
 
   it("votes once per student and lets the vote change (upsert)", async () => {
@@ -146,23 +160,23 @@ describe("SharedDriverDirectory", () => {
     });
   });
 
-  it("add-driver form has no phone field and sends name+vehicle+plate only", async () => {
+  it("add-driver form has a phone field, the consent line, and sends name+vehicle+phone", async () => {
     render(<SharedDriverDirectory />);
     await screen.findByText(/No shared drivers yet/);
 
     fireEvent.click(screen.getByText("Add a driver for everyone"));
     expect(
-      screen.getByText(/Phone numbers are not\s+published — there is no phone field/)
+      screen.getByText(/Only add\s+drivers who agreed to share their number with students/)
     ).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/9876543210/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Phone Number")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/9876543210/)).toBeInTheDocument();
+    expect(screen.getByText("Phone Number")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Auto"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Auto" }));
     fireEvent.change(screen.getByPlaceholderText("Driver's Name"), {
       target: { value: "Raju" },
     });
-    fireEvent.change(screen.getByPlaceholderText("AP39AB1234"), {
-      target: { value: "ap39ab1234" },
+    fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+      target: { value: "+91 98765 43210" },
     });
     fireEvent.click(screen.getByText("Add to Shared Directory"));
 
@@ -175,21 +189,20 @@ describe("SharedDriverDirectory", () => {
     expect(add?.args).toEqual({
       p_driver_name: "Raju",
       p_vehicle_type: "auto",
-      p_plate_number: "AP39AB1234",
+      p_phone_number: "9876543210",
     });
-    expect(JSON.stringify(add?.args)).not.toMatch(/phone/i);
   });
 
   it("rejects a phone number in the driver name before any RPC", async () => {
     render(<SharedDriverDirectory />);
     await screen.findByText(/No shared drivers yet/);
     fireEvent.click(screen.getByText("Add a driver for everyone"));
-    fireEvent.click(screen.getByText("Auto"));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Auto" }));
     fireEvent.change(screen.getByPlaceholderText("Driver's Name"), {
       target: { value: "Raju 9876543210" },
     });
-    fireEvent.change(screen.getByPlaceholderText("AP39AB1234"), {
-      target: { value: "AP39AB1234" },
+    fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+      target: { value: "9876543210" },
     });
     fireEvent.click(screen.getByText("Add to Shared Directory"));
     await waitFor(() => {
@@ -213,15 +226,82 @@ describe("SharedDriverDirectory", () => {
     ).toBeInTheDocument();
 
     fireEvent.change(
-      screen.getByPlaceholderText(/Wrong plate/),
-      { target: { value: "Wrong plate" } }
+      screen.getByPlaceholderText(/Wrong number/),
+      { target: { value: "Wrong number" } }
     );
     fireEvent.click(screen.getByText("Send Report"));
     await waitFor(() => expect(calls.inserts).toHaveLength(1));
     expect(calls.inserts[0]).toEqual({
       table: "shared_driver_reports",
-      payload: { driver_id: "d-1", reporter_id: "u1", reason: "Wrong plate" },
+      payload: { driver_id: "d-1", reporter_id: "u1", reason: "Wrong number" },
     });
+  });
+
+  it("adder sees labelled Delete with confirmation; others see Report instead", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    directoryRows = [
+      row({ id: "d-1", driver_name: "Mine", is_mine: true, added_by: "u1" }),
+      row({ id: "d-2", driver_name: "Theirs", phone_number: "8765432109" }),
+    ];
+    render(<SharedDriverDirectory />);
+    await screen.findByText("Mine");
+
+    const deleteBtn = screen.getByLabelText("Delete Mine from the shared directory");
+    expect(deleteBtn).toHaveTextContent("Delete");
+    expect(screen.queryByLabelText(/Delete Theirs/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Report Theirs")).toBeInTheDocument();
+
+    // Cancel keeps the entry and deletes nothing.
+    fireEvent.click(deleteBtn);
+    expect(
+      await screen.findByText(/listing and all student votes on it are deleted/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Keep Driver"));
+    expect(calls.deletes).toEqual([]);
+    expect(screen.getByText("Mine")).toBeInTheDocument();
+
+    // Confirm deletes own entry only.
+    fireEvent.click(screen.getByLabelText("Delete Mine from the shared directory"));
+    fireEvent.click(await screen.findByText("Yes, Delete Mine"));
+    await waitFor(() => expect(calls.deletes).toHaveLength(1));
+    expect(calls.deletes[0]).toEqual({ table: "shared_trusted_drivers", id: "d-1" });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Driver removed from the shared directory")
+    );
+    expect(screen.queryByText("Mine")).not.toBeInTheDocument();
+    expect(screen.getByText("Theirs")).toBeInTheDocument();
+  });
+
+  it("a zero-row delete (not the adder) is reported as failure, entry stays", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    directoryRows = [row({ id: "d-1", driver_name: "Mine", is_mine: true, added_by: "u1" })];
+    deleteResult = { data: [], error: null }; // RLS matched nothing
+    render(<SharedDriverDirectory />);
+    await screen.findByText("Mine");
+    fireEvent.click(screen.getByLabelText("Delete Mine from the shared directory"));
+    fireEvent.click(await screen.findByText("Yes, Delete Mine"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringMatching(/Only the student who added it/)
+      )
+    );
+    expect(screen.getByText("Mine")).toBeInTheDocument();
+  });
+
+  it("cab filter chip matches car entries; chips wrap", async () => {
+    directoryRows = [
+      row({ id: "d-1", driver_name: "Auto Anna" }),
+      row({ id: "d-2", driver_name: "Cab Kumar", vehicle_type: "car", phone_number: "8765432109" }),
+    ];
+    render(<SharedDriverDirectory />);
+    await screen.findByText("Auto Anna");
+    expect(screen.getAllByText("Cab").length).toBeGreaterThanOrEqual(2); // badge + filter chip
+
+    const group = screen.getByRole("group", { name: "Filter shared drivers by vehicle type" });
+    expect(group.className).toContain("flex-wrap");
+    fireEvent.click(screen.getByRole("button", { name: "Cab" }));
+    expect(screen.getByText("Cab Kumar")).toBeInTheDocument();
+    expect(screen.queryByText("Auto Anna")).not.toBeInTheDocument();
   });
 
   it("shows an honest load failure, not an empty directory", async () => {

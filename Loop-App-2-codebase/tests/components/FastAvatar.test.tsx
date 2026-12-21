@@ -11,7 +11,7 @@ describe("FastAvatar Component", () => {
 
   it("renders monogram initials when src is not provided", () => {
     render(<FastAvatar name="Rahul Sharma" />);
-    expect(screen.getByText("RA")).toBeInTheDocument();
+    expect(screen.getByText("RS")).toBeInTheDocument();
   });
 
   it("renders custom initialsText when explicitly supplied", () => {
@@ -40,6 +40,6 @@ describe("FastAvatar Component", () => {
     const img = screen.getByRole("img");
     fireEvent.error(img);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText("DI")).toBeInTheDocument();
+    expect(screen.getByText("D")).toBeInTheDocument();
   });
 });

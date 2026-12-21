@@ -187,3 +187,72 @@ describe('ChatView Component', () => {
     expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled();
   });
 });
+
+describe('ChatView plain labels + share-location explanation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseLoop.mockReturnValue(baseContext);
+  });
+
+  it('labels SOS help, Share location and Invite plainly (no Spot/Share jargon)', async () => {
+    await act(async () => { render(<ChatView />); });
+    expect(screen.getByRole('button', { name: /sos help/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^share location$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /invite people/i })).toBeInTheDocument();
+    expect(screen.queryByText('Spot')).not.toBeInTheDocument();
+    expect(screen.queryByText('Share')).not.toBeInTheDocument();
+    for (const name of [/sos help/i, /^share location$/i, /invite people/i]) {
+      expect(screen.getByRole('button', { name }).className).toContain('min-h-11');
+    }
+  });
+
+  it('explains the location pin before sharing, and only shares on confirm', async () => {
+    const getCurrentPosition = vi.fn();
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition }, configurable: true,
+    });
+    await act(async () => { render(<ChatView />); });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^share location$/i }));
+    });
+    const dialog = screen.getByRole('dialog', { name: /share your location/i });
+    expect(dialog).toHaveTextContent(/one-time GPS pin/i);
+    expect(dialog).toHaveTextContent(/does not track you live/i);
+    expect(dialog).toHaveTextContent(/everyone in this ride chat/i);
+    expect(dialog).toHaveTextContent(/including people who join the ride later/i);
+    expect(dialog).toHaveTextContent(/does not expire/i);
+    expect(dialog).toHaveTextContent(/delete the pin message later/i);
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+
+    // Cancel shares nothing.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^cancel$/i })); });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+
+    // Confirm is what actually requests the GPS fix.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^share location$/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /share my location/i }));
+    });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('composer is a message box, not a searchbox; disabled send looks disabled', async () => {
+    await act(async () => { render(<ChatView />); });
+    const input = screen.getByPlaceholderText('Message...');
+    expect(input).toHaveAttribute('type', 'text');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+
+    const send = screen.getByRole('button', { name: /send message/i });
+    expect(send).toBeDisabled();
+    expect(send.className).toContain('cursor-not-allowed');
+    expect(send.className).toContain('w-11');
+
+    await act(async () => { fireEvent.change(input, { target: { value: 'hi' } }); });
+    expect(send).not.toBeDisabled();
+    expect(send.className).not.toContain('cursor-not-allowed');
+  });
+});

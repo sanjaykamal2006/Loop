@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   sharedDriverRatingLabel,
   validateSharedDriverInput,
-  normalizePlateNumber,
+  normalizeSharedDriverPhone,
+  isValidSharedDriverPhone,
   MIN_VOTES_TO_SHOW_RATING,
 } from "@/lib/sharedDrivers";
 
@@ -35,46 +36,55 @@ describe("validateSharedDriverInput", () => {
   const valid = {
     driverName: "Raju",
     vehicleType: "auto",
-    plateNumber: "ap 39-ab 1234",
+    phoneNumber: "+91 98765 43210",
   };
 
-  it("accepts name + vehicle + plate and normalizes the plate", () => {
+  it("accepts name + vehicle + phone and normalizes the phone", () => {
     const result = validateSharedDriverInput(valid);
     expect(result).toEqual({
       ok: true,
       value: {
         driver_name: "Raju",
         vehicle_type: "auto",
-        plate_number: "AP39AB1234",
+        phone_number: "9876543210",
       },
     });
-    // No phone anywhere in the payload.
-    if (result.ok) {
-      expect(Object.keys(result.value)).not.toContain("phone_number");
+  });
+
+  it("normalizes +91 / 0 / spaces variants to the same number", () => {
+    for (const variant of [
+      "9876543210",
+      "+91 98765 43210",
+      "+91-98765-43210",
+      "91 98765 43210",
+      "09876543210",
+      "0 98765 43210",
+    ]) {
+      const result = validateSharedDriverInput({ ...valid, phoneNumber: variant });
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value.phone_number).toBe("9876543210");
     }
   });
 
-  it("requires name, vehicle type and plate", () => {
+  it("requires name, vehicle type and a valid Indian mobile", () => {
     expect(validateSharedDriverInput({ ...valid, driverName: "  " }).ok).toBe(false);
     expect(validateSharedDriverInput({ ...valid, vehicleType: "" }).ok).toBe(false);
-    expect(validateSharedDriverInput({ ...valid, vehicleType: "car" }).ok).toBe(false);
-    expect(validateSharedDriverInput({ ...valid, plateNumber: "" }).ok).toBe(false);
-    expect(validateSharedDriverInput({ ...valid, plateNumber: "AB1" }).ok).toBe(false);
+    expect(validateSharedDriverInput({ ...valid, vehicleType: "car" }).ok).toBe(true); // cab
+    expect(validateSharedDriverInput({ ...valid, vehicleType: "truck" }).ok).toBe(false);
+    expect(validateSharedDriverInput({ ...valid, phoneNumber: "" }).ok).toBe(false);
+    expect(validateSharedDriverInput({ ...valid, phoneNumber: "98765" }).ok).toBe(false);
+    // 10 digits but not an Indian mobile (must start 6-9, matching the DB CHECK).
+    expect(validateSharedDriverInput({ ...valid, phoneNumber: "1234567890" }).ok).toBe(false);
+    expect(validateSharedDriverInput({ ...valid, phoneNumber: "5876543210" }).ok).toBe(false);
   });
 
-  it("rejects phone numbers smuggled into name or plate", () => {
+  it("rejects a phone number smuggled into the name (phone has its own field)", () => {
     const byName = validateSharedDriverInput({
       ...valid,
       driverName: "Raju 9876543210",
     });
     expect(byName.ok).toBe(false);
-    if (!byName.ok) expect(byName.error).toMatch(/phone numbers aren't published/);
-
-    const byPlate = validateSharedDriverInput({
-      ...valid,
-      plateNumber: "9876543210",
-    });
-    expect(byPlate.ok).toBe(false);
+    if (!byName.ok) expect(byName.error).toMatch(/use the phone number field/);
   });
 
   it("enforces the DB name length", () => {
@@ -87,8 +97,18 @@ describe("validateSharedDriverInput", () => {
   });
 });
 
-describe("normalizePlateNumber", () => {
-  it("uppercases and strips separators", () => {
-    expect(normalizePlateNumber("ap-39 ab 1234")).toBe("AP39AB1234");
+describe("normalizeSharedDriverPhone / isValidSharedDriverPhone", () => {
+  it("strips prefixes and separators", () => {
+    expect(normalizeSharedDriverPhone("+91 98765 43210")).toBe("9876543210");
+    expect(normalizeSharedDriverPhone("09876543210")).toBe("9876543210");
+    expect(normalizeSharedDriverPhone("98765 43210")).toBe("9876543210");
+  });
+
+  it("validates Indian mobiles only", () => {
+    expect(isValidSharedDriverPhone("9876543210")).toBe(true);
+    expect(isValidSharedDriverPhone("+91 87654 32109")).toBe(true);
+    expect(isValidSharedDriverPhone("1234567890")).toBe(false);
+    expect(isValidSharedDriverPhone("98765")).toBe(false);
+    expect(isValidSharedDriverPhone("")).toBe(false);
   });
 });

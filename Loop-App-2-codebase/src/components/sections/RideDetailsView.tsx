@@ -19,7 +19,9 @@ import { PhoneShareToggle } from "@/components/ride/PhoneShareToggle";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
 import { isRideInProgress, isRidePast } from "@/lib/rideState";
 import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
+import { purposeLabel, vehicleLabel } from "@/lib/loopFeed";
 import { Ban, Undo2 } from "lucide-react";
+import ModalPortal from "@/components/ui/ModalPortal";
 
 interface BannedMember {
   user_id: string;
@@ -413,6 +415,9 @@ export default function RideDetailsView() {
   if (!selectedLoop) return null;
 
   const isCreator = Boolean(selectedLoop && (selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id)));
+  const isVerifiedHost = Boolean(
+    selectedLoop && session?.user?.id && selectedLoop.creator_id === session.user.id
+  );
   const isJoined = userJoinedLoops.includes(selectedLoop.id);
 
   return (
@@ -526,6 +531,49 @@ export default function RideDetailsView() {
         </div>
       </div>
 
+
+      {/* Pickup / host / purpose / vehicle / fare at a glance */}
+      <div className={`p-4 ${cardBg} ${
+        isPaper ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]" : `border ${border}`
+      } rounded-[28px] grid grid-cols-2 gap-x-4 gap-y-3`}>
+        {[
+          { label: "Pickup point", value: selectedLoop.start_point || "VIT-AP Campus" },
+          {
+            label: "Host",
+            value: isVerifiedHost
+              ? "You"
+              : selectedLoop.creator?.display_name?.trim() || "Host name unavailable",
+          },
+          {
+            label: "Purpose",
+            value:
+              selectedLoop.purpose?.toLowerCase() === "return" && !isCreator
+                ? "Not specified"
+                : purposeLabel(selectedLoop.purpose) || "Not specified",
+          },
+          {
+            label: selectedLoop.is_driver_offering ? "Vehicle" : "Vehicle to share",
+            value: vehicleLabel(selectedLoop.vehicle_type) || (selectedLoop.is_driver_offering ? "Not specified" : "Any vehicle"),
+          },
+          {
+            label: "Fare",
+            value:
+              selectedLoop.total_fare != null && selectedLoop.total_fare > 0
+                ? `₹${selectedLoop.total_fare} total`
+                : "Not set yet",
+          },
+          {
+            label: "Seats",
+            value: `${Math.max(0, selectedLoop.participants_limit - (loopMembers.length || selectedLoop.member_count || 1))} of ${selectedLoop.participants_limit} left`,
+          },
+        ].map((item) => (
+          <div key={item.label} className="min-w-0">
+            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>{item.label}</p>
+            <p className="text-sm font-bold break-words">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
       {/* Fare Splitter or Student Driver Personal Ride Info */}
       <FareSplitterCard
         loop={selectedLoop}
@@ -552,7 +600,7 @@ export default function RideDetailsView() {
           onClick={() => setShowTermsModal(true)}
           className="text-[9px] font-black text-[#FFC554] underline hover:opacity-80 active:scale-95 transition-all shrink-0 cursor-pointer"
         >
-          Safety Policy
+          Terms &amp; Privacy
         </button>
       </div>
 
@@ -589,7 +637,7 @@ export default function RideDetailsView() {
       <RideActionButtons
         loop={selectedLoop}
         isPast={isPast}
-        isCreator={isCreator}
+        isCreator={isVerifiedHost}
         isJoined={isJoined}
         isJoining={isJoining}
         isDeleting={isDeleting}
@@ -654,7 +702,7 @@ export default function RideDetailsView() {
 
       {/* Remove-member confirmation: removal is a permanent ban for this ride */}
       {removeConfirm && (
-        <div
+        <ModalPortal><div
           className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
           onKeyDown={(e) => {
             if (e.key === "Escape") setRemoveConfirm(null);
@@ -693,7 +741,7 @@ export default function RideDetailsView() {
               </button>
             </div>
           </div>
-        </div>
+        </div></ModalPortal>
       )}
 
       <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} />

@@ -1,16 +1,22 @@
 /**
  * Shared driver directory — pure helpers (validation + rating display).
  *
- * DB CONTRACT (migration 20261121_round5_decisions.sql):
+ * DB CONTRACT (migration 20261124_shared_driver_adder_delete.sql, on top
+ * of 20261122_shared_driver_phone.sql and 20261121_round5_decisions.sql):
  *   - table `shared_trusted_drivers`
- *       id, driver_name (1-80 chars), vehicle_type
- *       ('bike' | 'auto' | 'share_auto'), plate_number (required;
- *       plate_normalized is a generated column, UNIQUE — one listing per
- *       plate), added_by, is_hidden (moderation), created_at.
- *       NO phone column exists, so none can be published.
+ *       id, driver_name (1-80 chars, no 10+-digit run), vehicle_type
+ *       ('bike' | 'auto' | 'share_auto' | 'car' — 'car' is labelled "Cab"
+ *       in the UI), phone_number (required;
+ *       phone_normalized is a generated column — digits only, +91/0091/0
+ *       prefixes stripped — UNIQUE, so one listing per number however it
+ *       is typed), added_by, is_hidden (moderation), created_at.
+ *       The phone number IS shown to signed-in students so they can call
+ *       the driver; the add form says to only add drivers who agreed to
+ *       share their number with students.
  *   - rpc `add_shared_trusted_driver(p_driver_name, p_vehicle_type,
- *     p_plate_number)` -> { id, created }: created=false when the plate is
- *     already listed (dedupe instead of an error). Add cap 5/day.
+ *     p_phone_number)` -> { id, created }: created=false when the
+ *     normalized phone is already listed (dedupe instead of an error,
+ *     votes preserved). Add cap 5/day.
  *   - rpc `get_shared_trusted_drivers()` -> directory rows (see SharedDriver).
  *     rating_percent is NULL until vote_count >= 5. Note the raw
  *     upvotes/downvotes/vote_count/rating_percent are NULL below 5 votes;
@@ -23,11 +29,18 @@
  *       driver_id, reporter_id, reason (null or 1-500 chars),
  *       UNIQUE (driver_id, reporter_id) — one report per student per
  *       driver. Insert-only for students; reviewed via service role.
+ *   - delete: the student who added an entry can delete it (direct table
+ *       DELETE; RLS policy shared_drivers_delete requires
+ *       added_by = auth.uid(), so anyone else's DELETE matches zero rows).
+ *       Votes and reports cascade away with the entry. Entries are still
+ *       not editable by clients (no UPDATE grant).
  */
+
+import { sanitizeIndianPhoneNumber } from "./utils";
 
 export const MIN_VOTES_TO_SHOW_RATING = 5;
 
-export const SHARED_DRIVER_VEHICLE_TYPES = ["auto", "bike", "share_auto"] as const;
+export const SHARED_DRIVER_VEHICLE_TYPES = ["auto", "bike", "share_auto", "car"] as const;
 export type SharedDriverVehicleType =
   (typeof SHARED_DRIVER_VEHICLE_TYPES)[number];
 
@@ -36,8 +49,9 @@ export interface SharedDriver {
   id: string;
   driver_name: string;
   vehicle_type: string;
-  plate_number: string;
-  plate_normalized?: string;
+  /** Canonical 10-digit Indian mobile, shown to signed-in students. */
+  phone_number: string;
+  phone_normalized?: string;
   added_by?: string | null;
   is_mine?: boolean;
   created_at?: string | null;
@@ -72,15 +86,25 @@ export function sharedDriverRatingLabel(
   return `${driver.upvotes} of ${driver.vote_count} students recommend`;
 }
 
-/** Uppercase alphanumeric plate, spaces/hyphens stripped ("ap 39-ab 1234" -> "AP39AB1234"). */
-export function normalizePlateNumber(raw: string): string {
-  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+/**
+ * Canonical 10-digit form of an Indian mobile as typed/pasted
+ * ("+91 98765 43210", "09876543210" -> "9876543210"), same normalization
+ * the private trusted-driver flow uses. Returns fewer digits for
+ * incomplete input; validity is isValidSharedDriverPhone's job.
+ */
+export function normalizeSharedDriverPhone(raw: string): string {
+  return sanitizeIndianPhoneNumber(raw);
+}
+
+/** True for a canonical 10-digit Indian mobile (starts 6-9), matching the DB CHECK. */
+export function isValidSharedDriverPhone(raw: string): boolean {
+  return /^[6-9]\d{9}$/.test(normalizeSharedDriverPhone(raw));
 }
 
 /**
  * True when free text carries a phone-number-looking run of digits. The
- * directory publishes name + vehicle/plate only; without this, the name
- * field is a trivial way to publish a driver's phone number anyway.
+ * phone has its own field now; the name guard stays so a second number
+ * can't be smuggled into the name (mirrors the DB name CHECK).
  */
 export function containsPhoneLikeDigits(text: string): boolean {
   const digitsOnly = text.replace(/[\s\-()+]/g, "");
@@ -90,7 +114,7 @@ export function containsPhoneLikeDigits(text: string): boolean {
 export interface SharedDriverInput {
   driverName: string;
   vehicleType: string;
-  plateNumber: string;
+  phoneNumber: string;
 }
 
 export type SharedDriverValidation =
@@ -99,15 +123,15 @@ export type SharedDriverValidation =
       value: {
         driver_name: string;
         vehicle_type: SharedDriverVehicleType;
-        plate_number: string;
+        phone_number: string;
       };
     }
   | { ok: false; error: string };
 
 /**
- * Validate an add-driver submission against the DB constraints. There is
- * deliberately no phone field: directory entries are name + vehicle/plate
- * only, and phone numbers are not published.
+ * Validate an add-driver submission against the DB constraints. The phone
+ * number is required and shown to signed-in students; it is also the
+ * dedupe identity, so the same number can't be listed twice.
  */
 export function validateSharedDriverInput(
   input: SharedDriverInput
@@ -122,8 +146,7 @@ export function validateSharedDriverInput(
   if (containsPhoneLikeDigits(name)) {
     return {
       ok: false,
-      error:
-        "Don't put a phone number in the name — phone numbers aren't published in the shared directory.",
+      error: "Don't put a phone number in the name — use the phone number field.",
     };
   }
   if (
@@ -133,19 +156,11 @@ export function validateSharedDriverInput(
   ) {
     return { ok: false, error: "Pick a vehicle type." };
   }
-  const plate = normalizePlateNumber(input.plateNumber);
-  if (plate.length < 4 || plate.length > 15) {
+  const phone = normalizeSharedDriverPhone(input.phoneNumber);
+  if (!/^[6-9]\d{9}$/.test(phone)) {
     return {
       ok: false,
-      error:
-        "Enter the plate number (like AP39AB1234) — it stops the same driver being listed twice.",
-    };
-  }
-  if (containsPhoneLikeDigits(plate)) {
-    return {
-      ok: false,
-      error:
-        "That looks like a phone number, not a plate — phone numbers aren't published in the shared directory.",
+      error: "Enter the driver's 10-digit mobile number — students use it to call the driver.",
     };
   }
   return {
@@ -153,7 +168,7 @@ export function validateSharedDriverInput(
     value: {
       driver_name: name,
       vehicle_type: input.vehicleType as SharedDriverVehicleType,
-      plate_number: plate,
+      phone_number: phone,
     },
   };
 }

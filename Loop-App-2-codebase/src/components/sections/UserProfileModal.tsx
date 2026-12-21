@@ -19,7 +19,9 @@ import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import { PHONE_PLACEHOLDER } from "@/lib/phoneSharing";
+import { getNameInitials } from "@/lib/nameInitials";
 
 export interface UserProfileData {
   user_id?: string | null;
@@ -74,7 +76,7 @@ export default function UserProfileModal({
   const hasPhone = cleanPhone.length === 10;
 
   return (
-    <div 
+    <ModalPortal><div 
       className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
       onClick={onClose}
     >
@@ -117,6 +119,7 @@ export default function UserProfileModal({
               <FastAvatar
                 src={avatarUrl}
                 name={user.display_name}
+                initialsText={getNameInitials(user.display_name)}
                 sizeClassName="w-full h-full"
                 roundedClassName="rounded-[24px]"
                 priority={true}
@@ -278,6 +281,6 @@ export default function UserProfileModal({
           Done
         </button>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

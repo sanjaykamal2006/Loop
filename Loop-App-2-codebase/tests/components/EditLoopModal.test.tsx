@@ -197,7 +197,7 @@ describe('EditLoopModal Component', () => {
       />
     );
 
-    expect(screen.getByText(/passenger seats to offer/i)).toBeInTheDocument();
+    expect(screen.getByText(/passenger seats \(not including you\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /scooter/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /bike/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /car/i })).toBeInTheDocument();

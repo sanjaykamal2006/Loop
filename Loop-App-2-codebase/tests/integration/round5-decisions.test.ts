@@ -10,8 +10,10 @@ import postgres from "postgres";
  *      (get_loop_contacts + direct profile_contacts reads). Own-flag
  *      toggle works; toggling another member's flag, moving a membership
  *      to another ride, and consenting as a non-member are all blocked.
- *   3. Shared trusted-driver directory: normalized-plate dedupe, no phone
- *      column/output (and no phone smuggled into the name), one vote per
+ *   3. Shared trusted-driver directory (phone identity since 20261122):
+ *      normalized-phone dedupe across +91/0/spaces variants with votes
+ *      preserved, bad formats rejected, direct-write bypass blocked by
+ *      the unique index + CHECK, no phone smuggled into the name, one vote per
  *      student (double vote blocked, change works, vote-as-another and
  *      vote-moving blocked), rating_percent NULL below 5 votes, reports
  *      insert/read own only, add cap, hidden drivers excluded.
@@ -280,55 +282,82 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
         expect(memberDeadSeen[0]?.status).toBe("cancelled");
         await clearAuth();
 
-        // --- 3a: directory add + normalized-plate dedupe ----------------
+        // --- 3a: directory add + normalized-phone dedupe ----------------
         const adder = await makeUser(10);
         await impersonate(adder);
         const [added] = await tx<{ id: string; created: boolean }[]>`
           SELECT * FROM public.add_shared_trusted_driver(
-            'Ravi Kumar', 'auto', 'ap 39-ab 1234')
+            'Ravi Kumar', 'auto', '+91 98765 43210')
         `;
         expect(added.created).toBe(true);
         const driverId = added.id;
-        const [dupe] = await tx<{ id: string; created: boolean }[]>`
-          SELECT * FROM public.add_shared_trusted_driver(
-            'Ravi K', 'auto', 'AP39AB1234')
-        `;
-        expect(dupe).toEqual({ id: driverId, created: false });
-        // Direct insert of the same normalized plate hits the unique index.
+        // Same number in 0-prefixed and bare forms dedupes to the same row.
+        for (const variant of ["09876543210", "98765 43210", "91-98765-43210"]) {
+          const [dupe] = await tx<{ id: string; created: boolean }[]>`
+            SELECT * FROM public.add_shared_trusted_driver(
+              'Ravi K', 'auto', ${variant})
+          `;
+          expect(dupe).toEqual({ id: driverId, created: false });
+        }
+        // Direct insert of the same normalized phone hits the unique index
+        // (bypassing the RPC does not create a second listing).
         await expectReject(
           (sp) => sp`
             INSERT INTO public.shared_trusted_drivers
-              (driver_name, vehicle_type, plate_number, added_by)
-            VALUES ('Copy Cat', 'bike', 'AP-39 AB-1234', ${adder})
+              (driver_name, vehicle_type, phone_number, added_by)
+            VALUES ('Copy Cat', 'bike', '+91 98765 43210', ${adder})
           `,
           /duplicate key|unique/i
+        );
+        // Bad formats are rejected by the RPC and by direct writes alike.
+        await expectReject(
+          (sp) => sp`
+            SELECT * FROM public.add_shared_trusted_driver(
+              'Short Number', 'auto', '98765')
+          `,
+          /valid 10-digit mobile/i
+        );
+        await expectReject(
+          (sp) => sp`
+            SELECT * FROM public.add_shared_trusted_driver(
+              'Landline-ish', 'auto', '1234567890')
+          `,
+          /valid 10-digit mobile/i
+        );
+        await expectReject(
+          (sp) => sp`
+            INSERT INTO public.shared_trusted_drivers
+              (driver_name, vehicle_type, phone_number, added_by)
+            VALUES ('Bad Format', 'auto', '12345', ${adder})
+          `,
+          /check_shared_drivers_phone_format/i
         );
         // added_by forgery and phone-in-name are rejected.
         await expectReject(
           (sp) => sp`
             INSERT INTO public.shared_trusted_drivers
-              (driver_name, vehicle_type, plate_number, added_by)
-            VALUES ('Forged', 'auto', 'AP39CD9999', ${host})
+              (driver_name, vehicle_type, phone_number, added_by)
+            VALUES ('Forged', 'auto', '8765432109', ${host})
           `,
           /row-level security/i
         );
         await expectReject(
           (sp) => sp`
             SELECT * FROM public.add_shared_trusted_driver(
-              'Call 98765 43210', 'auto', 'AP39CD8888')
+              'Call 98765 43210', 'auto', '8765432108')
           `,
           /check_shared_drivers_name_len/i
         );
         await clearAuth();
 
-        // No phone column exists on any shared-directory table.
-        const phoneCols = await tx<{ c: number }[]>`
+        // Plate columns are gone; phone is the identity (20261122).
+        const plateCols = await tx<{ c: number }[]>`
           SELECT count(*)::int AS c FROM information_schema.columns
           WHERE table_schema = 'public'
-            AND table_name LIKE 'shared_%'
-            AND column_name LIKE '%phone%'
+            AND table_name = 'shared_trusted_drivers'
+            AND column_name LIKE '%plate%'
         `;
-        expect(phoneCols[0].c).toBe(0);
+        expect(plateCols[0].c).toBe(0);
 
         // --- 3b: votes: one per student, changeable, own-only -----------
         const voters = [
@@ -422,21 +451,38 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
           FROM public.get_shared_trusted_drivers() WHERE id = ${driverId}
         `;
         expect(above).toMatchObject({ vote_count: 5, rating_percent: 80 });
-        // Directory output carries no phone field at all.
+        // Directory output carries the canonical phone for signed-in
+        // students to call, and no plate field.
         const [dirRow] = await tx<Record<string, unknown>[]>`
           SELECT * FROM public.get_shared_trusted_drivers()
           WHERE id = ${driverId}
         `;
-        expect(Object.keys(dirRow).some((k) => k.includes("phone"))).toBe(
+        expect(dirRow.phone_number).toBe("9876543210");
+        expect(Object.keys(dirRow).some((k) => k.includes("plate"))).toBe(
           false
         );
+        await clearAuth();
+
+        // Re-adding the same number (another format) after votes exist
+        // returns the same driver and preserves its votes.
+        await impersonate(adder);
+        const [reAdded] = await tx<{ id: string; created: boolean }[]>`
+          SELECT * FROM public.add_shared_trusted_driver(
+            'Ravi Kumar', 'auto', '098765 43210')
+        `;
+        expect(reAdded).toEqual({ id: driverId, created: false });
+        const [afterReAdd] = await tx<{ vote_count: number }[]>`
+          SELECT vote_count FROM public.get_shared_trusted_drivers()
+          WHERE id = ${driverId}
+        `;
+        expect(afterReAdd.vote_count).toBe(5);
         await clearAuth();
 
         // Moving a vote to another driver is rejected by the guard.
         await impersonate(adder);
         const [second] = await tx<{ id: string; created: boolean }[]>`
           SELECT * FROM public.add_shared_trusted_driver(
-            'Suresh', 'share_auto', 'AP39EF5555')
+            'Suresh', 'share_auto', '7654321098')
         `;
         await clearAuth();
         await impersonate(voters[0]);
@@ -486,19 +532,19 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
         for (let i = 0; i < 5; i++) {
           await tx`
             SELECT * FROM public.add_shared_trusted_driver(
-              ${"Driver " + i}, 'auto', ${"AP39ZZ100" + i})
+              ${"Driver " + i}, 'auto', ${"900000000" + i})
           `;
         }
         await expectReject(
           (sp) => sp`
             SELECT * FROM public.add_shared_trusted_driver(
-              'Driver Six', 'auto', 'AP39ZZ1009')
+              'Driver Six', 'auto', '9000000009')
           `,
           /Too many drivers added/i
         );
         const [stillDedupe] = await tx<{ id: string; created: boolean }[]>`
           SELECT * FROM public.add_shared_trusted_driver(
-            'Ravi Kumar', 'auto', 'AP39AB1234')
+            'Ravi Kumar', 'auto', '+919876543210')
         `;
         expect(stillDedupe).toEqual({ id: driverId, created: false });
         await clearAuth();

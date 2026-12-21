@@ -117,10 +117,10 @@ export function LoopCapacityPicker({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between ml-1">
             <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em]`}>
-              Passenger Seats to Offer
+              Passenger seats (not including you)
             </label>
             <span className={`text-[10px] font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
-              {limit} {limit === 1 ? "passenger" : "passengers"} (+ driver)
+              {limit} {limit === 1 ? "passenger" : "passengers"} + you driving
             </span>
           </div>
 
@@ -166,7 +166,7 @@ export function LoopCapacityPicker({
         } rounded-[18px] flex items-center justify-between`}>
           <div>
             <p className={`text-[10px] uppercase font-black ${mutedText} tracking-wider`}>Capacity</p>
-            <p className="text-xs font-black">1 Passenger Seat (Pillion)</p>
+            <p className="text-xs font-black">1 passenger seat + you</p>
           </div>
           <span
             className={`text-[10px] font-bold ${
@@ -184,7 +184,7 @@ export function LoopCapacityPicker({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between ml-1">
             <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em]`}>
-              Total Group Size / Limit
+              Seats (including you)
             </label>
             {currentMemberCount > 1 && (
               <span className={`text-[9px] ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-bold`}>

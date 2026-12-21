@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { logger } from "@/lib/logger";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { clearUserStorage } from "@/lib/storage";
 
@@ -99,7 +100,7 @@ export default function DeleteAccountModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] ${modalBackdropClass(isDark, isPaper)} flex items-center justify-center p-5 animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-[100] ${modalBackdropClass(isDark, isPaper)} flex items-center justify-center p-5 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"
@@ -158,6 +159,6 @@ export default function DeleteAccountModal({
           </button>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

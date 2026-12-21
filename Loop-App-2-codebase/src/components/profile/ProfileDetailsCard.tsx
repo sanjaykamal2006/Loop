@@ -1,12 +1,17 @@
 "use client";
 
 import React from "react";
+import { Phone, Lock } from "lucide-react";
 import type { Profile } from "@/lib/types";
+import { formatGroupedPhone } from "@/lib/nameInitials";
 
 interface ProfileDetailsCardProps {
   profile: Profile;
   onAddPhone: () => void;
   onSelectGender: (gender: "male" | "female") => void;
+  /** True while in an active female-only ride: gender is locked (also
+   *  enforced by the protect_profile_updates DB trigger). */
+  genderLocked?: boolean;
   cardBg: string;
   border: string;
   mutedText: string;
@@ -18,6 +23,7 @@ export default function ProfileDetailsCard({
   profile,
   onAddPhone,
   onSelectGender,
+  genderLocked = false,
   cardBg,
   border,
   mutedText,
@@ -38,16 +44,23 @@ export default function ProfileDetailsCard({
           : "divide-black/[0.06]"
       }`}
     >
-      {/* Phone / WhatsApp */}
-      <div className="flex items-center justify-between py-4 min-h-[56px]">
-        <span className={`text-[13px] font-semibold ${mutedText}`}>WhatsApp / Phone</span>
+      {/* Phone: this number is used for both WhatsApp and voice calls
+          when shared with co-riders, so label it as a phone number. */}
+      <div className="flex items-center justify-between gap-3 py-4 min-h-[56px]">
+        <span className={`flex items-center gap-2 text-[13px] font-semibold ${mutedText}`}>
+          <Phone size={14} aria-hidden="true" className="shrink-0" />
+          <span className="flex flex-col">
+            <span>Phone</span>
+            <span className="text-[11px] font-medium">For WhatsApp &amp; calls when shared</span>
+          </span>
+        </span>
         {profile.phone_number ? (
           <span
             className={`text-[13px] sm:text-sm font-mono font-bold tracking-tight ${
               isPaper ? "text-[#2C4F9E]" : isDark ? "text-emerald-400" : "text-emerald-700"
             }`}
           >
-            +91 {profile.phone_number}
+            +91 {formatGroupedPhone(profile.phone_number)}
           </span>
         ) : (
           <button
@@ -56,7 +69,7 @@ export default function ProfileDetailsCard({
               isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#881337]"
             }`}
           >
-            + Add WhatsApp
+            + Add phone
           </button>
         )}
       </div>
@@ -79,12 +92,15 @@ export default function ProfileDetailsCard({
         </span>
       </div>
 
-      {/* Gender Selection */}
-      <div className="flex items-center justify-between py-3.5 min-h-[56px]">
+      {/* Gender Selection (self-reported; locked during an active
+          female-only ride, DB-enforced) */}
+      <div className="py-3.5 min-h-[56px]">
+       <div className="flex items-center justify-between gap-3">
         <span className={`text-[13px] font-semibold ${mutedText}`}>Gender</span>
 
         <div
-          className={`flex items-center p-0.5 rounded-full ${
+          aria-disabled={genderLocked || undefined}
+          className={`flex items-center p-0.5 rounded-full ${genderLocked ? "opacity-60" : ""} ${
             isPaper
               ? "bg-[#EFE8D8] border border-[#2A2420]"
               : isDark
@@ -94,6 +110,9 @@ export default function ProfileDetailsCard({
         >
           <button
             type="button"
+            aria-pressed={profile.gender === "male"}
+            disabled={genderLocked}
+            title={genderLocked ? "Locked while you're in an active female-only ride" : undefined}
             onClick={() => onSelectGender("male")}
             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
               profile.gender === "male"
@@ -113,6 +132,9 @@ export default function ProfileDetailsCard({
           </button>
           <button
             type="button"
+            aria-pressed={profile.gender === "female"}
+            disabled={genderLocked}
+            title={genderLocked ? "Locked while you're in an active female-only ride" : undefined}
             onClick={() => onSelectGender("female")}
             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
               profile.gender === "female"
@@ -131,6 +153,20 @@ export default function ProfileDetailsCard({
             Female
           </button>
         </div>
+       </div>
+        {genderLocked ? (
+          <p className={`mt-2 flex items-start gap-1.5 text-[11px] font-semibold ${mutedText}`}>
+            <Lock size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>
+              Locked while you&apos;re in an active female-only ride. It unlocks
+              when that ride ends or you leave it.
+            </span>
+          </p>
+        ) : (
+          <p className={`mt-2 text-[11px] font-medium ${mutedText}`}>
+            Self-reported, shown to co-riders, not verified by Loop.
+          </p>
+        )}
       </div>
     </div>
   );

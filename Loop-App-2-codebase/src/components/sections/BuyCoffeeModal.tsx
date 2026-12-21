@@ -7,6 +7,7 @@ import { X, Coffee, Copy, Check, QrCode, Zap, ArrowRight } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 
 const UPI_ID = "8825680623@slc";
 
@@ -117,7 +118,7 @@ export default function BuyCoffeeModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm ${
@@ -389,6 +390,6 @@ export default function BuyCoffeeModal({
           </div>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

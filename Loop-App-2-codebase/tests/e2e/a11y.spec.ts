@@ -221,8 +221,8 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
       await expect(page.getByText('Meet at the main gate in 10 minutes.')).toBeVisible({ timeout: 10000 });
       await audit(page, 'chat-room', found);
 
-      // SOS modal, opened from the chat header.
-      await page.getByRole('button', { name: /emergency sos/i }).first().click();
+      // SOS modal, opened from the chat header ("SOS help" button).
+      await page.getByRole('button', { name: /sos help/i }).first().click();
       await expect(page.getByRole('dialog', { name: /emergency sos/i })).toBeVisible({ timeout: 10000 });
       await audit(page, 'sos-modal', found);
       await page.keyboard.press('Escape');

@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import BottomNav from '@/components/sections/BottomNav';
+import BottomNav, { activeTabForView } from '@/components/sections/BottomNav';
 
 const mockUseLoop = vi.fn();
 
@@ -109,5 +109,42 @@ describe('BottomNav Component', () => {
     expect(
       screen.getByRole('button', { name: /chat tab, unread messages in 1 ride/i })
     ).toBeInTheDocument();
+  });
+
+  it('marks exactly one tab current, matching the screen shown', () => {
+    const cases: [string, string][] = [
+      ['home', 'Home'],
+      ['create', 'Create'],
+      ['chat-list', 'Chat'],
+      ['profile', 'Profile'],
+      ['wants', 'Home'],
+      ['trusted-vehicles', 'Profile'],
+      ['past-loops', 'Profile'],
+    ];
+    for (const [view, label] of cases) {
+      mockUseLoop.mockReturnValue({ ...defaultContext, view });
+      const { unmount } = render(<BottomNav />);
+      const current = screen
+        .getAllByRole('button')
+        .filter((b) => b.getAttribute('aria-current') === 'page');
+      expect(current).toHaveLength(1);
+      expect(current[0].getAttribute('aria-label')).toContain(label);
+      // The indicator pill sits in its own slot, not over the label.
+      expect(current[0].querySelector('[data-active-indicator="true"]')).not.toBeNull();
+      unmount();
+    }
+  });
+
+  it('maps detail screens to the tab they were reached from', () => {
+    expect(activeTabForView('wants')).toBe('home');
+    expect(activeTabForView('trusted-vehicles')).toBe('profile');
+    expect(activeTabForView('past-loops')).toBe('profile');
+    expect(activeTabForView('chat')).toBe('chat-list');
+  });
+
+  it('does not navigate when the already-active tab is tapped', () => {
+    render(<BottomNav />);
+    fireEvent.click(screen.getByText('Home').closest('button')!);
+    expect(defaultContext.setView).not.toHaveBeenCalled();
   });
 });

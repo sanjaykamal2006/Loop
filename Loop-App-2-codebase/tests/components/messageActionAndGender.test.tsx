@@ -114,7 +114,7 @@ describe("MessageActionModal", () => {
     );
     expect(screen.queryByText("Edit Message")).not.toBeInTheDocument();
     expect(screen.getByText("Delete Message")).toBeInTheDocument(); // own message
-    expect(screen.getByText("Permanently remove this message")).toBeInTheDocument();
+    expect(screen.getByText("Remove this location pin from the chat")).toBeInTheDocument();
   });
 
   it("copies the message text and closes", async () => {

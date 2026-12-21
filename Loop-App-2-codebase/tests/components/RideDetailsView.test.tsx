@@ -170,16 +170,16 @@ describe('RideDetailsView Component', () => {
     expect(defaultContext.setView).toHaveBeenCalledWith('chat');
   });
 
-  it('allows creator to trigger delete loop via confirmation dialog', async () => {
+  it('allows creator to cancel ride via confirmation dialog', async () => {
     await act(async () => {
       render(<RideDetailsView />);
     });
 
-    const deleteBtn = screen.getByRole('button', { name: /delete loop/i });
+    const deleteBtn = screen.getByRole('button', { name: /cancel ride/i });
     expect(deleteBtn).toBeInTheDocument();
     fireEvent.click(deleteBtn);
 
-    const confirmBtn = screen.getByRole('button', { name: /confirm delete/i });
+    const confirmBtn = screen.getByRole('button', { name: /yes, cancel ride/i });
     expect(confirmBtn).toBeInTheDocument();
     fireEvent.click(confirmBtn);
 
@@ -251,7 +251,7 @@ describe('RideDetailsView Component', () => {
     expect(screen.getByText('Ride in progress')).toBeInTheDocument();
     expect(screen.queryByText('Ride Completed')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /open chat/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /delete loop/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /cancel ride/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /set fare/i })).toBeInTheDocument();
   });
 
@@ -319,4 +319,48 @@ describe('RideDetailsView Component', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update fare'));
     expect(toast.success).not.toHaveBeenCalledWith('Fare updated');
   });
+
+  it('shows pickup, host, purpose, vehicle and fare; terms button is honestly labelled', async () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      selectedLoop: {
+        ...mockLoop,
+        purpose: 'Train',
+        total_fare: 300,
+        creator: { display_name: 'Creator Student' },
+      },
+    });
+    await act(async () => { render(<RideDetailsView />); });
+    expect(screen.getByText('Pickup point')).toBeInTheDocument();
+    expect(screen.getByText('Main Block')).toBeInTheDocument();
+    expect(screen.getByText('Purpose')).toBeInTheDocument();
+    expect(screen.getByText('Train')).toBeInTheDocument();
+    expect(screen.getByText('Car / Cab')).toBeInTheDocument();
+    expect(screen.getByText('₹300 total')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /terms & privacy/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /safety policy/i })).not.toBeInTheDocument();
+  });
+
+  it('non-host never sees Edit or Cancel, even with a stale userLoops entry', async () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      session: { user: { id: 'other-user-999' } },
+      userJoinedLoops: ['loop-100'],
+      userLoops: ['loop-100'],
+    });
+    await act(async () => { render(<RideDetailsView />); });
+    expect(screen.queryByRole('button', { name: /edit ride details/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /cancel ride/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /leave loop/i })).toBeInTheDocument();
+  });
+
+  it('host sees Edit and Cancel; cancel confirm explains members are notified', async () => {
+    await act(async () => { render(<RideDetailsView />); });
+    expect(screen.getByRole('button', { name: /edit ride details/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /cancel ride/i }));
+    expect(screen.getByText(/joined members will be notified/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /keep ride/i }));
+    expect(defaultContext.deleteLoop).not.toHaveBeenCalled();
+  });
+
 });

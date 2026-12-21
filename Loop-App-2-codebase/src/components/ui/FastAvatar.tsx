@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { avatarLoadedCache } from "@/lib/imageOptimization";
 import { resolveAvatarUrl, invalidateAvatarUrl, isStoredAvatarValue, safeAvatarRenderUrl } from "@/lib/avatarUrl";
+import { getNameInitials } from "@/lib/nameInitials";
 
 interface FastAvatarProps {
   src?: string | null;
@@ -72,7 +73,7 @@ export default function FastAvatar({
     };
   }, [cleanSrc]);
 
-  const initials = initialsText || (name ? name.trim().substring(0, 2).toUpperCase() : "U");
+  const initials = initialsText || getNameInitials(name);
   // Final allowlist before the value reaches the DOM as an img src.
   const renderSrc = safeAvatarRenderUrl(resolvedSrc);
 

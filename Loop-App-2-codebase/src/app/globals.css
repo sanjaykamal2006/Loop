@@ -399,3 +399,32 @@ body.theme-paper,
 
 
 
+
+/* =========================================================
+   PORTALLED MODALS (ModalPortal)
+   Modals render under <body>, so `fixed inset-0` is the viewport
+   even when the view behind is scrolled, and modal stacking is
+   above the bottom nav/header. These rules keep every dialog
+   inside the visible viewport (dvh tracks mobile browser chrome)
+   with its footer reachable, whatever max-height a dialog sets.
+   ========================================================= */
+.loop-modal-portal [role="dialog"],
+.loop-modal-portal [role="alertdialog"] {
+  max-height: calc(100dvh - 2.5rem);
+}
+/* Portalled modals sit outside the app shell, so they no longer inherit
+   its theme text colour (body defaults to white). Restate it per theme,
+   matching the shell's `text` token, or unclassed modal text renders
+   white-on-light in light/paper. */
+.loop-modal-portal {
+  color: #ffffff;
+}
+html.theme-light .loop-modal-portal {
+  color: #1c1917;
+}
+html.theme-paper .loop-modal-portal {
+  color: #2a2420;
+}
+html.loop-modal-open [data-app-scroll] {
+  overflow: hidden !important;
+}

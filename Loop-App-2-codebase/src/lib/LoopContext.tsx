@@ -14,6 +14,7 @@ import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { UIProvider, useUI } from "@/lib/UIContext";
 import type { SearchLoopsResult } from "@/lib/loopFeed";
+import { parseAppRoute, buildAppRoute } from "@/lib/appRoute";
 import {
   resolveRideLinkTarget,
   deadRideLinkMessage,
@@ -127,7 +128,15 @@ export function useLoop() {
 }
 
 function LoopProviderInner({ session, children }: { session: Session; children: React.ReactNode }) {
-  const [view, setViewState] = useState<View>("home");
+  const [view, setViewState] = useState<View>(() => {
+    if (typeof window === "undefined") return "home";
+    const route = parseAppRoute(window.location.pathname, window.location.search);
+    if (route.view !== "ride-details" && route.view !== "chat") return route.view;
+    const cached = readOwnedCache<Loop>("loop_selected_loop", session.user.id);
+    const isInAppRefresh =
+      (window.history.state as { inApp?: boolean } | null)?.inApp === true;
+    return isInAppRefresh && cached?.id === route.rideId ? route.view : "home";
+  });
   const [selectedLoop, setSelectedLoopState] = useState<Loop | null>(() =>
     // Owner-checked cache: two accounts sharing a device never restore
     // each other's last-opened ride.
@@ -145,6 +154,11 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
+
+  // Mirrors `selectedLoop`; also updated synchronously in setSelectedLoop
+  // so a following setView("ride-details" | "chat") in the same tick can
+  // already build the ride URL.
+  const selectedLoopRef = useRef<Loop | null>(null);
 
   const [createPrefill, setCreatePrefill] = useState<{ startPoint?: string; destination?: string; travelDate?: string; departTime?: string; isReturn?: boolean } | null>(null);
 
@@ -206,6 +220,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
 
   const setSelectedLoop = useCallback(
     (loop: Loop | null) => {
+      selectedLoopRef.current = loop;
       setSelectedLoopState(loop);
       // Deliberately no unread clearing here: selecting a ride (details,
       // deep link, edit, fare save) is not reading its chat. Badges clear
@@ -246,120 +261,204 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     handleSignOut,
   } = useAuthSession({ session });
 
-  // Browser navigation & Deep link handler
-  const setView = useCallback((v: View) => {
+  // ---------- Browser navigation, per-screen URLs & deep links ----------
+  // The URL is the source of truth for which screen is showing
+  // (appRoute.ts): setView pushes the screen's canonical path, popstate
+  // re-reads the path, and a fresh load opens whatever screen the path
+  // names. History entries created in-app carry { inApp: true } so a
+  // refresh of e.g. an archived ride reopens it, while a freshly opened
+  // share link (no in-app state) still goes through invite validation.
+  const applyView = useCallback((v: View) => {
+    viewRef.current = v;
     setViewState(v);
-    window.history.pushState({ view: v }, "", "");
   }, []);
 
-  const selectedLoopRef = useRef(selectedLoop);
+  const setView = useCallback(
+    (v: View) => {
+      const rideId = selectedLoopRef.current?.id;
+      const url = buildAppRoute(v, rideId);
+      // Ride screens without a selected ride have no URL to show; home is
+      // the honest fallback (MainApp already renders Home in that case).
+      applyView(url === "/" && v !== "home" ? "home" : v);
+      const state = { view: v, rideId: rideId ?? null, inApp: true };
+      if (window.location.pathname + window.location.search === url) {
+        // Same screen again (e.g. tapping the active tab): refresh the
+        // entry instead of stacking duplicates Back must wade through.
+        window.history.replaceState(state, "", url);
+      } else {
+        window.history.pushState(state, "", url);
+      }
+    },
+    [applyView]
+  );
+
+  // Keep the ref mirror current for state set outside setSelectedLoop
+  // (initial cache restore).
   useEffect(() => {
     selectedLoopRef.current = selectedLoop;
   }, [selectedLoop]);
 
+  const openRideRequestRef = useRef(0);
+
   useEffect(() => {
-    // Ride invite link (?loop=<uuid>). This provider only mounts once a
-    // session exists, so an invite opened while logged out lands here after
-    // login: the param survives in-place login, and page.tsx also stashes
-    // the id in sessionStorage for auth flows that redirect via the origin.
-    if (typeof window !== "undefined") {
-      const target = resolveRideLinkTarget(window.location.search);
-      const goHome = () => {
-        setViewState("home");
-        window.history.replaceState({ view: "home" }, "", window.location.pathname);
-      };
+    // This provider only mounts once a session exists, so a link opened
+    // while logged out lands here after login: the URL survives in-place
+    // login, and page.tsx also stashes the ride id in sessionStorage for
+    // auth flows that redirect through the bare origin.
+    const goHome = () => {
+      applyView("home");
+      window.history.replaceState({ view: "home", inApp: true }, "", "/");
+    };
 
-      if (target.invalid) {
-        toast.error(RIDE_LINK_INVALID_MESSAGE);
+    const openRideById = async (
+      rideId: string,
+      targetView: "ride-details" | "chat",
+      inviteGate: boolean
+    ) => {
+      const requestId = ++openRideRequestRef.current;
+      const isCurrent = () => openRideRequestRef.current === requestId;
+      // Same fields the feed shows — an invite link exposes no more
+      // about a ride than browsing Home does.
+      const { data, error } = await supabase
+        .from("loops")
+        .select(
+          "id, creator_id, destination, start_point, departure_time, participants_limit, is_female_only, purpose, expires_at, created_at, status, total_fare, is_driver_offering, vehicle_type"
+        )
+        .eq("id", rideId)
+        .maybeSingle();
+
+      if (!isCurrent()) return;
+      if (error) {
+        toast.error(RIDE_LINK_LOAD_FAILED_MESSAGE);
         goHome();
-      } else if (target.rideId) {
-        const deepLoopId = target.rideId;
-        (async () => {
-          // Same fields the feed shows — an invite link exposes no more
-          // about a ride than browsing Home does.
-          const { data, error } = await supabase
-            .from("loops")
-            .select(
-              "id, creator_id, destination, start_point, departure_time, participants_limit, is_female_only, purpose, expires_at, created_at, status, total_fare, is_driver_offering, vehicle_type"
-            )
-            .eq("id", deepLoopId)
-            .maybeSingle();
-
-          if (error) {
-            toast.error(RIDE_LINK_LOAD_FAILED_MESSAGE);
-            goHome();
-            return;
-          }
-          if (!data) {
-            toast.error(RIDE_LINK_NOT_FOUND_MESSAGE);
-            goHome();
-            return;
-          }
-
-          // Cancelled / ended / expired: say which, honestly. A ride that
-          // merely departed is still live until it expires (rideState).
-          const deadMessage = deadRideLinkMessage(data);
-          if (deadMessage) {
-            toast.info(deadMessage);
-            goHome();
-            return;
-          }
-
-          // Female-only rides are hidden from everyone but the host and
-          // students whose self-reported gender is female — same rule as
-          // the feed, including when gender is unset (fail closed).
-          if (data.is_female_only && data.creator_id !== session.user.id) {
-            const { data: userProfile } = await supabase
-              .from("profiles")
-              .select("gender")
-              .eq("id", session.user.id)
-              .maybeSingle();
-
-            if (userProfile?.gender !== "female") {
-              toast.error("This ride is female-only (self-reported gender).");
-              goHome();
-              return;
-            }
-          }
-
-          const [enriched] = await enrichLoopsWithDisplay([data]);
-          const formatted: Loop = {
-            ...enriched,
-            creator: enriched.creator
-              ? {
-                  display_name: enriched.creator.display_name,
-                  avatar_url: enriched.creator.avatar_url,
-                }
-              : enriched.creator,
-            creator_id: enriched.creator_id || "",
-            departure_time: enriched.departure_time || "",
-            created_at: enriched.created_at || "",
-            is_female_only: Boolean(enriched.is_female_only),
-            member_count: enriched.member_count || 0,
-          } as Loop;
-          setSelectedLoop(formatted);
-          setViewState("ride-details");
-          window.history.replaceState({ view: "ride-details" }, "", window.location.pathname);
-        })();
-      } else {
-        window.history.replaceState({ view: "home" }, "", "");
+        return;
       }
-    }
+      if (!data) {
+        toast.error(RIDE_LINK_NOT_FOUND_MESSAGE);
+        goHome();
+        return;
+      }
 
-    const handlePopState = (e: PopStateEvent) => {
-      if (e.state?.view) {
-        if ((e.state.view === "chat" || e.state.view === "ride-details") && !selectedLoopRef.current) {
-          setViewState("home");
+      if (inviteGate) {
+        // Cancelled / ended / expired: say which, honestly. A ride that
+        // merely departed is still live until it expires (rideState).
+        const deadMessage = deadRideLinkMessage(data);
+        if (deadMessage) {
+          toast.info(deadMessage);
+          goHome();
           return;
         }
-        setViewState(e.state.view);
-      } else {
-        setViewState("home");
+
+        // Female-only rides are hidden from everyone but the host and
+        // students whose self-reported gender is female — same rule as
+        // the feed, including when gender is unset (fail closed).
+        if (data.is_female_only && data.creator_id !== session.user.id) {
+          const { data: userProfile } = await supabase
+            .from("profiles")
+            .select("gender")
+            .eq("id", session.user.id)
+            .maybeSingle();
+
+          if (!isCurrent()) return;
+          if (userProfile?.gender !== "female") {
+            toast.error("This ride is female-only (self-reported gender).");
+            goHome();
+            return;
+          }
+        }
       }
+
+      const [enriched] = await enrichLoopsWithDisplay([data]);
+      if (!isCurrent()) return;
+      const formatted: Loop = {
+        ...enriched,
+        creator: enriched.creator
+          ? {
+              display_name: enriched.creator.display_name,
+              avatar_url: enriched.creator.avatar_url,
+            }
+          : enriched.creator,
+        creator_id: enriched.creator_id || "",
+        departure_time: enriched.departure_time || "",
+        created_at: enriched.created_at || "",
+        is_female_only: Boolean(enriched.is_female_only),
+        member_count: enriched.member_count || 0,
+      } as Loop;
+      setSelectedLoop(formatted);
+      if (targetView === "chat" && viewRef.current !== "ride-details") {
+        setChatSource("chat-list");
+      }
+      applyView(targetView);
+      // Canonicalize the entry (/?loop=<id> becomes /ride/<id>) without
+      // adding a history step Back would have to undo.
+      window.history.replaceState(
+        { view: targetView, rideId, inApp: true },
+        "",
+        buildAppRoute(targetView, rideId)
+      );
+    };
+
+    const route = parseAppRoute(window.location.pathname, window.location.search);
+    // Consumes any remembered pending ride either way, so it cannot
+    // hijack a later, unrelated login.
+    const target = resolveRideLinkTarget(window.location.search);
+    const isInAppEntry =
+      (window.history.state as { inApp?: boolean } | null)?.inApp === true;
+
+    if (target.invalid || route.invalidRideId) {
+      toast.error(RIDE_LINK_INVALID_MESSAGE);
+      goHome();
+    } else if (route.rideId && (route.view === "ride-details" || route.view === "chat")) {
+      // Invite validation applies to a freshly opened ride link, not to
+      // a refresh/back-forward of a screen the user already reached
+      // in-app, and not to chat (membership/RLS govern chat access, and
+      // past-ride chats stay reopenable).
+      void openRideById(
+        route.rideId,
+        route.view,
+        route.view === "ride-details" && !isInAppEntry
+      );
+    } else if (target.rideId) {
+      // Pending ride remembered across a login redirect that dropped
+      // the original URL.
+      void openRideById(target.rideId, "ride-details", true);
+    } else if (!route.known) {
+      goHome();
+    } else {
+      // Initial view state already matches this route; just
+      // canonicalize the URL (aliases, trailing slash).
+      window.history.replaceState(
+        { view: route.view, inApp: true },
+        "",
+        buildAppRoute(route.view)
+      );
+    }
+
+    const handlePopState = () => {
+      const next = parseAppRoute(window.location.pathname, window.location.search);
+      if (next.invalidRideId) {
+        goHome();
+        return;
+      }
+      if (next.rideId && (next.view === "ride-details" || next.view === "chat")) {
+        if (selectedLoopRef.current?.id === next.rideId) {
+          if (next.view === "chat" && viewRef.current !== "ride-details") {
+            setChatSource("chat-list");
+          }
+          applyView(next.view);
+        } else {
+          // Back/forward to a different ride than the one selected:
+          // load it (already validated when first opened, so no invite
+          // gate) instead of showing the wrong ride under its URL.
+          void openRideById(next.rideId, next.view, false);
+        }
+        return;
+      }
+      applyView(next.known ? next.view : "home");
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [setSelectedLoop, session.user.id]);
+  }, [applyView, setSelectedLoop, session.user.id]);
 
   // Loop directory & memberships hook
   const {

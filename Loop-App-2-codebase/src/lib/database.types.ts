@@ -307,14 +307,14 @@ isOneToOne: false
                   ]
                 },"shared_trusted_drivers": {
                   Row: {
-                    "added_by": string | null,"created_at": string,"driver_name": string,"id": string,"is_hidden": boolean,"plate_normalized": string,"plate_number": string,"vehicle_type": string
+                    "added_by": string | null,"created_at": string,"driver_name": string,"id": string,"is_hidden": boolean,"phone_normalized": string,"phone_number": string,"vehicle_type": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"created_at"?: string,"driver_name": string,"id"?: string,"is_hidden"?: boolean,"plate_number": string,"vehicle_type": string
+                    "added_by"?: string | null,"created_at"?: string,"driver_name": string,"id"?: string,"is_hidden"?: boolean,"phone_number": string,"vehicle_type": string
                   }
                   Update: {
-                    "added_by"?: string | null,"created_at"?: string,"driver_name"?: string,"id"?: string,"is_hidden"?: boolean,"plate_number"?: string,"vehicle_type"?: string
+                    "added_by"?: string | null,"created_at"?: string,"driver_name"?: string,"id"?: string,"is_hidden"?: boolean,"phone_number"?: string,"vehicle_type"?: string
                   }
                   Relationships: [
                     {
@@ -437,13 +437,13 @@ isOneToOne: false
             }[]
                            },
 "add_shared_trusted_driver":
-{ Args: { "p_driver_name": string; "p_vehicle_type": string; "p_plate_number": string }; Returns: {
+{ Args: { "p_driver_name": string; "p_vehicle_type": string; "p_phone_number": string }; Returns: {
               "created": boolean,"id": string
             }[]
                            },
 "get_shared_trusted_drivers":
 { Args: Record<PropertyKey, never>; Returns: {
-              "added_by": string | null,"created_at": string,"downvotes": number | null,"driver_name": string,"id": string,"is_mine": boolean,"my_vote": number | null,"plate_normalized": string,"plate_number": string,"rating_percent": number | null,"upvotes": number | null,"vehicle_type": string,"vote_count": number | null
+              "added_by": string | null,"created_at": string,"downvotes": number | null,"driver_name": string,"id": string,"is_mine": boolean,"my_vote": number | null,"phone_normalized": string,"phone_number": string,"rating_percent": number | null,"upvotes": number | null,"vehicle_type": string,"vote_count": number | null
             }[]
                            },
 "health_check":

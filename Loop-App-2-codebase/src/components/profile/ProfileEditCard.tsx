@@ -5,6 +5,7 @@ import { Check, Lock, Camera } from "lucide-react";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import FastAvatar from "@/components/ui/FastAvatar";
 import type { Profile } from "@/lib/types";
+import { getNameInitials } from "@/lib/nameInitials";
 
 interface ProfileEditCardProps {
   profile: Profile;
@@ -109,7 +110,8 @@ export default function ProfileEditCard({
             }`}>
               <FastAvatar
                 src={activeAvatar || undefined}
-                name={profile.display_name}
+                name={tempName || profile.display_name}
+                initialsText={getNameInitials(tempName || profile.display_name)}
                 sizeClassName="w-full h-full"
                 roundedClassName="rounded-2xl"
                 initialsClassName={`text-base font-black ${isPaper ? "text-[#2A2420]" : isDark ? "text-white" : "text-black"}`}
@@ -204,7 +206,7 @@ export default function ProfileEditCard({
 
       <div className="space-y-1">
         <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
-          WhatsApp / Mobile No. (10 Digits)
+          Phone number — used for WhatsApp &amp; calls (10 digits)
         </label>
         <div className="flex items-center gap-2">
           <span

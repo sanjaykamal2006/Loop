@@ -15,7 +15,11 @@ export interface Loop {
   start_point?: string | null;
   total_fare?: number | null;
   is_driver_offering?: boolean | null;
-  vehicle_type?: "car" | "bike" | "scooter" | null;
+  // Driver's own vehicle (scooter/bike/car) or, for pooled rides, the
+  // preferred vehicle the host is looking to share (auto/car/...).
+  // Legacy rows may carry "cab"/"share_auto"; canonicalVehicleType()
+  // in loopFeed normalizes those for search/filter/display.
+  vehicle_type?: "car" | "bike" | "scooter" | "auto" | "cab" | "share_auto" | null;
   creator?: {
     display_name?: string | null;
     avatar_url?: string | null;
@@ -119,7 +123,7 @@ export interface TrustedVehicle {
   user_id: string;
   driver_name: string;
   phone_number: string;
-  vehicle_type: "bike" | "auto" | "share_auto";
+  vehicle_type: "bike" | "auto" | "share_auto" | "cab";
   from_location?: string;
   to_location?: string;
   expected_fare?: number;

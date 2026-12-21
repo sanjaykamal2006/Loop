@@ -14,6 +14,7 @@ import {
 } from "@/lib/dateFormatter";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import {
   ADVANCE_LIMIT_MESSAGE,
   getMaxTravelDateStr,
@@ -232,7 +233,7 @@ export default function ReturnTripModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"
@@ -389,6 +390,6 @@ export default function ReturnTripModal({
           </button>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

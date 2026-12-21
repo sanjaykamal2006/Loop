@@ -23,6 +23,7 @@ export function ChatComposer({
   border,
   isDark,
 }: ChatComposerProps) {
+  const canSend = Boolean(newMessage.trim()) && !readOnlyReason;
   return (
     <div className="shrink-0 px-4 pb-5 pt-2 z-20">
       <form
@@ -31,37 +32,42 @@ export function ChatComposer({
           onSendMessage();
         }}
         autoComplete="off"
-        action="javascript:void(0);"
         className={`${cardBg} border ${border} rounded-[24px] p-1.5 flex gap-2 shadow-xl items-center`}
       >
+        {/* A message box, not a search box: type="text" so screen readers and
+            keyboards treat it as composing. The data-* hints only stop
+            password managers from offering to fill it. */}
         <input
-          type="search"
-          name="search"
-          autoComplete="new-password"
-          autoCorrect="off"
+          type="text"
+          name="message"
+          autoComplete="off"
+          autoCorrect="on"
           autoCapitalize="sentences"
-          spellCheck="false"
+          spellCheck="true"
+          enterKeyHint="send"
           data-lpignore="true"
           data-1p-ignore="true"
           data-form-type="other"
-          aria-autocomplete="none"
-          inputMode="text"
           value={newMessage}
           onChange={onInputChange}
           disabled={Boolean(readOnlyReason)}
           aria-label={readOnlyReason ? "Message input disabled: chat is read-only" : "Message"}
           placeholder={readOnlyReason ? "Chat is read-only" : "Message..."}
-          className="flex-1 bg-transparent px-4 text-sm font-medium outline-none border-none ring-0 [&::-webkit-search-cancel-button]:hidden"
+          className="flex-1 min-w-0 min-h-11 bg-transparent px-4 text-base font-medium outline-none border-none ring-0 disabled:cursor-not-allowed"
         />
         <button
           type="submit"
           aria-label="Send message"
-          disabled={!newMessage.trim() || Boolean(readOnlyReason)}
-          className={`w-10 h-10 ${
-            isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
-          } rounded-[16px] flex items-center justify-center active:scale-90 shrink-0 disabled:opacity-40`}
+          disabled={!canSend}
+          className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
+            canSend
+              ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"} active:scale-90 cursor-pointer shadow-sm`
+              : `${
+                  isDark ? "bg-white/10 text-zinc-500" : "bg-black/5 text-zinc-400"
+                } cursor-not-allowed`
+          }`}
         >
-          <Send size={15} strokeWidth={2.5} />
+          <Send size={16} strokeWidth={2.5} aria-hidden="true" />
         </button>
       </form>
     </div>

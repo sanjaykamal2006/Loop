@@ -10,17 +10,17 @@ describe("FastAvatar", () => {
     avatarLoadedCache.clear();
   });
 
-  it("shows the two-character monogram and never renders an img without a source", () => {
+  it("shows the first+last monogram and never renders an img without a source", () => {
     const { container } = render(<FastAvatar name="Sanjay Kamal" />);
 
-    expect(screen.getByText("SA")).toBeInTheDocument();
+    expect(screen.getByText("SK")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
   });
 
   it("renders the monogram when the source is whitespace-only", () => {
     const { container } = render(<FastAvatar src="   " name="Rider Raj" />);
 
-    expect(screen.getByText("RI")).toBeInTheDocument();
+    expect(screen.getByText("RR")).toBeInTheDocument();
     expect(container.querySelector("img")).toBeNull();
   });
 
@@ -49,7 +49,7 @@ describe("FastAvatar", () => {
   });
 
   it("drops the image layer for the initials fallback when it errors", async () => {
-    const { container } = render(<FastAvatar src="https://broken.example/a.jpg" name="PZ" />);
+    const { container } = render(<FastAvatar src="https://broken.example/a.jpg" name="Priya Zed" />);
 
     expect(container.querySelector("img")).not.toBeNull();
     fireEvent.error(container.querySelector("img") as HTMLElement);
