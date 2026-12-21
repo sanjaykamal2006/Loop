@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { 
   ShieldAlert, 
@@ -13,7 +13,8 @@ import {
   Send, 
   MessageSquare, 
   AlertCircle,
-  UserPlus
+  UserPlus,
+  ChevronDown
 } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import { triggerHaptic } from "@/lib/haptics";
@@ -21,6 +22,7 @@ import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { openWhatsApp } from "@/lib/whatsapp";
 import type { EmergencyContact } from "@/lib/types";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 
 export default function EmergencyContactModal() {
   const {
@@ -41,6 +43,30 @@ export default function EmergencyContactModal() {
   const [testTargetContact, setTestTargetContact] = useState<EmergencyContact | null>(null);
   const modalRef = useModalA11y(showEmergencyContactModal, () => setShowEmergencyContactModal(false));
   const testModalRef = useModalA11y(Boolean(testTargetContact), () => setTestTargetContact(null));
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const addFormRef = useRef<HTMLFormElement | null>(null);
+  const [canScrollMore, setCanScrollMore] = useState(false);
+
+  const updateScrollCue = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollMore(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
+  };
+
+  // Opening the add form (below the saved list) must bring ALL its fields
+  // into view, not leave the phone field / Save button below the fold
+  // with a hidden scrollbar and no cue.
+  useEffect(() => {
+    if (!showEmergencyContactModal) return;
+    const raf = requestAnimationFrame(() => {
+      if (showAddForm) {
+        addFormRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+      }
+      updateScrollCue();
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showEmergencyContactModal, showAddForm, emergencyContacts.length]);
 
   if (!showEmergencyContactModal) return null;
 
@@ -61,6 +87,11 @@ export default function EmergencyContactModal() {
     if (!/^[6-9]\d{9}$/.test(val)) return "Enter a valid mobile number";
     return null;
   };
+
+  const ownPhone = sanitizeIndianPhoneNumber(profile?.phone_number || "");
+  const isOwnNumber = (val: string) =>
+    ownPhone.length === 10 && sanitizeIndianPhoneNumber(val) === ownPhone;
+  const enteredOwnNumber = phone.length === 10 && isOwnNumber(phone);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -101,6 +132,11 @@ export default function EmergencyContactModal() {
     if (err) {
       setPhoneError(err);
       return toast.error(err);
+    }
+
+    if (isOwnNumber(cleanPhone)) {
+      setPhoneError("That's your own number — an SOS to yourself won't reach anyone else. Add someone else's number.");
+      return toast.error("That's your own number. Add someone else as your emergency contact.");
     }
 
     if (emergencyContacts.some((c) => sanitizeIndianPhoneNumber(c.phone) === cleanPhone)) {
@@ -163,7 +199,7 @@ export default function EmergencyContactModal() {
   const isFormOpen = showAddForm || emergencyContacts.length === 0;
 
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in font-sans`}>
+    <ModalPortal><div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in font-sans`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm max-h-[90dvh] flex flex-col rounded-[28px] ${cardBg} border ${border} p-5 sm:p-6 shadow-2xl relative overflow-hidden animate-scale-up`}
@@ -202,7 +238,11 @@ export default function EmergencyContactModal() {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto space-y-3 pr-0.5 min-h-0 scrollbar-hide">
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollCue}
+          className="flex-1 overflow-y-auto overscroll-contain space-y-3 pr-0.5 min-h-0"
+        >
           {/* Saved Contacts List */}
           {emergencyContacts.length > 0 && (
             <div className="space-y-2">
@@ -233,6 +273,12 @@ export default function EmergencyContactModal() {
                         <p className={`text-xs font-mono font-medium ${mutedText} mt-0.5 flex items-center gap-1`}>
                           <span>+91 {formatPhoneNumber(contact.phone)}</span>
                         </p>
+                        {isOwnNumber(contact.phone) && (
+                          <p className="text-[11px] font-bold text-amber-500 flex items-start gap-1 mt-1">
+                            <AlertCircle size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>This is your own number — an SOS to yourself won&apos;t reach anyone else. Replace it with someone else&apos;s.</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -285,8 +331,9 @@ export default function EmergencyContactModal() {
                   <span>Add Emergency Contact ({emergencyContacts.length}/3)</span>
                 </button>
               ) : (
-                <form 
-                  onSubmit={handleAdd} 
+                <form
+                  ref={addFormRef}
+                  onSubmit={handleAdd}
                   className={`p-3.5 rounded-2xl border ${border} ${
                     isDark ? "bg-white/[0.02]" : "bg-black/[0.02]"
                   } space-y-3 animate-fade-in`}
@@ -379,6 +426,12 @@ export default function EmergencyContactModal() {
                         className="flex-1 bg-transparent text-xs sm:text-sm font-mono font-bold outline-none placeholder:text-zinc-500 tracking-wider"
                       />
                     </div>
+                    {enteredOwnNumber && !phoneError && (
+                      <p role="alert" className="text-[11px] text-amber-500 font-bold flex items-start gap-1 mt-1 animate-fade-in">
+                        <AlertCircle size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>That&apos;s your own number — an SOS to yourself won&apos;t reach anyone else. Add someone else&apos;s number.</span>
+                      </p>
+                    )}
                     {phoneError && (
                       <p className="text-[11px] text-red-400 font-bold flex items-center gap-1 mt-1 animate-fade-in">
                         <AlertCircle size={12} className="shrink-0 text-red-500" />
@@ -401,6 +454,19 @@ export default function EmergencyContactModal() {
           )}
         </div>
 
+        {canScrollMore && (
+          <button
+            type="button"
+            onClick={() =>
+              scrollRef.current?.scrollBy({ top: 240, behavior: "smooth" })
+            }
+            className="mx-auto mt-2 flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-[11px] font-black uppercase tracking-wider text-red-400 active:scale-95 transition-transform cursor-pointer shrink-0"
+          >
+            <span>Scroll for more</span>
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+        )}
+
         {/* Done / Close footer */}
         <div className="pt-3 border-t border-white/10 shrink-0">
           <button
@@ -420,7 +486,7 @@ export default function EmergencyContactModal() {
 
         {/* Test Alert Modal Popup */}
         {testTargetContact && (
-          <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
+          <ModalPortal><div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
             <div ref={testModalRef} role="dialog" aria-modal="true" aria-label="Test emergency alert" className={`w-full max-w-xs rounded-[24px] ${cardBg} border ${border} p-5 space-y-3.5 shadow-2xl animate-scale-up`}>
               <div className="flex items-center justify-between pb-2 border-b border-white/10">
                 <div className="flex items-center gap-2">
@@ -478,9 +544,9 @@ export default function EmergencyContactModal() {
                 </button>
               </div>
             </div>
-          </div>
+          </div></ModalPortal>
         )}
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

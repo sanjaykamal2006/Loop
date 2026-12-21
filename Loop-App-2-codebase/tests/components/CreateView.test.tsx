@@ -187,4 +187,77 @@ describe('CreateView Component', () => {
     );
     expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('joining it failed'));
   });
+
+  it('seats label says including you', () => {
+    render(<CreateView />);
+    expect(screen.getByText(/seats \(including you\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/people total, including you/i)).toBeInTheDocument();
+  });
+
+  it('validation highlights every missing field in place', () => {
+    render(<CreateView />);
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+    expect(screen.getByLabelText('Starting point')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Destination')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Starting Point is required')).toBeInTheDocument();
+    expect(screen.getByText('Destination is required')).toBeInTheDocument();
+    expect(screen.getByText('Date of Travel is required')).toBeInTheDocument();
+    expect(screen.getByText('Time of Travel is required')).toBeInTheDocument();
+    // Fixing a field clears its highlight.
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    expect(screen.getByLabelText('Starting point')).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('purpose, preferred vehicle and fare are wired into the insert', async () => {
+    const { supabase } = await import('@/lib/supabase');
+    const future = new Date(Date.now() + 7 * 24 * 3600000);
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      createPrefill: { destination: 'Vijayawada', travelDate: future.toISOString().slice(0, 10), departTime: '10:00' },
+    });
+    render(<CreateView />);
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.change(screen.getByLabelText(/purpose/i), { target: { value: 'Train' } });
+    fireEvent.click(screen.getByRole('button', { name: /cab/i }));
+    fireEvent.change(screen.getByLabelText(/expected total fare/i), { target: { value: '300' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+
+    await waitFor(() => expect(defaultContext.registerCreatedLoop).toHaveBeenCalled());
+    const fromMock = supabase.from as unknown as { mock: { results: { value: { insert: { mock: { calls: unknown[][] } } } }[] } };
+    const payloads = fromMock.mock.results.flatMap((r) => r.value.insert.mock.calls.map((c) => c[0]));
+    expect(payloads).toContainEqual(
+      expect.objectContaining({ purpose: 'Train', vehicle_type: 'car', total_fare: 300 })
+    );
+  });
+
+  it('invalid fare is highlighted and blocks creation', () => {
+    render(<CreateView />);
+    fireEvent.change(screen.getByLabelText(/expected total fare/i), { target: { value: '99999' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+    expect(screen.getByText(/fare must be a whole amount/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/expected total fare/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('cancel with a dirty draft asks before discarding', () => {
+    render(<CreateView />);
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    expect(screen.getByText('Discard this draft?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /keep editing/i }));
+    expect(screen.queryByText('Discard this draft?')).not.toBeInTheDocument();
+    expect(defaultContext.setView).not.toHaveBeenCalledWith('home');
+
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /discard draft/i }));
+    expect(defaultContext.setView).toHaveBeenCalledWith('home');
+    expect(screen.getByPlaceholderText('Where from?')).toHaveValue('');
+  });
+
+  it('cancel with an untouched draft goes home without asking', () => {
+    render(<CreateView />);
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    expect(screen.queryByText('Discard this draft?')).not.toBeInTheDocument();
+    expect(defaultContext.setView).toHaveBeenCalledWith('home');
+  });
+
 });

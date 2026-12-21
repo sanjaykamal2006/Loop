@@ -189,8 +189,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "driver_name", type: "text", nullable: "NO" },
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "is_hidden", type: "boolean", nullable: "NO" },
-    { name: "plate_normalized", type: "text", nullable: "YES" },
-    { name: "plate_number", type: "text", nullable: "YES" },
+    { name: "phone_normalized", type: "text", nullable: "YES" },
+    { name: "phone_number", type: "text", nullable: "NO" },
     { name: "vehicle_type", type: "text", nullable: "NO" },
   ],
   trusted_vehicles: [
@@ -652,7 +652,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_shared_driver_reports_reason_len", table_name: "shared_driver_reports" },
       { conname: "check_shared_driver_votes_vote", table_name: "shared_driver_votes" },
       { conname: "check_shared_drivers_name_len", table_name: "shared_trusted_drivers" },
-      { conname: "check_shared_drivers_plate_len", table_name: "shared_trusted_drivers" },
+      { conname: "check_shared_drivers_phone_format", table_name: "shared_trusted_drivers" },
       { conname: "check_shared_drivers_vehicle_type", table_name: "shared_trusted_drivers" },
     ];
 
@@ -678,6 +678,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "push_subscriptions_endpoint_key", table_name: "push_subscriptions" },
       { conname: "ride_intents_user_dest_date_key", table_name: "ride_intents" },
       { conname: "shared_driver_reports_driver_reporter_key", table_name: "shared_driver_reports" },
+      { conname: "shared_trusted_drivers_phone_normalized_key", table_name: "shared_trusted_drivers" },
     ];
 
     expect(uniques.length).toBe(expectedUniques.length);
@@ -798,7 +799,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "shared_driver_votes", indexname: "idx_shared_driver_votes_voter", isUnique: false, columns: ["voter_id"] },
       { tablename: "shared_driver_votes", indexname: "shared_driver_votes_pkey", isUnique: true, columns: ["driver_id", "voter_id"] },
       { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_pkey", isUnique: true, columns: ["id"] },
-      { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_plate_normalized_key", isUnique: true, columns: ["plate_normalized"] },
+      { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_phone_normalized_key", isUnique: true, columns: ["phone_normalized"] },
     ];
 
     expect(indexes.length).toBe(expectedIndexes.length);

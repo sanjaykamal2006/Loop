@@ -57,11 +57,11 @@ export function Toaster() {
     <div
       role="status"
       aria-live={activeToast.type === "error" ? "assertive" : "polite"}
-      className="fixed inset-0 z-[99999] pointer-events-none flex items-center justify-center p-4"
+      className="fixed inset-x-0 bottom-0 z-[99999] pointer-events-none flex items-end justify-center px-4 pb-28"
     >
       <div
         key={activeToast.id}
-        className="loop-toast pointer-events-auto max-w-[85vw] rounded-2xl px-5 py-3.5 flex items-center gap-3 animate-fade-in transition-all"
+        className="loop-toast pointer-events-none max-w-[85vw] rounded-2xl px-5 py-3.5 flex items-center gap-3 animate-fade-in transition-all"
       >
         {activeToast.type === "success" && (
           <CheckCircle2 size={20} className="toast-icon-success text-emerald-400 shrink-0" />

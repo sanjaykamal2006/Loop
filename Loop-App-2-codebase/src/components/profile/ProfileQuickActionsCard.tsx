@@ -1,9 +1,10 @@
 "use client";
 
-import React from "react";
-import { History, ShieldCheck, Bell, ChevronRight } from "lucide-react";
+import React, { useState } from "react";
+import { History, ShieldCheck, Bell, ChevronRight, Download } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import type { AppTheme } from "@/lib/types";
+import ExpectedFaresModal from "@/components/sections/ExpectedFaresModal";
 
 interface ProfileQuickActionsCardProps {
   onNavigate: (view: "past-loops" | "trusted-vehicles") => void;
@@ -11,6 +12,8 @@ interface ProfileQuickActionsCardProps {
   notifBusy?: boolean;
   onToggleNotifications: () => Promise<void>;
   onTestAlert: (e: React.MouseEvent) => Promise<void>;
+  onExportData?: () => Promise<void>;
+  exportBusy?: boolean;
   toggleTheme?: () => void;
   setTheme?: (theme: AppTheme) => void;
   activeTheme?: AppTheme;
@@ -26,12 +29,18 @@ export default function ProfileQuickActionsCard({
   notifBusy = false,
   onToggleNotifications,
   onTestAlert,
+  onExportData,
+  exportBusy = false,
   cardBg,
   border,
   isDark,
   isPaper = false,
 }: ProfileQuickActionsCardProps) {
+  // Expected fares get a visible entry point here (previously only a small
+  // pill inside Trusted Drivers, where nobody found them).
+  const [showFares, setShowFares] = useState(false);
   return (
+    <>
     <div
       className={`${cardBg} ${
         isPaper
@@ -79,6 +88,63 @@ export default function ProfileQuickActionsCard({
         </div>
         <ChevronRight size={16} className="opacity-40" />
       </button>
+
+      {/* Expected Fares */}
+      <button
+        onClick={() => {
+          triggerHaptic(10);
+          setShowFares(true);
+        }}
+        aria-label="Open expected campus fares"
+        className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-3">
+          <div aria-hidden="true" className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-500 shrink-0 text-base font-black">
+            ₹
+          </div>
+          <span className="flex flex-col">
+            <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
+              Expected Fares
+            </span>
+            <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+              What students usually pay for campus routes
+            </span>
+          </span>
+        </div>
+        <ChevronRight size={16} className="opacity-40" />
+      </button>
+
+      {/* Download my data: server-verified JSON export of own rows only.
+          Scope copy must stay honest about what is excluded. */}
+      {onExportData && (
+        <button
+          type="button"
+          onClick={onExportData}
+          disabled={exportBusy}
+          aria-busy={exportBusy}
+          className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-500/15 flex items-center justify-center text-teal-400 shrink-0">
+              <Download size={18} strokeWidth={2.5} />
+            </div>
+            <span className="flex flex-col min-w-0">
+              <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
+                {exportBusy ? "Preparing download…" : "Download my data"}
+              </span>
+              <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                JSON of your own data: profile, phone, emergency contacts, rides
+                you hosted, memberships of rides you joined, messages you
+                sent, ride wants, driver entries/votes and fare entries.
+                Other people&apos;s data, reactions and push-notification
+                keys are not included; the file lists exactly what is in
+                and out.
+              </span>
+            </span>
+          </div>
+          <ChevronRight size={16} className="opacity-40 shrink-0" />
+        </button>
+      )}
 
       {/* Notifications: join alerts (push, to the host) + chat messages
           (local, while the app is open) share this one toggle, so the
@@ -160,5 +226,7 @@ export default function ProfileQuickActionsCard({
         </div>
       </div>
     </div>
+    <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
+    </>
   );
 }

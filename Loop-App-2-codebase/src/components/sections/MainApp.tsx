@@ -17,11 +17,27 @@ import SosModal from "./SosModal";
 
 // Heavy, conditional screens and modals are split out so the first paint only
 // pays for Home + navigation. BuyCoffeeModal also pulls in the QR encoder.
+// Tab switches never show a full-page spinner: chunks are preloaded on
+// idle (below), and if one is somehow still in flight the fallback is a
+// quiet skeleton in the shape of the incoming screen, not a spinner.
 const viewLoading = () => (
-  <div className="flex-1 flex items-center justify-center py-20" aria-busy="true" aria-label="Loading view">
-    <div className="w-5 h-5 rounded-full border-2 border-current border-t-transparent animate-spin opacity-40" />
+  <div className="flex-1 w-full py-2 space-y-3" aria-busy="true" aria-label="Loading view">
+    <div className="h-24 rounded-[24px] bg-current opacity-[0.06] animate-pulse" />
+    <div className="h-24 rounded-[24px] bg-current opacity-[0.06] animate-pulse" />
+    <div className="h-24 rounded-[24px] bg-current opacity-[0.06] animate-pulse" />
   </div>
 );
+
+const VIEW_LOADERS = [
+  () => import("./CreateView"),
+  () => import("./ChatListView"),
+  () => import("./ChatView"),
+  () => import("./ProfileView"),
+  () => import("./RideDetailsView"),
+  () => import("./TrustedVehiclesView"),
+  () => import("./PastLoopsView"),
+  () => import("./RideWantsView"),
+];
 
 const CreateView = dynamic(() => import("./CreateView"), { loading: viewLoading });
 const ChatListView = dynamic(() => import("./ChatListView"), { loading: viewLoading });
@@ -129,8 +145,26 @@ function AppContent() {
     document.body.style.backgroundColor = isPaper ? "#F8F5EE" : isDark ? "#000000" : "#F2EFE9";
   }, [isDark, isPaper]);
 
+  // Warm every screen chunk once the first screen is idle, so switching
+  // tabs is instant instead of flashing a loading state.
+  React.useEffect(() => {
+    const preload = () => {
+      VIEW_LOADERS.forEach((load) => {
+        load().catch(() => {
+          /* a failed preload just means the tab loads on demand */
+        });
+      });
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(preload, { timeout: 2500 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(preload, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
-    <div className={`flex flex-col h-[100dvh] max-w-md mx-auto ${bg} ${text} relative overflow-hidden font-sans`}>
+    <div className={`flex flex-col h-[100dvh] w-full max-w-md md:max-w-2xl mx-auto ${bg} ${text} relative overflow-hidden font-sans`}>
       {isPaper ? (
         <div className="paper-ruled-bg" />
       ) : (
@@ -148,6 +182,7 @@ function AppContent() {
         </div>
       ) : (
         <main
+          data-app-scroll
           key={`view-${view}`}
           className={`flex-1 relative z-0 px-4 sm:px-5 scrollbar-hide flex flex-col ${navState.animClass} overflow-y-auto overflow-x-hidden w-full max-w-full pb-24 ${(view === "past-loops" || view === "wants") ? "pt-5" : ""}`}
         >

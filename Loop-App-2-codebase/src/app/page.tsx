@@ -9,6 +9,10 @@ import MainApp from "../components/sections/MainApp";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { clearUserStorage } from "@/lib/storage";
 import { rememberPendingRide, PENDING_RIDE_STORAGE_KEY } from "@/lib/rideLink";
+import { rememberPendingRideRoute } from "@/lib/appRoute";
+// Side-effect import: start capturing the browser install prompt now,
+// before login, so the Install App button still has it after sign-in.
+import "@/lib/installPrompt";
 import { Session } from "@supabase/supabase-js";
 
 function checkIsRecovery(): boolean {
@@ -55,6 +59,8 @@ export default function Home() {
     // lands on it even if an auth flow redirects through the bare origin
     // and drops ?loop=. Only a validated UUID is stored (rideLink.ts).
     rememberPendingRide(window.location.search);
+    // Same handoff for the /ride/<uuid> link shape.
+    rememberPendingRideRoute(window.location.pathname);
 
     // Detect password recovery token in URL hash or search params
     if (checkIsRecovery()) {

@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import RideWantsView, { formatDepartDateLabel, formatTimeLabel } from "@/components/sections/RideWantsView";
+import RideWantsView, { formatDepartDateLabel, formatTimeLabel, formatDateDdMmYyyy } from "@/components/sections/RideWantsView";
 import * as rideWantsLib from "@/lib/rideWants";
 import { toast } from "@/components/ui/NativeToast";
 
@@ -147,7 +147,7 @@ describe("RideWantsView Component", () => {
     fireEvent.change(noteInput, { target: { value: "Flight at 6 PM" } });
 
     // Select travel date
-    const dateInput = screen.getByLabelText("Travel date");
+    const dateInput = screen.getByLabelText(/Travel date \(required/);
     fireEvent.change(dateInput, { target: { value: FUTURE_DATE } });
 
     // Submit form
@@ -437,7 +437,7 @@ describe("RideWantsView Component", () => {
       render(<RideWantsView />);
       await waitFor(() => expect(screen.getByText("No co-travellers yet")).toBeInTheDocument());
 
-      const dateInput = screen.getByLabelText("Travel date") as HTMLInputElement;
+      const dateInput = screen.getByLabelText(/Travel date \(required/) as HTMLInputElement;
       expect(dateInput).toBeInTheDocument();
       expect(dateInput.type).toBe("date");
       // DB bound: at most 60 days ahead.
@@ -447,12 +447,13 @@ describe("RideWantsView Component", () => {
       expect(dateInput.max).toBe(
         `${maxDate.getFullYear()}-${pad(maxDate.getMonth() + 1)}-${pad(maxDate.getDate())}`
       );
-      expect(screen.getByText("Pick a date")).toBeInTheDocument();
+      expect(screen.getByText("Pick a date (dd/mm/yyyy)")).toBeInTheDocument();
 
       // Change date
       fireEvent.change(dateInput, { target: { value: "2028-12-25" } });
       expect(dateInput.value).toBe("2028-12-25");
-      expect(screen.getByText(/Dec 25/)).toBeInTheDocument();
+      // dd/mm/yyyy for Indian users, alongside the friendly label.
+      expect(screen.getByText(/Dec 25 · 25\/12\/2028/)).toBeInTheDocument();
     });
 
     it("clicking the date row or input invokes showPicker when available", async () => {
@@ -463,7 +464,7 @@ describe("RideWantsView Component", () => {
       render(<RideWantsView />);
       await waitFor(() => expect(screen.getByText("No co-travellers yet")).toBeInTheDocument());
 
-      const dateInput = screen.getByLabelText("Travel date");
+      const dateInput = screen.getByLabelText(/Travel date \(required/);
       fireEvent.click(dateInput);
 
       expect(showPickerSpy).toHaveBeenCalled();
@@ -512,7 +513,7 @@ describe("RideWantsView Component", () => {
       const destInput = screen.getByLabelText("Destination");
       fireEvent.change(destInput, { target: { value: "Airport" } });
 
-      const dateInput = screen.getByLabelText("Travel date");
+      const dateInput = screen.getByLabelText(/Travel date \(required/);
       fireEvent.change(dateInput, { target: { value: FUTURE_DATE } });
 
       const timeInput = screen.getByLabelText("Travel time");
@@ -531,5 +532,47 @@ describe("RideWantsView Component", () => {
         );
       });
     });
+  });
+
+  describe("formatDateDdMmYyyy helper", () => {
+    it("renders dd/mm/yyyy with zero padding", () => {
+      expect(formatDateDdMmYyyy("2026-12-22")).toBe("22/12/2026");
+      expect(formatDateDdMmYyyy("2027-01-05")).toBe("05/01/2027");
+      expect(formatDateDdMmYyyy("")).toBe("");
+      expect(formatDateDdMmYyyy("junk")).toBe("junk");
+    });
+  });
+
+  it("explains the disabled submit: date-required hint until both fields are set", async () => {
+    vi.spyOn(rideWantsLib, "fetchRideWants").mockResolvedValue({ data: [], error: null });
+    render(<RideWantsView />);
+    await waitFor(() => expect(screen.getByText("No co-travellers yet")).toBeInTheDocument());
+
+    const submit = screen.getByTestId("post-want-btn");
+    expect(submit).toBeDisabled();
+    expect(screen.getByText("Add a destination and pick a travel date to post.")).toBeInTheDocument();
+    expect(submit).toHaveAttribute("aria-describedby", "post-want-hint");
+
+    fireEvent.change(screen.getByLabelText("Destination"), { target: { value: "Airport" } });
+    expect(screen.getByText(/Pick a travel date to post — the date is required/)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText(/Travel date \(required/), {
+      target: { value: FUTURE_DATE },
+    });
+    expect(screen.queryByText(/date is required/)).not.toBeInTheDocument();
+    expect(submit).not.toBeDisabled();
+  });
+
+  it("labels board loading instead of blank skeletons", async () => {
+    let resolveFetch: (v: { data: never[]; error: null }) => void = () => {};
+    vi.spyOn(rideWantsLib, "fetchRideWants").mockImplementation(
+      () => new Promise((res) => { resolveFetch = res; })
+    );
+    render(<RideWantsView />);
+    expect(await screen.findByText("Loading the co-traveller board...")).toBeInTheDocument();
+    resolveFetch({ data: [], error: null });
+    await waitFor(() => expect(screen.getByText("No co-travellers yet")).toBeInTheDocument());
+    expect(screen.queryByText("Loading the co-traveller board...")).not.toBeInTheDocument();
   });
 });

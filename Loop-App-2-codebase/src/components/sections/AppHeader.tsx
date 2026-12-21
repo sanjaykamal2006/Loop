@@ -2,14 +2,19 @@
 
 import React, { useState, useEffect } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { ChevronLeft, Plus, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert } from "lucide-react";
+import { ChevronLeft, Plus, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import ThemeSlider from "@/components/ui/ThemeSlider";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import ModalPortal from "@/components/ui/ModalPortal";
+import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import {
+  getDeferredInstallPrompt,
+  clearDeferredInstallPrompt,
+  isAppInstalled,
+  subscribeInstallPrompt,
+  detectInstallPlatform,
+  installInstructions,
+} from "@/lib/installPrompt";
 
 export default function AppHeader() {
   const {
@@ -32,39 +37,56 @@ export default function AppHeader() {
     toggleMessageSearch,
     toggleChatSearch,
   } = useLoop();
-  const { isDark, isPaper, border, cardBg } = theme;
+  const { isDark, isPaper, border, cardBg, modalBackdrop, mutedText } = theme;
 
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const installHelpRef = useModalA11y(showInstallHelp, () => setShowInstallHelp(false));
 
   useEffect(() => {
-    // Check if app is already running in standalone mode (installed)
-    const isIOSStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    if (window.matchMedia('(display-mode: standalone)').matches || isIOSStandalone) {
-      setIsInstalled(true);
-    }
-
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    // The prompt itself is captured at module level (installPrompt.ts)
+    // from first page load; here we only track installed state.
+    const syncInstalled = () => setIsInstalled(isAppInstalled());
+    syncInstalled();
+    return subscribeInstallPrompt(syncInstalled);
   }, []);
 
+  // Settings menu: Escape closes it (gear toggle, explicit Close button,
+  // and outside-click backdrop are the other affordances below).
+  useEffect(() => {
+    if (!showSettingsMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowSettingsMenu(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [showSettingsMenu]);
+
   const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
+    const deferredPrompt = getDeferredInstallPrompt();
+    if (!deferredPrompt) {
+      // No native prompt on this browser (iOS Safari never offers one,
+      // or it was already used/dismissed): show real instructions for
+      // this platform instead of a dead button or a fleeting toast.
+      setShowInstallHelp(true);
+      return;
+    }
+    try {
+      await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;
+      // The event is single-use either way.
+      clearDeferredInstallPrompt();
       if (choice.outcome === "accepted") {
         setIsInstalled(true);
-        setDeferredPrompt(null);
+        toast.success("LOOP installed — find it on your home screen.");
+      } else {
+        toast.info("Install dismissed. Tap Install App any time for steps.");
       }
-    } else {
-      toast.info("To install: Tap browser menu (⋮ on Android or Share ⎋ on iPhone) -> 'Add to Home Screen'");
+    } catch {
+      clearDeferredInstallPrompt();
+      setShowInstallHelp(true);
     }
   };
 
@@ -76,6 +98,7 @@ export default function AppHeader() {
   };
 
   return (
+    <>
     <header className="px-5 py-4 shrink-0 relative z-50 flex items-center justify-between">
       {view === "home" && (
         <div className="flex items-center justify-between w-full pt-2">
@@ -194,9 +217,12 @@ export default function AppHeader() {
           <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
           <div className="relative">
             <button
-              onClick={() => setShowSettingsMenu(!showSettingsMenu)}
-              aria-label="Open settings menu"
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm`}
+              type="button"
+              onClick={() => setShowSettingsMenu((open) => !open)}
+              aria-label={showSettingsMenu ? "Close settings menu" : "Open settings menu"}
+              aria-expanded={showSettingsMenu}
+              aria-haspopup="true"
+              className={`relative z-50 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm cursor-pointer`}
             >
               <Settings size={18} className={`transition-transform duration-300 ${showSettingsMenu ? `${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} rotate-90` : ""}`} />
             </button>
@@ -211,12 +237,28 @@ export default function AppHeader() {
                 />
 
                 <div
-                  className={`absolute right-0 top-12 w-68 p-2.5 ${cardBg} ${
+                  role="menu"
+                  aria-label="Settings"
+                  className={`absolute right-0 top-12 w-68 max-w-[calc(100vw-2.5rem)] p-2.5 ${cardBg} ${
                     isPaper
                       ? "border-2 border-[#2A2420] shadow-[3px_3px_0px_#2A2420]"
                       : `border ${border} shadow-2xl backdrop-blur-xl`
                   } rounded-2xl z-50 flex flex-col gap-1.5 animate-fade-in`}
                 >
+                  <div className="flex items-center justify-between px-1 pb-0.5">
+                    <span className={`text-[11px] font-black uppercase tracking-wider ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
+                      Settings
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSettingsMenu(false)}
+                      aria-label="Close settings"
+                      className={`w-11 h-11 min-w-[44px] min-h-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center active:scale-90 transition-transform cursor-pointer ${isDark ? "hover:bg-white/10 text-zinc-300" : "hover:bg-black/5 text-zinc-700"}`}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
                   {/* Theme Appearance 3-Way Slider (Compact) */}
                   <div
                     className={`p-2 rounded-xl border flex flex-col gap-1.5 ${
@@ -332,5 +374,58 @@ export default function AppHeader() {
         </div>
       )}
     </header>
+    {showInstallHelp && (
+      <ModalPortal>
+        <div
+          className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
+          onClick={() => setShowInstallHelp(false)}
+        >
+          <div
+            ref={installHelpRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install LOOP"
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-sm ${isDark ? "bg-[#121214] text-white" : "bg-[#FFFFFF] text-zinc-900"} border ${border} rounded-[28px] p-5 space-y-4 shadow-2xl`}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black tracking-tight flex items-center gap-2">
+                <Download size={17} /> Install LOOP
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowInstallHelp(false)}
+                aria-label="Close install instructions"
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform cursor-pointer`}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className={`text-xs font-medium leading-relaxed ${mutedText}`}>
+              Your browser is not offering a one-tap install here, but you can
+              still add LOOP to your home screen:
+            </p>
+            <ol className="space-y-2.5">
+              {installInstructions(detectInstallPlatform()).map((step, i) => (
+                <li key={step} className="flex items-start gap-2.5 text-sm font-semibold leading-snug">
+                  <span className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-black ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}>
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={() => setShowInstallHelp(false)}
+              className={`w-full h-12 rounded-2xl font-black text-xs uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </ModalPortal>
+    )}
+    </>
   );
 }

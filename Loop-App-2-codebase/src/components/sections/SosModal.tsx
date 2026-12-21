@@ -17,6 +17,7 @@ import {
 import { toast } from "@/components/ui/NativeToast";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { useSosLocation } from "@/lib/hooks/useSosLocation";
 import { openWhatsApp } from "@/lib/whatsapp";
@@ -249,7 +250,7 @@ export default function SosModal() {
   };
 
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm rounded-[32px] ${cardBg} border-2 border-red-500/40 p-5 sm:p-6 shadow-[0_0_50px_rgba(239,68,68,0.25)] relative overflow-hidden animate-scale-up space-y-4`}
@@ -483,7 +484,7 @@ export default function SosModal() {
           </p>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 
   // The old GPS-fetch useEffect is now owned by useSosLocation. It guarantees

@@ -4,25 +4,31 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/NativeToast";
-import { Plus, X, Phone, User, Info, ArrowLeft, ShieldCheck, IndianRupee } from "lucide-react";
+import { Plus, X, Phone, User, Info, ArrowLeft, ShieldCheck, IndianRupee, Trash2 } from "lucide-react";
 import type { TrustedVehicle } from "@/lib/types";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import ExpectedFaresModal from "./ExpectedFaresModal";
 import SharedDriverDirectory from "./SharedDriverDirectory";
 import FastAvatar from "@/components/ui/FastAvatar";
-import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon } from "@/components/ui/VehicleIcons";
+import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon, CarIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic } from "@/lib/haptics";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 
 export default function TrustedVehiclesView() {
   const { session, theme, setView } = useLoop();
   const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   // "mine" = private trusted-driver list (with phone numbers, owner-only);
-  // "shared" = student-reported directory (name + vehicle, no phone numbers).
+  // "shared" = student-reported directory (name + vehicle + phone, visible to signed-in students).
   const [tab, setTab] = useState<"mine" | "shared">("mine");
   const [vehicles, setVehicles] = useState<TrustedVehicle[]>([]);
-  const [filterType, setFilterType] = useState<"all" | "auto" | "bike" | "share_auto">("all");
+  const [filterType, setFilterType] = useState<"all" | "auto" | "bike" | "share_auto" | "cab">("all");
+  // Driver awaiting delete confirmation (labelled Delete -> confirm modal,
+  // never an unlabelled one-tap X).
+  const [deleting, setDeleting] = useState<TrustedVehicle | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteModalRef = useModalA11y(Boolean(deleting), () => setDeleting(null));
   const [isAdding, setIsAdding] = useState(false);
   const addDriverModalRef = useModalA11y(isAdding, () => setIsAdding(false));
   const [showFaresModal, setShowFaresModal] = useState(false);
@@ -32,7 +38,7 @@ export default function TrustedVehiclesView() {
   // Form State
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [type, setType] = useState<"bike" | "auto" | "share_auto" | "">("");
+  const [type, setType] = useState<"bike" | "auto" | "share_auto" | "cab" | "">("");
 
   const userId = session.user.id;
   const myVehiclesCount = vehicles.filter(v => v.user_id === userId).length;
@@ -89,12 +95,16 @@ export default function TrustedVehiclesView() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    const { error } = await supabase.from("trusted_vehicles").delete().eq("id", id);
-    if (error) toast.error("Failed to delete");
+  const handleDelete = async () => {
+    if (!deleting || deleteBusy) return;
+    setDeleteBusy(true);
+    const { error } = await supabase.from("trusted_vehicles").delete().eq("id", deleting.id);
+    setDeleteBusy(false);
+    if (error) toast.error("Failed to delete. Please try again.");
     else {
-      toast.success("Removed");
-      setVehicles(vehicles.filter(v => v.id !== id));
+      toast.success("Driver removed from your list");
+      setVehicles(vehicles.filter(v => v.id !== deleting.id));
+      setDeleting(null);
     }
   };
 
@@ -104,6 +114,7 @@ export default function TrustedVehiclesView() {
 
   const filteredVehicles = vehicles.filter((v) => {
     if (filterType === "all") return true;
+    if (filterType === "cab") return v.vehicle_type === "cab";
     return v.vehicle_type === filterType;
   });
 
@@ -186,13 +197,15 @@ export default function TrustedVehiclesView() {
         <SharedDriverDirectory />
       ) : (
         <>
-      {/* 4-Way Vehicle Filter Segment Bar */}
-      <div className="flex items-center gap-1.5 mb-3 px-1 overflow-x-auto scrollbar-hide py-0.5 shrink-0">
+      {/* Vehicle filter chips: wrap onto a second line on narrow screens
+          instead of clipping off-edge with no scroll affordance. */}
+      <div className="flex flex-wrap items-center gap-1.5 mb-3 px-1 py-0.5 shrink-0" role="group" aria-label="Filter drivers by vehicle type">
         {[
           { id: "all", label: "All Drivers", icon: null },
           { id: "auto", label: "Auto", icon: AutoIcon },
           { id: "bike", label: "Bike", icon: BikeIcon },
           { id: "share_auto", label: "Share Auto", icon: ShareAutoIcon },
+          { id: "cab", label: "Cab", icon: CarIcon },
         ].map((tab) => {
           const isSelected = filterType === tab.id;
           const Icon = tab.icon;
@@ -200,9 +213,10 @@ export default function TrustedVehiclesView() {
             <button
               key={tab.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => {
                 triggerHaptic(8);
-                setFilterType(tab.id as "all" | "auto" | "bike" | "share_auto");
+                setFilterType(tab.id as "all" | "auto" | "bike" | "share_auto" | "cab");
               }}
               className={`px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wider whitespace-nowrap transition-all active:scale-95 border cursor-pointer flex items-center gap-1.5 ${
                 isSelected
@@ -247,7 +261,7 @@ export default function TrustedVehiclesView() {
               <ShieldCheck size={24} strokeWidth={1.8} />
             </div>
             <p className="text-xs font-black uppercase tracking-wider">
-              No {filterType === "share_auto" ? "Share Auto" : filterType} drivers found
+              No {filterType === "share_auto" ? "Share Auto" : filterType === "cab" ? "Cab" : filterType} drivers found
             </p>
             <button
               type="button"
@@ -283,7 +297,7 @@ export default function TrustedVehiclesView() {
 
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
                     <span className="text-[8px] font-black uppercase tracking-wider bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/25 px-1.5 py-0.5 rounded-md shrink-0">
-                      {v.vehicle_type === "share_auto" ? "Share Auto" : v.vehicle_type || "Auto"}
+                      {v.vehicle_type === "share_auto" ? "Share Auto" : v.vehicle_type === "cab" ? "Cab" : v.vehicle_type || "Auto"}
                     </span>
                     <p className={`text-xs font-bold ${mutedText} flex items-center gap-1.5`}>
                       <Phone size={11} className="text-[#FFC554] shrink-0" />
@@ -297,7 +311,6 @@ export default function TrustedVehiclesView() {
                       name={v.profiles?.display_name || "Student"}
                       sizeClassName="w-3.5 h-3.5"
                       roundedClassName="rounded-full"
-                      initialsText={(v.profiles?.display_name || "S").substring(0, 1).toUpperCase()}
                       initialsClassName="text-[7px] font-bold"
                       fallbackBgClassName="bg-white/10"
                     />
@@ -319,12 +332,13 @@ export default function TrustedVehiclesView() {
                   </a>
 
                   {isOwner && (
-                    <button 
-                      onClick={() => handleDelete(v.id)}
-                      aria-label="Delete trusted vehicle"
-                      className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/5" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
+                    <button
+                      onClick={() => setDeleting(v)}
+                      aria-label={`Delete ${v.driver_name} from your drivers`}
+                      className={`min-h-[44px] px-3 rounded-full border ${isDark ? "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20" : "bg-red-50 border-red-200 text-red-700 hover:bg-red-100"} font-black text-[11px] uppercase tracking-wider flex items-center gap-1.5 active:scale-95 transition-colors`}
                     >
-                      <X size={14} strokeWidth={2.5} />
+                      <Trash2 size={13} strokeWidth={2.5} />
+                      <span>Delete</span>
                     </button>
                   )}
                 </div>
@@ -339,7 +353,7 @@ export default function TrustedVehiclesView() {
 
       {/* Add Driver Modal (private list) */}
       {isAdding && (
-        <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
+        <ModalPortal><div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
           <div ref={addDriverModalRef} role="dialog" aria-modal="true" aria-label="Add trusted driver" className={`w-full max-w-md max-h-[85vh] flex flex-col overflow-y-auto scrollbar-hide ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 space-y-4 shadow-2xl`}>
             <div className="flex items-center justify-between shrink-0 pb-1 border-b border-white/10">
               <h2 className="text-lg font-black uppercase tracking-tight">Add Driver</h2>
@@ -362,12 +376,13 @@ export default function TrustedVehiclesView() {
             <div className="space-y-3.5">
               <div className="space-y-1.5">
                 <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Vehicle Type</label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-4 gap-2">
                   {(
                     [
                       { id: "bike", label: "Bike", icon: BikeIcon },
                       { id: "auto", label: "Auto", icon: AutoIcon },
-                      { id: "share_auto", label: "Share Auto", icon: ShareAutoIcon }
+                      { id: "share_auto", label: "Share Auto", icon: ShareAutoIcon },
+                      { id: "cab", label: "Cab", icon: CarIcon }
                     ] as const
                   ).map(t => (
                     <button
@@ -390,7 +405,7 @@ export default function TrustedVehiclesView() {
                     value={name} 
                     onChange={e => setName(e.target.value)} 
                     placeholder="Driver's Name" 
-                    className="flex-1 bg-transparent text-sm font-bold outline-none placeholder:opacity-40"
+                    className="flex-1 bg-transparent text-sm font-bold outline-none placeholder:opacity-70"
                   />
                 </div>
               </div>
@@ -412,7 +427,7 @@ export default function TrustedVehiclesView() {
                       }
                     }}
                     placeholder="9876543210" 
-                    className="flex-1 bg-transparent text-sm font-bold outline-none placeholder:opacity-40"
+                    className="flex-1 bg-transparent text-sm font-bold outline-none placeholder:opacity-70"
                   />
                 </div>
               </div>
@@ -426,7 +441,37 @@ export default function TrustedVehiclesView() {
               Add Trusted Driver
             </button>
           </div>
-        </div>
+        </div></ModalPortal>
+      )}
+
+      {/* Delete confirmation (private list) */}
+      {deleting && (
+        <ModalPortal><div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
+          <div ref={deleteModalRef} role="dialog" aria-modal="true" aria-label={`Delete ${deleting.driver_name}`} className={`w-full max-w-md ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 space-y-4 shadow-2xl`}>
+            <h2 className="text-lg font-black uppercase tracking-tight">Delete Driver?</h2>
+            <p className={`text-xs font-bold leading-snug ${mutedText}`}>
+              Remove {deleting.driver_name} from your private driver list?
+              Only you can see this list, so nobody else is affected. You can
+              add the driver again later.
+            </p>
+            <div className="space-y-2">
+              <button
+                onClick={handleDelete}
+                disabled={deleteBusy}
+                className="w-full py-3.5 bg-red-500 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg active:scale-[0.98] disabled:opacity-50 transition-transform"
+              >
+                {deleteBusy ? "Deleting..." : `Yes, Delete ${deleting.driver_name}`}
+              </button>
+              <button
+                onClick={() => setDeleting(null)}
+                disabled={deleteBusy}
+                className={`w-full py-3 ${cardBg} border ${border} rounded-2xl font-black text-xs uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-transform`}
+              >
+                Keep Driver
+              </button>
+            </div>
+          </div>
+        </div></ModalPortal>
       )}
 
       {/* Expected Fares Modal Triggered via Rupee Pill */}

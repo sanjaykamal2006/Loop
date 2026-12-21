@@ -4,9 +4,8 @@ import React from "react";
 import { Send, Check, X, Navigation, Map as MapIcon, ChevronRight, Search, Repeat, MoreHorizontal } from "lucide-react";
 import FastAvatar from "@/components/ui/FastAvatar";
 import { getMapsUrlFromMessage } from "@/lib/utils";
-import type { Message } from "@/lib/types";
 import { useLoop } from "@/lib/LoopContext";
-import { parseReturnTripMessage } from "./chatUtils";
+import { parseReturnTripMessage, chatDayKey, chatDayLabel } from "./chatUtils";
 import type { ChatRoom } from "./useChatRoom";
 
 export interface MessageListProps {
@@ -58,11 +57,11 @@ export function MessageList({ room }: MessageListProps) {
           <button
             onClick={loadMoreMessages}
             disabled={isLoadingMore}
-            className={`text-[11px] font-bold ${
+            className={`min-h-11 text-xs font-bold ${
               isDark
                 ? "text-[#FFC554] bg-[#FFC554]/10 border-[#FFC554]/20 hover:bg-[#FFC554]/20"
                 : "text-[#881337] bg-[#881337]/10 border-[#881337]/25 hover:bg-[#881337]/20"
-            } border px-3 py-1 rounded-full transition-all active:scale-95 disabled:opacity-50`}
+            } border px-4 rounded-full transition-all active:scale-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
           >
             {isLoadingMore ? "Loading older messages..." : "↑ Load older messages"}
           </button>
@@ -84,7 +83,7 @@ export function MessageList({ room }: MessageListProps) {
             <Send size={22} className="opacity-20 -rotate-12" />
           </div>
           <p className={`text-xs font-black ${mutedText} uppercase tracking-widest`}>No messages yet</p>
-          <p className={`text-[10px] ${mutedText} opacity-50 mt-1`}>Be the first to say hi!</p>
+          <p className={`text-[11px] font-medium ${mutedText} mt-1`}>Be the first to say hi!</p>
         </div>
       ) : (
         messages.map((msg, idx) => {
@@ -104,10 +103,21 @@ export function MessageList({ room }: MessageListProps) {
           const senderAvatar = isMe ? profile.avatar_url : msg.profiles?.avatar_url;
           const isSearchActive = Boolean(searchQuery.trim());
           const isMatch = matchingMsgIds.has(msg.id);
+          const showDaySeparator =
+            idx === 0 || chatDayKey(messages[idx - 1].created_at) !== chatDayKey(msg.created_at);
 
           return (
+            <React.Fragment key={msg.id}>
+              {showDaySeparator && (
+                <div className="flex items-center gap-3 py-3" role="separator" aria-label={chatDayLabel(msg.created_at)}>
+                  <span className={`flex-1 border-t ${border}`} aria-hidden="true" />
+                  <span className={`text-[11px] font-bold ${mutedText} shrink-0`}>
+                    {chatDayLabel(msg.created_at)}
+                  </span>
+                  <span className={`flex-1 border-t ${border}`} aria-hidden="true" />
+                </div>
+              )}
             <div
-              key={msg.id}
               className={`flex flex-col ${isMe ? "items-end" : "items-start"} ${showSender ? "mt-4" : "mt-0.5"}`}
             >
               {showSender && (
@@ -126,7 +136,7 @@ export function MessageList({ room }: MessageListProps) {
                       is_student_verified: isMe ? profile.is_student_verified : msg.profiles?.is_student_verified,
                     })
                   }
-                  className={`flex items-center gap-1.5 mb-1 px-1 cursor-pointer hover:opacity-80 active:scale-95 transition-all rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFC554] ${
+                  className={`flex items-center gap-1.5 min-h-11 px-1 -mb-1 cursor-pointer hover:opacity-80 active:scale-95 transition-all rounded-lg focus-visible:outline-2 focus-visible:outline-[#FFC554] ${
                     isMe ? "flex-row-reverse" : ""
                   }`}
                 >
@@ -135,12 +145,11 @@ export function MessageList({ room }: MessageListProps) {
                     name={senderName}
                     sizeClassName="w-4 h-4"
                     roundedClassName="rounded-full"
-                    initialsText={(senderName || "U").substring(0, 1).toUpperCase()}
                     initialsClassName={`text-[8px] font-bold ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}
                     fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"}
                   />
                   <p
-                    className={`text-[10px] font-semibold ${
+                    className={`text-[11px] font-semibold ${
                       isMe ? (isDark ? "text-[#FFC554]" : "text-[#881337]") : mutedText
                     }`}
                   >
@@ -164,23 +173,24 @@ export function MessageList({ room }: MessageListProps) {
                   <button
                     aria-label="Save edited message"
                     onClick={saveEditMessage}
-                    className={`w-7 h-7 rounded-lg ${
+                    className={`w-11 h-11 rounded-lg ${
                       isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
-                    } flex items-center justify-center shrink-0 active:scale-90`}
+                    } flex items-center justify-center shrink-0 active:scale-90 focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
                   >
                     <Check size={13} strokeWidth={3} />
                   </button>
                   <button
                     aria-label="Cancel editing message"
                     onClick={onCancelEdit}
-                    className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0 active:scale-90"
+                    className={`w-11 h-11 rounded-lg ${isDark ? "bg-white/10 text-white" : "bg-black/5 text-zinc-800"} flex items-center justify-center shrink-0 active:scale-90 focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
                   >
                     <X size={13} />
                   </button>
                 </div>
               ) : (
+                <div className={`flex items-center gap-0.5 w-full ${isMe ? "flex-row-reverse" : ""}`}>
                 <div
-                  className={`relative ${isLocationMsg ? "max-w-[94%]" : "max-w-[80%]"} group select-none transition-all duration-150 cursor-pointer ${
+                  className={`relative ${isLocationMsg ? "max-w-[calc(100%-48px)]" : "max-w-[calc(80%-8px)]"} group select-none transition-all duration-150 cursor-pointer ${
                     holdingMsgId === msg.id ? "scale-[0.97] opacity-85" : "active:scale-[0.99]"
                   } ${
                     isSearchActive
@@ -188,7 +198,9 @@ export function MessageList({ room }: MessageListProps) {
                         ? isDark
                           ? "ring-2 ring-[#FFC554] rounded-[20px] shadow-[0_0_12px_rgba(255,197,84,0.35)] scale-[1.01] transition-all"
                           : "ring-2 ring-[#881337] rounded-[20px] shadow-[0_0_12px_rgba(136,19,55,0.25)] scale-[1.01] transition-all"
-                        : "opacity-35 transition-opacity"
+                        : // De-emphasise non-matches by colour, not opacity:
+                          // faded text fails contrast while searching.
+                          "saturate-[0.35] transition-all"
                       : ""
                   }`}
                   onTouchStart={(e) => startHold(msg, e)}
@@ -290,31 +302,34 @@ export function MessageList({ room }: MessageListProps) {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
-                            <h4 className="font-bold text-[13px] tracking-tight text-zinc-900 dark:text-white leading-tight">
-                              Current Location
+                            {/* Theme comes from the app (isDark), not the OS
+                                prefers-color-scheme the dark: variant follows. */}
+                            <h4 className={`font-bold text-[13px] tracking-tight leading-tight ${isDark ? "text-white" : "text-zinc-900"}`}>
+                              Location pin
                             </h4>
-                            <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                              <span>Shared</span>
+                            <div className={`flex items-center px-1.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold shrink-0 ${isDark ? "text-emerald-400" : "text-emerald-800"}`}>
+                              <span>One-time pin</span>
                             </div>
                           </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium mt-0.5 truncate">
-                            Shared by {senderName}
+                          <p className={`text-[11px] font-medium mt-0.5 ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+                            Shared by {senderName} · stays in chat history
                           </p>
                         </div>
                       </div>
 
                       {/* Bottom Action Bar */}
-                      <div className="border-t border-zinc-100 dark:border-white/10 pt-2 mt-2.5 flex items-center justify-between text-zinc-500 dark:text-zinc-400">
+                      <div className={`border-t pt-2 mt-2.5 flex items-center justify-between ${isDark ? "border-white/10 text-zinc-400" : "border-zinc-200 text-zinc-600"}`}>
                         <div className="flex items-center gap-1.5">
-                          <MapIcon size={13} strokeWidth={2.2} className="text-zinc-400 dark:text-zinc-400" />
-                          <span className="text-[10px] font-bold tracking-widest uppercase">OPEN IN MAPS</span>
+                          <MapIcon size={13} strokeWidth={2.2} aria-hidden="true" />
+                          <span className="text-[11px] font-bold tracking-widest uppercase">OPEN IN MAPS</span>
                         </div>
-                        <ChevronRight size={14} strokeWidth={2.5} className="text-zinc-400 dark:text-zinc-500" />
+                        <ChevronRight size={14} strokeWidth={2.5} aria-hidden="true" />
                       </div>
                     </a>
                   )}
-                  {/* Desktop Hover 3-Dots Button */}
+                </div>
+                  {/* Message options: always visible (not hover/long-press
+                      only) with a full 44px touch target beside the bubble. */}
                   {!isOptimistic && (
                     <button
                       type="button"
@@ -323,25 +338,32 @@ export function MessageList({ room }: MessageListProps) {
                         setActionMenuMsg(msg);
                       }}
                       aria-label={`Message options for message from ${senderName}`}
-                      className={`absolute ${
-                        isMe ? "-left-8" : "-right-8"
-                      } top-1/2 -translate-y-1/2 w-6 h-6 rounded-full ${
-                        isDark
-                          ? "bg-white/10 hover:bg-white/20 text-white/80 hover:text-white"
-                          : "bg-black/5 hover:bg-black/10 text-black/70 hover:text-black"
-                      } flex items-center justify-center transition-all opacity-0 pointer-events-none focus:opacity-100 focus:pointer-events-auto focus-visible:outline-2 focus-visible:outline-[#FFC554] md:group-hover:opacity-100 md:group-hover:pointer-events-auto shadow-sm`}
+                      className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#FFC554]"
                     >
-                      <MoreHorizontal size={13} />
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center shadow-sm transition-all ${
+                          isDark
+                            ? "bg-white/10 hover:bg-white/20 text-zinc-200"
+                            : "bg-black/5 hover:bg-black/10 text-zinc-700"
+                        }`}
+                      >
+                        <MoreHorizontal size={14} aria-hidden="true" />
+                      </span>
                     </button>
                   )}
                 </div>
               )}
 
-              <div className="flex items-center gap-1 mt-0.5 px-1">
-                <p className={`text-[9px] ${mutedText} opacity-40`}>{formatTime(msg.created_at)}</p>
-                {msg.edited_at && <p className={`text-[9px] ${mutedText} opacity-30 italic`}>edited</p>}
+              {/* Full-strength muted text at 11px: the old 9px at 40% opacity
+                  failed contrast in every theme. */}
+              <div className="flex items-center gap-1.5 mt-1 px-1">
+                <time dateTime={msg.created_at} className={`text-[11px] font-medium ${mutedText}`}>
+                  {formatTime(msg.created_at)}
+                </time>
+                {msg.edited_at && <span className={`text-[11px] ${mutedText} italic`}>edited</span>}
               </div>
             </div>
+            </React.Fragment>
           );
         })
       )}

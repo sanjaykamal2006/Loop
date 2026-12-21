@@ -389,4 +389,45 @@ describe('HomeView Component', () => {
     expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
     expect(screen.getByText('2/4')).toBeInTheDocument();
   });
+
+  it('card shows date, host, purpose and fare; cab search matches car rides', () => {
+    const loops = [
+      { ...sampleLoops[0], purpose: 'Train', total_fare: 300, creator: { display_name: 'Asha' } },
+      { ...sampleLoops[1], vehicle_type: 'auto' as const },
+    ];
+    mockUseLoop.mockReturnValue({ ...defaultContext, activeLoops: loops, userLoops: [], userJoinedLoops: [] });
+    render(<HomeView />);
+    expect(screen.getByText(/Host: Asha/)).toBeInTheDocument();
+    expect(screen.getByText(/Train/)).toBeInTheDocument();
+    expect(screen.getByText(/₹300 total/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Today|Tomorrow/).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText('Search loops'), { target: { value: 'cab' } });
+    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+    expect(screen.queryByText('Guntur Bus Stand')).not.toBeInTheDocument();
+  });
+
+  it('vehicle, female-only and date filters narrow the feed with a clearable empty state', () => {
+    const tomorrow = new Date(Date.now() + 26 * 3600000);
+    const loops = [
+      sampleLoops[0],
+      { ...sampleLoops[1], vehicle_type: 'auto' as const, departure_time: tomorrow.toISOString(), expires_at: new Date(tomorrow.getTime() + 5 * 3600000).toISOString() },
+    ];
+    mockUseLoop.mockReturnValue({ ...defaultContext, activeLoops: loops });
+    render(<HomeView />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto' }));
+    expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();
+    expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    expect(screen.getByText('No loops found')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
+    expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Female only' }));
+    expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();
+    expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
+  });
+
 });

@@ -13,6 +13,7 @@ import { getLocalTodayStr, buildDepartureDate, formatDepartureFull } from "@/lib
 import { LoopDateTimePicker } from "@/components/loop/LoopDateTimePicker";
 import { LoopCapacityPicker } from "@/components/loop/LoopCapacityPicker";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import {
   ADVANCE_LIMIT_MESSAGE,
   isDepartureBeyondAdvanceLimit,
@@ -46,7 +47,11 @@ export default function EditLoopModal({
   const [travelDate, setTravelDate] = useState("");
   const [limit, setLimit] = useState(loop.participants_limit || 4);
   const [isFemaleOnly, setIsFemaleOnly] = useState(Boolean(loop.is_female_only));
-  const [vehicleType, setVehicleType] = useState<"scooter" | "bike" | "car">(loop.vehicle_type || "bike");
+  // Driver vehicles only here; a pooled ride's preferred vehicle
+  // (auto/car/...) is preserved untouched on save below.
+  const driverVehicle = (v: Loop["vehicle_type"]): "scooter" | "bike" | "car" =>
+    v === "scooter" || v === "car" ? v : "bike";
+  const [vehicleType, setVehicleType] = useState<"scooter" | "bike" | "car">(driverVehicle(loop.vehicle_type));
   const [isSaving, setIsSaving] = useState(false);
   const modalRef = useModalA11y(isOpen, onClose);
 
@@ -61,7 +66,7 @@ export default function EditLoopModal({
       : (loop.participants_limit || 4);
     setLimit(initialLimit);
     setIsFemaleOnly(Boolean(loop.is_female_only));
-    if (loop.vehicle_type) setVehicleType(loop.vehicle_type);
+    if (loop.is_driver_offering) setVehicleType(driverVehicle(loop.vehicle_type));
 
     if (loop.departure_time) {
       const d = new Date(loop.departure_time);
@@ -159,7 +164,9 @@ export default function EditLoopModal({
           departure_time: departure.toISOString(),
           participants_limit: finalLimit,
           is_female_only: isFemaleOnly,
-          vehicle_type: loop.is_driver_offering ? vehicleType : null,
+          // Preserve a pooled ride's preferred vehicle; only a driver
+          // ride's own vehicle is editable here.
+          vehicle_type: loop.is_driver_offering ? vehicleType : (loop.vehicle_type ?? null),
           expires_at: expiresAt.toISOString(),
         })
         .eq("id", loop.id)
@@ -208,7 +215,7 @@ export default function EditLoopModal({
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
+    <ModalPortal><div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"
@@ -364,6 +371,6 @@ export default function EditLoopModal({
           </button>
         </div>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

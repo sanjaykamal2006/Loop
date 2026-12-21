@@ -104,4 +104,31 @@ describe("AppHeader Component", () => {
 
     expect(defaultContext.setTheme).toHaveBeenCalledWith("paper");
   });
+
+  it("settings menu closes via gear toggle, Close button, and Escape", () => {
+    defaultContext.view = "profile";
+    render(<AppHeader />);
+
+    // Gear toggle + aria state
+    const gear = screen.getByLabelText("Open settings menu");
+    expect(gear).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(gear);
+    expect(screen.getByLabelText("Close settings menu")).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+    fireEvent.click(screen.getByLabelText("Close settings menu"));
+    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+
+    // Explicit Close button inside the menu
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    fireEvent.click(screen.getByLabelText("Close settings"));
+    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+
+    // Escape
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    expect(screen.getByRole("menu", { name: /settings/i })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+  });
 });

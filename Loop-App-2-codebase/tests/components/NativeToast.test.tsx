@@ -66,6 +66,18 @@ describe("NativeToast & Toaster Component", () => {
     expect(screen.queryByText("Connecting to ride chat...")).not.toBeInTheDocument();
   });
 
+  it("anchors to the bottom, click-through, instead of covering the screen centre", () => {
+    const { container } = render(<Toaster />);
+    act(() => {
+      toast.success("Ride link copied");
+    });
+    const wrapper = container.firstChild as HTMLElement;
+    expect(wrapper.className).toContain("bottom-0");
+    expect(wrapper.className).toContain("pointer-events-none");
+    expect(wrapper.className).not.toContain("inset-0");
+    expect(wrapper.className).not.toContain("items-center");
+  });
+
   it("ignores empty or falsey toast messages", () => {
     render(<Toaster />);
 

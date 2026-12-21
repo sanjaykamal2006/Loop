@@ -18,7 +18,8 @@ const FOCUSABLE_SELECTOR = [
  * - closes on Escape (when a close handler is supplied)
  * - restores focus to the trigger when it closes
  * - only the top-most modal reacts to keyboard events
- * - locks background scrolling while open
+ * - background scroll locking is owned by ModalPortal (single owner,
+ *   ref-counted for stacked modals)
  */
 export function useModalA11y(open: boolean, onClose?: () => void) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -39,8 +40,6 @@ export function useModalA11y(open: boolean, onClose?: () => void) {
 
     const previouslyFocused =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
 
     const getFocusable = () =>
       Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => {
@@ -119,7 +118,6 @@ export function useModalA11y(open: boolean, onClose?: () => void) {
       document.removeEventListener("focusin", handleFocusIn);
       const stackIndex = modalStack.lastIndexOf(instanceId);
       if (stackIndex >= 0) modalStack.splice(stackIndex, 1);
-      document.body.style.overflow = previousOverflow;
       if (previouslyFocused && document.contains(previouslyFocused)) {
         previouslyFocused.focus({ preventScroll: true });
       }

@@ -82,6 +82,17 @@ function Probe() {
       <span data-testid="terms">{String(ctx.showTermsModal)}</span>
       <span data-testid="search">{String(ctx.isMessageSearchOpen)}</span>
       <button onClick={() => ctx.setView("create")}>view</button>
+      <button onClick={() => ctx.setView("profile")}>go-profile</button>
+      <button onClick={() => ctx.setView("home")}>go-home</button>
+      <button
+        onClick={() => {
+          ctx.setSelectedLoop({ id: "123e4567-e89b-12d3-a456-426614174000" } as Loop);
+          ctx.setView("ride-details");
+        }}
+      >
+        go-ride
+      </button>
+      <button onClick={() => ctx.setView("chat")}>go-chat</button>
       <button onClick={() => ctx.setSelectedLoop({ id: "loop-1" } as Loop)}>select</button>
       <button onClick={() => ctx.setShowTermsModal(true)}>terms</button>
       <button onClick={() => ctx.toggleMessageSearch()}>search</button>
@@ -322,5 +333,136 @@ describe("LoopContext", () => {
     });
     expect(screen.getByTestId("selected").textContent).toBe(RIDE_ID);
     expect(sessionStorage.getItem("loop_pending_ride_id")).toBeNull();
+  });
+
+  it("pushes a per-screen URL on navigation and browser back returns", async () => {
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    fireEvent.click(screen.getByText("go-profile"));
+    expect(screen.getByTestId("view").textContent).toBe("profile");
+    expect(window.location.pathname).toBe("/profile");
+
+    // Tapping the same screen again must not stack a duplicate entry.
+    const lengthAfterProfile = window.history.length;
+    fireEvent.click(screen.getByText("go-profile"));
+    expect(window.history.length).toBe(lengthAfterProfile);
+
+    fireEvent.click(screen.getByText("view"));
+    expect(window.location.pathname).toBe("/create");
+
+    window.history.back();
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("profile");
+    });
+    expect(window.location.pathname).toBe("/profile");
+
+    window.history.back();
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("home");
+    });
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("selecting a ride then navigating in the same tick builds the ride URL", () => {
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    fireEvent.click(screen.getByText("go-ride"));
+    expect(screen.getByTestId("view").textContent).toBe("ride-details");
+    expect(window.location.pathname).toBe(`/ride/${RIDE_ID}`);
+
+    fireEvent.click(screen.getByText("go-chat"));
+    expect(screen.getByTestId("view").textContent).toBe("chat");
+    expect(window.location.pathname).toBe(`/ride/${RIDE_ID}/chat`);
+  });
+
+  it("opens the screen named by a deep link on load", async () => {
+    window.history.replaceState({}, "", "/profile/drivers");
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("trusted-vehicles");
+    });
+    expect(window.location.pathname).toBe("/profile/drivers");
+  });
+
+  it("opens ride chat from a /ride/<uuid>/chat deep link", async () => {
+    window.history.replaceState({}, "", `/ride/${RIDE_ID}/chat`);
+    mockLoopRow({
+      id: RIDE_ID,
+      status: "open",
+      creator_id: "other",
+      departure_time: new Date(Date.now() + 3600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+      is_female_only: false,
+    });
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("chat");
+    });
+    expect(screen.getByTestId("selected").textContent).toBe(RIDE_ID);
+    expect(window.location.pathname).toBe(`/ride/${RIDE_ID}/chat`);
+  });
+
+  it("canonicalizes a legacy /?loop= share link to /ride/<uuid>", async () => {
+    window.history.replaceState({}, "", `/?loop=${RIDE_ID}`);
+    mockLoopRow({
+      id: RIDE_ID,
+      status: "open",
+      creator_id: "other",
+      departure_time: new Date(Date.now() + 3600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+      is_female_only: false,
+    });
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("ride-details");
+    });
+    expect(window.location.pathname).toBe(`/ride/${RIDE_ID}`);
+    expect(window.location.search).toBe("");
+  });
+
+  it("refreshing an in-app archived ride reopens it instead of the invite gate", async () => {
+    window.history.replaceState(
+      { view: "ride-details", rideId: RIDE_ID, inApp: true },
+      "",
+      `/ride/${RIDE_ID}`
+    );
+    mockLoopRow({
+      id: RIDE_ID,
+      status: "cancelled",
+      creator_id: "other",
+      departure_time: new Date(Date.now() - 3600_000).toISOString(),
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+      is_female_only: false,
+    });
+    render(
+      <LoopProvider session={session}>
+        <Probe />
+      </LoopProvider>
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("view").textContent).toBe("ride-details");
+    });
+    expect(mocks.toastInfo).not.toHaveBeenCalled();
   });
 });

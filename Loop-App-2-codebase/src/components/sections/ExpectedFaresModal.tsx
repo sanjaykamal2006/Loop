@@ -9,6 +9,7 @@ import { IndianRupee, X, Plus, MapPin, ArrowRight, Trash2, TrendingUp, ArrowLeft
 import type { ExpectedFare } from "@/lib/types";
 import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon, CarIcon } from "@/components/ui/VehicleIcons";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import {
   EXPECTED_FARE_MAX,
   FARE_BOARD_LIMIT,
@@ -32,6 +33,8 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   const [myFares, setMyFares] = useState<ExpectedFare[]>([]);
   const [boardTruncated, setBoardTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
+  // A failed load must not render as "no fares yet".
+  const [loadFailed, setLoadFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   // Form inputs
@@ -44,6 +47,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
 
   const fetchFares = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       // The community fare board is served by a SECURITY DEFINER RPC: fare
       // rows are owner-only at the table level, and the RPC exposes only the
@@ -90,6 +94,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       }
     } catch (err) {
       logger.error("fetchFares error:", err);
+      setLoadFailed(true);
       toast.error("Failed to load expected fares");
     } finally {
       setLoading(false);
@@ -215,10 +220,10 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
           {isOwner && (
             <button
               onClick={() => handleDeleteFare(f.id)}
-              aria-label="Delete fare"
-              className={`w-7 h-7 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
+              aria-label={`Delete fare to ${f.to_location}`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
             >
-              <Trash2 size={12} />
+              <Trash2 size={14} />
             </button>
           )}
         </div>
@@ -227,13 +232,13 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   };
 
   return (
-    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
-      <div 
+    <ModalPortal><div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] animate-fade-in`}>
+      <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-label="Expected fares"
-        className={`w-full max-w-md max-h-[85vh] ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 flex flex-col relative shadow-2xl overflow-hidden`}
+        className={`w-full max-w-md max-h-[calc(100dvh-2rem)] ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 flex flex-col relative shadow-2xl overflow-hidden`}
       >
         {/* ================= VIEW 1: BROWSE FARES LIST ================= */}
         {viewMode === "list" && (
@@ -248,7 +253,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 </div>
                 <div>
                   <h2 className="text-base font-black uppercase tracking-tight">Expected Fares</h2>
-                  <p className={`text-[10px] font-bold ${mutedText}`}>Campus transport rate guide</p>
+                  <p className={`text-[10px] font-bold ${mutedText}`}>Student-posted fares — not official rates</p>
                 </div>
               </div>
               <button
@@ -286,7 +291,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search route (e.g. Station, Airport)..."
-                    className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
+                    className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-70"
                   />
                 </div>
               </div>
@@ -301,12 +306,36 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             {/* Fares List - Scrollable */}
             <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 pb-2 scrollbar-hide">
               {loading ? (
-                <p className={`text-center text-xs font-bold ${mutedText} py-10`}>Loading expected fares...</p>
-              ) : filteredMyFares.length === 0 && filteredFares.length === 0 ? (
-                <div className="text-center py-10 space-y-1 opacity-60">
-                  <p className="text-xs font-black uppercase tracking-wider">No Expected Fares Yet</p>
-                  <p className={`text-[11px] ${mutedText}`}>Tap the button above to contribute standard campus rates.</p>
+                <p role="status" className={`text-center text-xs font-bold ${mutedText} py-10`}>Loading expected fares...</p>
+              ) : loadFailed ? (
+                <div className="text-center py-10 space-y-2">
+                  <p className="text-xs font-black uppercase tracking-wider">Couldn&apos;t load fares</p>
+                  <p className={`text-[11px] ${mutedText}`}>This is a loading problem, not an empty board. Check your connection and try again.</p>
+                  <button
+                    onClick={() => fetchFares()}
+                    className={`px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 shadow-md ${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}
+                  >
+                    Retry
+                  </button>
                 </div>
+              ) : filteredMyFares.length === 0 && filteredFares.length === 0 ? (
+                searchQuery.trim() ? (
+                  <div className="text-center py-10 space-y-1">
+                    <p className="text-xs font-black uppercase tracking-wider">No fares match &ldquo;{searchQuery.trim()}&rdquo;</p>
+                    <p className={`text-[11px] ${mutedText}`}>Fares exist on the board — try a different route name, or clear the search.</p>
+                    <button
+                      onClick={() => setSearchQuery("")}
+                      className={`text-xs font-bold underline hover:opacity-80 cursor-pointer ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}
+                    >
+                      Clear search
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-center py-10 space-y-1">
+                    <p className="text-xs font-black uppercase tracking-wider">No fares posted yet</p>
+                    <p className={`text-[11px] ${mutedText}`}>Nobody has posted a fare yet. These are student-posted amounts, not official rates — tap the button above to add the first one from your own experience.</p>
+                  </div>
+                )
               ) : (
                 <>
                   {filteredMyFares.length > 0 && (
@@ -337,7 +366,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
 
         {/* ================= VIEW 2: DEDICATED ADD FARE SCREEN ================= */}
         {viewMode === "add" && (
-          <div className="space-y-4">
+          <div className="flex flex-col min-h-0">
             {/* Header with Back button */}
             <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -362,6 +391,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               </button>
             </div>
 
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide space-y-4 py-4">
             {/* Vehicle Type Selection */}
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Vehicle Type</label>
@@ -403,7 +433,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                   maxLength={FARE_LOCATION_MAX_LENGTH}
                   onChange={(e) => setFromLoc(e.target.value)}
                   placeholder="e.g. Campus / Main Gate"
-                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
+                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-70"
                 />
               </div>
             </div>
@@ -418,7 +448,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                   maxLength={FARE_LOCATION_MAX_LENGTH}
                   onChange={(e) => setToLoc(e.target.value)}
                   placeholder="e.g. Railway Station / Airport"
-                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
+                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-70"
                 />
               </div>
             </div>
@@ -435,7 +465,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                   value={fareAmount}
                   onChange={(e) => setFareAmount(e.target.value)}
                   placeholder="e.g. 150 (standard rate)"
-                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-40"
+                  className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-70"
                 />
               </div>
             </div>
@@ -443,9 +473,11 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             <p className={`text-[11px] font-semibold ${mutedText}`}>
               You can keep up to {MAX_EXPECTED_FARES_PER_USER} fare entries — delete an old one to add more.
             </p>
+            </div>
 
-            {/* Action Buttons */}
-            <div className="pt-2 space-y-2">
+            {/* Action Buttons: pinned below the scroll area so Save/Cancel
+                are never clipped by the bottom nav or a short viewport. */}
+            <div className="pt-3 border-t border-white/10 shrink-0 space-y-2">
               <button
                 onClick={handleAddFare}
                 disabled={isSubmitting}
@@ -467,6 +499,6 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
           </div>
         )}
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

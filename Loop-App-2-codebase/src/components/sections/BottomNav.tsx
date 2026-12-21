@@ -7,6 +7,28 @@ import { triggerHaptic } from "@/lib/haptics";
 import { HandDrawnMapPin, HandDrawnPlus } from "@/components/ui/HandDrawnIcons";
 import type { View } from "@/lib/types";
 
+/**
+ * Which tab reads as active for each screen. Detail screens highlight
+ * the tab they were reached from: ride-wants from Home, trusted
+ * drivers / past loops from Profile. Chat and ride-details hide the
+ * nav entirely (see below).
+ */
+export function activeTabForView(view: View): View {
+  switch (view) {
+    case "wants":
+      return "home";
+    case "trusted-vehicles":
+    case "past-loops":
+      return "profile";
+    case "chat":
+      return "chat-list";
+    case "ride-details":
+      return "home";
+    default:
+      return view;
+  }
+}
+
 export default function BottomNav() {
   const { view, setView, theme, profile, setShowGenderSelect, setPendingAction, unreadLoopIds } = useLoop();
   const { isDark, isPaper } = theme;
@@ -14,6 +36,7 @@ export default function BottomNav() {
   if (view === "chat" || view === "ride-details") return null;
 
   const handleNavClick = (v: View) => {
+    if (v === view) return; // already here; don't stack history entries
     triggerHaptic(14);
     if (v === "create") {
       const isProfileComplete = Boolean(
@@ -120,14 +143,9 @@ export default function BottomNav() {
           : "bg-white/90 shadow-[0_-8px_30px_rgba(0,0,0,0.06)]"
       }`}
     >
-      <div className="flex items-center justify-around max-w-md mx-auto">
+      <div className="flex items-center justify-around w-full mx-auto">
         {items.map(({ v, icon, label }) => {
-          const isActive =
-            v === "profile"
-              ? view === "profile" || view === "trusted-vehicles" || view === "past-loops"
-              : v === "home"
-              ? view === "home" || view === "wants"
-              : view === v;
+          const isActive = activeTabForView(view) === v;
 
           return (
             <button
@@ -181,7 +199,7 @@ export default function BottomNav() {
 
               {/* Title Case Label */}
               <span
-                className={`text-[11px] sm:text-xs tracking-tight mt-0.5 transition-colors duration-200 ${
+                className={`text-[11px] sm:text-xs leading-none tracking-tight mt-1 transition-colors duration-200 ${
                   isActive
                     ? isPaper
                       ? "text-[#2A2420] font-black"
@@ -198,16 +216,19 @@ export default function BottomNav() {
                 {label}
               </span>
 
-              {/* Dynamic Active Indicator Pill */}
+              {/* Active indicator pill, in its own reserved slot below
+                  the label (never overlapping the label text). */}
               <span
-                className={`h-0.5 rounded-full mt-0.5 transition-all duration-300 ${
+                aria-hidden="true"
+                data-active-indicator={isActive ? "true" : undefined}
+                className={`h-1 w-4 rounded-full mt-1.5 transition-opacity duration-300 ${
                   isActive
                     ? isPaper
-                      ? "w-3.5 bg-[#FFC554] opacity-100 shadow-[0_0_4px_#FFC554]"
+                      ? "bg-[#FFC554] opacity-100 shadow-[0_0_4px_#FFC554]"
                       : isDark
-                      ? "w-3.5 bg-[#FFC554] opacity-100 shadow-[0_0_6px_#FFC554]"
-                      : "w-3.5 bg-[#881337] opacity-100 shadow-[0_0_6px_rgba(136,19,55,0.5)]"
-                    : "w-0 opacity-0"
+                      ? "bg-[#FFC554] opacity-100 shadow-[0_0_6px_#FFC554]"
+                      : "bg-[#881337] opacity-100 shadow-[0_0_6px_rgba(136,19,55,0.5)]"
+                    : "bg-transparent opacity-0"
                 }`}
               />
             </button>

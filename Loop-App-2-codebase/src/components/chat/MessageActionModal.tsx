@@ -7,6 +7,7 @@ import { getMapsUrlFromMessage } from "@/lib/utils";
 import type { Message } from "@/lib/types";
 import { parseReturnTripMessage } from "./chatUtils";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import ModalPortal from "@/components/ui/ModalPortal";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
 
 interface MessageActionModalProps {
@@ -44,7 +45,7 @@ export function MessageActionModal({
   if (!actionMenuMsg) return null;
 
   return (
-    <div
+    <ModalPortal><div
       className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 ${modalBackdropClass(isDark, isPaper)} animate-fade-in`}
       onClick={onClose}
     >
@@ -77,7 +78,7 @@ export function MessageActionModal({
             >
               {actionMenuMsg.user_id === sessionUserId ? "You" : actionMenuMsg.profiles?.display_name || "Member"}
             </span>
-            <span className={`text-[9px] ${mutedText}`}>{formatTime(actionMenuMsg.created_at)}</span>
+            <span className={`text-[11px] font-medium ${mutedText}`}>{formatTime(actionMenuMsg.created_at)}</span>
           </div>
           <p className={`text-xs font-medium line-clamp-3 break-words ${text} opacity-90`}>
             {parseReturnTripMessage(actionMenuMsg.content).displayText}
@@ -109,7 +110,7 @@ export function MessageActionModal({
                 </div>
                 <div className="text-left">
                   <p className="text-xs font-bold leading-tight">Edit Message</p>
-                  <p className={`text-[10px] ${mutedText}`}>Update your message text</p>
+                  <p className={`text-[11px] ${mutedText}`}>Update your message text</p>
                 </div>
               </button>
             )}
@@ -128,12 +129,12 @@ export function MessageActionModal({
               isDark ? "bg-white/5 hover:bg-white/10 text-white" : "bg-black/5 hover:bg-black/10 text-zinc-900"
             }`}
           >
-            <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+            <div className={`w-8 h-8 rounded-xl bg-blue-500/15 ${isDark ? "text-blue-400" : "text-blue-800"} flex items-center justify-center shrink-0`}>
               <Copy size={15} strokeWidth={2.5} />
             </div>
             <div className="text-left">
               <p className="text-xs font-bold leading-tight">Copy Text</p>
-              <p className={`text-[10px] ${mutedText}`}>Copy message to clipboard</p>
+              <p className={`text-[11px] ${mutedText}`}>Copy message to clipboard</p>
             </div>
           </button>
 
@@ -145,17 +146,19 @@ export function MessageActionModal({
                 onClose();
                 onDeleteMessage(targetId);
               }}
-              className="w-full h-12 px-4 rounded-2xl flex items-center gap-3 transition-all active:scale-[0.98] bg-red-500/10 hover:bg-red-500/15 text-red-400 border border-red-500/20"
+              className={`w-full h-12 px-4 rounded-2xl flex items-center gap-3 transition-all active:scale-[0.98] bg-red-500/10 hover:bg-red-500/15 border border-red-500/20 ${isDark ? "text-red-300" : "text-red-800"}`}
             >
-              <div className="w-8 h-8 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+              <div className={`w-8 h-8 rounded-xl bg-red-500/20 ${isDark ? "text-red-300" : "text-red-800"} flex items-center justify-center shrink-0`}>
                 <Trash2 size={15} strokeWidth={2.5} />
               </div>
               <div className="text-left">
-                <p className="text-xs font-bold leading-tight text-red-400">Delete Message</p>
-                <p className="text-[10px] text-red-400/70">
-                  {actionMenuMsg.user_id === sessionUserId
-                    ? "Permanently remove this message"
-                    : "Remove message as ride host"}
+                <p className="text-xs font-bold leading-tight">Delete Message</p>
+                <p className="text-[11px]">
+                  {getMapsUrlFromMessage(actionMenuMsg.content)
+                    ? "Remove this location pin from the chat"
+                    : actionMenuMsg.user_id === sessionUserId
+                      ? "Permanently remove this message"
+                      : "Remove message as ride host"}
                 </p>
               </div>
             </button>
@@ -172,6 +175,6 @@ export function MessageActionModal({
           Cancel
         </button>
       </div>
-    </div>
+    </div></ModalPortal>
   );
 }

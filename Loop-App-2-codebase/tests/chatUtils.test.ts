@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { parseReturnTripMessage, playNotificationChime } from "@/components/chat/chatUtils";
+import { parseReturnTripMessage, playNotificationChime, chatDayKey, chatDayLabel } from "@/components/chat/chatUtils";
 
 describe("parseReturnTripMessage", () => {
   it("treats a normal message as non-return", () => {
@@ -109,5 +109,26 @@ describe("playNotificationChime", () => {
     expect(gainConnect).toHaveBeenCalledWith(context.destination);
     expect(start).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("chat day separators", () => {
+  const now = new Date(2026, 11, 21, 14, 0, 0); // local time
+
+  it("keys by local calendar day", () => {
+    expect(chatDayKey(new Date(2026, 11, 21, 23, 59).toISOString())).toBe("2026-12-21");
+    expect(chatDayKey("not-a-date")).toBe("");
+  });
+
+  it("labels today and yesterday plainly", () => {
+    expect(chatDayLabel(new Date(2026, 11, 21, 9, 0).toISOString(), now)).toBe("Today");
+    expect(chatDayLabel(new Date(2026, 11, 20, 23, 0).toISOString(), now)).toBe("Yesterday");
+  });
+
+  it("labels older days with weekday and date, year only when needed", () => {
+    expect(chatDayLabel(new Date(2026, 11, 18, 9, 0).toISOString(), now)).toMatch(/18 Dec/);
+    expect(chatDayLabel(new Date(2026, 11, 18, 9, 0).toISOString(), now)).not.toMatch(/2026/);
+    expect(chatDayLabel(new Date(2025, 11, 18, 9, 0).toISOString(), now)).toMatch(/2025/);
+    expect(chatDayLabel("junk", now)).toBe("");
   });
 });

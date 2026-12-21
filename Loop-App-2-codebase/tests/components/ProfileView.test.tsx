@@ -84,6 +84,8 @@ const defaultContext = {
     avatar_url: null,
   },
   updateProfile: vi.fn().mockResolvedValue(true),
+  activeLoops: [] as any[],
+  userJoinedLoops: [] as string[],
   handleSignOut: vi.fn(),
   setView: vi.fn(),
   toggleTheme: vi.fn(),
@@ -106,13 +108,21 @@ describe('ProfileView Component', () => {
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
-  it('renders user details, student tag, email, and WhatsApp info', () => {
+  it('renders user details, student tag, email, and grouped phone', () => {
     render(<ProfileView />);
 
     expect(screen.getByText('Sanjay Kamal S')).toBeInTheDocument();
     expect(screen.getByText('24MIC7130')).toBeInTheDocument();
     expect(screen.getByText('sanjay.24mic7130@vitapstudent.ac.in')).toBeInTheDocument();
-    expect(screen.getByText('+91 9876543210')).toBeInTheDocument();
+    expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
+    // Badge has no literal quotes; avatar initials match the name
+    // (Sanjay Kamal S -> SS), not the first two letters of one word.
+    expect(screen.getByText('Institutional email')).toBeInTheDocument();
+    expect(screen.queryByText('"Institutional email"')).not.toBeInTheDocument();
+    expect(screen.getByText('SS')).toBeInTheDocument();
+    // Export row with honest scope copy.
+    expect(screen.getByRole('button', { name: /download my data/i })).toBeInTheDocument();
+    expect(screen.getByText(/Other people's data, reactions and push-notification\s+keys are not included/i)).toBeInTheDocument();
     expect(screen.getByText('CS Student')).toBeInTheDocument();
   });
 
@@ -214,6 +224,56 @@ describe('ProfileView Component', () => {
       });
       expect(profileMocks.storageRemove).toHaveBeenCalledWith(['user-1-111.webp']);
     });
+  });
+
+  it('hides the read-only details card while editing (no duplicate block)', () => {
+    render(<ProfileView />);
+    expect(screen.getByRole('button', { name: 'Female' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /edit profile/i }));
+    expect(screen.getByText('Edit Details')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Female' })).not.toBeInTheDocument();
+    expect(screen.queryByText('+91 98765 43210')).not.toBeInTheDocument();
+  });
+
+  it('locks gender while in an active female-only ride', () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      profile: { ...defaultContext.profile, gender: 'female' },
+      activeLoops: [
+        {
+          id: 'loop-1',
+          creator_id: 'someone-else',
+          is_female_only: true,
+          status: 'open',
+        },
+      ],
+      userJoinedLoops: ['loop-1'],
+    });
+    render(<ProfileView />);
+
+    const maleBtn = screen.getByRole('button', { name: 'Male' });
+    expect(maleBtn).toBeDisabled();
+    expect(screen.getByText(/Locked while you're in an active female-only ride/i)).toBeInTheDocument();
+    fireEvent.click(maleBtn);
+    expect(defaultContext.updateProfile).not.toHaveBeenCalledWith({ gender: 'male' });
+  });
+
+  it('gender stays editable when the female-only ride is not joined/active', () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      profile: { ...defaultContext.profile, gender: 'female' },
+      activeLoops: [
+        {
+          id: 'loop-1',
+          creator_id: 'someone-else',
+          is_female_only: true,
+          status: 'open',
+        },
+      ],
+      userJoinedLoops: [],
+    });
+    render(<ProfileView />);
+    expect(screen.getByRole('button', { name: 'Male' })).not.toBeDisabled();
   });
 
   it('toggle-off failure keeps notifications ON instead of lying', async () => {

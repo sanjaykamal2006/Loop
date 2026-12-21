@@ -11,6 +11,12 @@ import {
   mergeLoopPages,
   mergeSearchResults,
   sanitizeSearchTerm,
+  applyLoopFilters,
+  canonicalVehicleType,
+  loopMatchesSearchQuery,
+  purposeLabel,
+  vehicleLabel,
+  EMPTY_LOOP_FILTERS,
 } from "@/lib/loopFeed";
 import type { Loop } from "@/lib/types";
 
@@ -139,5 +145,62 @@ describe("liveness filtering for cache and search snapshots", () => {
     expect(merged.map((l) => l.id)).toEqual(["a", "b"]);
     expect(merged[0].destination).toBe("New Dest");
     expect(merged[0].member_count).toBe(3);
+  });
+});
+
+
+describe("vehicle synonyms, search matching and filters", () => {
+  const t = new Date(Date.now() + 3600000).toISOString();
+  const carRide = loop("car1", t, {
+    destination: "Vijayawada Railway Station",
+    start_point: "Campus Gate",
+    vehicle_type: "car",
+    purpose: "Train",
+    total_fare: 300,
+  } as Partial<Loop>);
+  const autoRide = loop("auto1", t, {
+    destination: "Guntur",
+    start_point: "Campus Gate",
+    vehicle_type: "auto",
+    is_female_only: true,
+  } as Partial<Loop>);
+
+  it("expands cab/taxi to car and rickshaw to auto for server search", () => {
+    expect(expandSearchTerms("cab")).toContain("car");
+    expect(expandSearchTerms("taxi")).toContain("car");
+    expect(expandSearchTerms("rickshaw")).toContain("auto");
+    expect(expandSearchTerms("car")).toContain("cab");
+  });
+
+  it("canonicalizes legacy vehicle values", () => {
+    expect(canonicalVehicleType("cab")).toBe("car");
+    expect(canonicalVehicleType("share_auto")).toBe("auto");
+    expect(canonicalVehicleType(null)).toBeNull();
+    expect(vehicleLabel("cab")).toBe("Car / Cab");
+    expect(purposeLabel("return")).toBe("Return ride");
+    expect(purposeLabel("general")).toBeNull();
+    expect(purposeLabel("Exam")).toBe("Exam");
+  });
+
+  it("local search: cab matches car ride, not auto ride; multi-token works", () => {
+    expect(loopMatchesSearchQuery(carRide, "cab")).toBe(true);
+    expect(loopMatchesSearchQuery(autoRide, "cab")).toBe(false);
+    expect(loopMatchesSearchQuery(autoRide, "rickshaw")).toBe(true);
+    expect(loopMatchesSearchQuery(carRide, "cab station")).toBe(true);
+    expect(loopMatchesSearchQuery(carRide, "train")).toBe(true);
+    expect(loopMatchesSearchQuery(autoRide, "female")).toBe(true);
+    expect(loopMatchesSearchQuery(carRide, "female")).toBe(false);
+  });
+
+  it("filters by vehicle, female-only and date; unset vehicle never matches", () => {
+    const noVehicle = loop("nv", t, { destination: "X" } as Partial<Loop>);
+    const all = [carRide, autoRide, noVehicle];
+    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, vehicle: "car" }).map((l) => l.id)).toEqual(["car1"]);
+    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, femaleOnly: true }).map((l) => l.id)).toEqual(["auto1"]);
+    const d = new Date(t);
+    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, date: dateStr })).toHaveLength(3);
+    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, date: "2999-01-01" })).toHaveLength(0);
+    expect(applyLoopFilters(all, EMPTY_LOOP_FILTERS)).toBe(all);
   });
 });

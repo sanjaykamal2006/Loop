@@ -89,6 +89,15 @@ export function formatDepartDateLabel(dateStr: string): string {
   return `${days[target.getDay()]}, ${months[target.getMonth()]} ${target.getDate()}`;
 }
 
+/** '2026-12-22' -> '22/12/2026' (dd/mm/yyyy, Indian convention). */
+export function formatDateDdMmYyyy(dateStr: string): string {
+  if (!dateStr) return "";
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return dateStr;
+  const [y, m, d] = parts;
+  return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+}
+
 /** '18:05' | '18:05:00' -> '6:05 PM' */
 export function formatTimeLabel(timeStr: string | null | undefined): string {
   if (!timeStr) return "";
@@ -278,15 +287,17 @@ export default function RideWantsView() {
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
-              placeholder="Where to?"
+              placeholder="Where to? (e.g. Vijayawada Station)"
               aria-label="Destination"
-              className="flex-1 bg-transparent text-sm font-semibold outline-none placeholder:text-zinc-500 placeholder:font-normal"
+              className={`flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-medium ${
+                isPaper ? "placeholder:text-[#5C554B]" : isDark ? "placeholder:text-zinc-400" : "placeholder:text-zinc-600"
+              }`}
             />
           </div>
 
           {/* Travel Date — Android default date picker via native input */}
           <div className="space-y-1.5">
-            <label className={`text-[10px] font-bold uppercase tracking-wider ${mutedText}`}>Travel Date</label>
+            <label className={`text-[10px] font-bold uppercase tracking-wider ${mutedText}`}>Travel Date (required)</label>
             <div
               onClick={() => openNativePicker(dateRef.current)}
               className={`relative w-full h-14 ${cardBg} ${
@@ -297,7 +308,9 @@ export default function RideWantsView() {
             >
               <Calendar size={18} className={isPaper ? "text-[#2A2420] shrink-0" : isDark ? "text-[#FFC554] shrink-0" : "text-[#881337] shrink-0"} />
               <span className="flex-1 text-sm font-bold pointer-events-none" aria-hidden="true">
-                {selectedDate ? formatDepartDateLabel(selectedDate) || selectedDate : "Pick a date"}
+                {selectedDate
+                  ? `${formatDepartDateLabel(selectedDate)} · ${formatDateDdMmYyyy(selectedDate)}`
+                  : "Pick a date (dd/mm/yyyy)"}
               </span>
               <ChevronDown size={16} className="opacity-60 shrink-0 pointer-events-none" aria-hidden="true" />
               <input
@@ -314,7 +327,8 @@ export default function RideWantsView() {
                   if (e.key !== "Tab" && e.key !== "Escape" && e.key !== "Enter") e.preventDefault();
                 }}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                aria-label="Travel date"
+                aria-label="Travel date (required, dd/mm/yyyy)"
+                aria-required="true"
                 style={{ colorScheme: isDark ? "dark" : "light" }}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
               />
@@ -365,15 +379,30 @@ export default function RideWantsView() {
             aria-label="Optional note"
             className={`w-full h-11 ${cardBg} ${
               isPaper ? "border-2 border-[#2A2420] text-[#2A2420]" : `border ${border}`
-            } rounded-2xl px-3.5 text-xs font-medium outline-none placeholder:text-zinc-500 ${
+            } rounded-2xl px-3.5 text-xs font-medium outline-none ${
+              isPaper ? "placeholder:text-[#5C554B]" : isDark ? "placeholder:text-zinc-400" : "placeholder:text-zinc-600"
+            } ${
               isPaper ? "focus:ring-1 focus:ring-[#FFC554]" : isDark ? "focus:border-[#FFC554]/80" : "focus:border-[#881337]/80"
             } transition-all`}
           />
+
+          {/* Say what is missing before the disabled button, instead of
+              leaving a greyed-out button unexplained. */}
+          {!submitting && (!destination.trim() || !selectedDate) && (
+            <p id="post-want-hint" role="status" className={`text-[11px] font-bold ${mutedText}`}>
+              {!destination.trim() && !selectedDate
+                ? "Add a destination and pick a travel date to post."
+                : !destination.trim()
+                ? "Add a destination to post."
+                : "Pick a travel date to post — the date is required."}
+            </p>
+          )}
 
           {/* Submit Signal Button */}
           <button
             type="submit"
             disabled={submitting || !destination.trim() || !selectedDate}
+            aria-describedby={!destination.trim() || !selectedDate ? "post-want-hint" : undefined}
             data-testid="post-want-btn"
             className={`w-full h-12 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
               submitting || !destination.trim() || !selectedDate
@@ -409,16 +438,20 @@ export default function RideWantsView() {
           Showing the 20 most-wanted routes; your own posts always show.
         </p>
 
-        {/* Loading Skeletons */}
+        {/* Loading: labelled, not blank skeletons */}
         {loading && wants.length === 0 && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5" aria-busy="true">
+            <p role="status" className={`text-center text-sm font-bold ${mutedText} py-2`}>
+              Loading the co-traveller board...
+            </p>
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
+                aria-hidden="true"
                 className={`p-4 ${cardBg} border ${border} rounded-[24px] animate-pulse space-y-2`}
               >
-                <div className="h-4 w-32 bg-white/10 rounded-md" />
-                <div className="h-3 w-48 bg-white/5 rounded-md" />
+                <div className={`h-4 w-32 rounded-md ${isPaper ? "bg-[#2A2420]/15" : isDark ? "bg-white/10" : "bg-black/10"}`} />
+                <div className={`h-3 w-48 rounded-md ${isPaper ? "bg-[#2A2420]/10" : isDark ? "bg-white/5" : "bg-black/5"}`} />
               </div>
             ))}
           </div>
@@ -491,9 +524,11 @@ export default function RideWantsView() {
 
                 {/* Destination · when · how many */}
                 <div className="flex-1 min-w-0">
+                  {/* Destination is plain text, not a link: inherit the
+                      card text colour, no underline/accent, not tappable. */}
                   <FitSingleLine
                     baseSize={17}
-                    className="font-black"
+                    className="font-black no-underline cursor-default"
                   >
                     {displayDest}
                   </FitSingleLine>

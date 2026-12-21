@@ -15,6 +15,8 @@ interface RouteSelectorCardProps {
   border: string;
   isDark: boolean;
   isPaper?: boolean;
+  startError?: string;
+  destError?: string;
 }
 
 export default function RouteSelectorCard({
@@ -27,6 +29,8 @@ export default function RouteSelectorCard({
   border,
   isDark,
   isPaper = false,
+  startError,
+  destError,
 }: RouteSelectorCardProps) {
   return (
     <div
@@ -34,10 +38,10 @@ export default function RouteSelectorCard({
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
           : `border ${border} shadow-sm`
-      } rounded-[24px] overflow-hidden`}
+      } rounded-[24px] overflow-hidden ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
     >
       {/* Row 1: Starting Point */}
-      <div className="relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5">
+      <div data-create-field="start" className={`relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5 ${startError ? "bg-red-500/[0.07]" : ""}`}>
         <div
           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
             isPaper
@@ -58,6 +62,9 @@ export default function RouteSelectorCard({
             Starting Point
           </label>
           <input
+            aria-label="Starting point"
+            aria-invalid={Boolean(startError)}
+            aria-describedby={startError ? "create-start-error" : undefined}
             value={startPoint}
             onChange={(e) => setStartPoint(e.target.value)}
             onBlur={() => setStartPoint(formatLocation(startPoint))}
@@ -70,6 +77,7 @@ export default function RouteSelectorCard({
                 : "text-zinc-900 placeholder:text-stone-500"
             }`}
           />
+          {startError && <p id="create-start-error" role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{startError}</p>}
         </div>
       </div>
 
@@ -98,7 +106,7 @@ export default function RouteSelectorCard({
       </div>
 
       {/* Row 2: Destination */}
-      <div className="relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5">
+      <div data-create-field="dest" className={`relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5 ${destError ? "bg-red-500/[0.07]" : ""}`}>
         <div
           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 relative ${
             isPaper
@@ -126,6 +134,9 @@ export default function RouteSelectorCard({
             Destination
           </label>
           <input
+            aria-label="Destination"
+            aria-invalid={Boolean(destError)}
+            aria-describedby={destError ? "create-dest-error" : undefined}
             value={dest}
             onChange={(e) => setDest(e.target.value)}
             onBlur={() => setDest(formatLocation(dest))}
@@ -138,6 +149,7 @@ export default function RouteSelectorCard({
                 : "text-zinc-900 placeholder:text-stone-500"
             }`}
           />
+          {destError && <p id="create-dest-error" role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{destError}</p>}
         </div>
       </div>
     </div>

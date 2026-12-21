@@ -74,6 +74,8 @@ migration to production:
 
 Do not run the contract suite against the production database; it is read-only but still unnecessary.
 
+`20261122_shared_driver_phone.sql` is coupled to its app release: it replaces the shared-directory plate with the driver phone number and changes the `add_shared_trusted_driver` argument name, so the old app breaks against the new schema and the new app breaks against the old schema — there is no compatibility window in either direction. Apply the migration and deploy the matching app in the same release, migration first; only the shared directory errors between the two steps.
+
 ### Shared Rate Limiter
 
 Migration: `supabase/migrations/20261022_shared_rate_limits.sql`
@@ -158,7 +160,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (46 migrations in the repo, latest `20261121` at 559+ lines; verify the production ledger matches before quoting 46 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (48 migrations in the repo, latest `20261124` at 61 lines; verify the production ledger matches before quoting 48 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?

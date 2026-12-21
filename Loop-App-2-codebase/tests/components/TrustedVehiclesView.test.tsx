@@ -165,19 +165,55 @@ describe("TrustedVehiclesView", () => {
     expect(await screen.findByText("Kiran")).toBeInTheDocument();
   });
 
-  it("deletes an owned vehicle but hides delete on other users' entries", async () => {
+  it("labelled Delete asks for confirmation before deleting an owned driver", async () => {
     const { toast } = await import("@/components/ui/NativeToast");
     fetchedVehicles = [ownVehicle];
     render(<TrustedVehiclesView />);
     await screen.findByText("Raju");
 
-    expect(screen.queryByLabelText("Delete trusted vehicle")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Delete trusted vehicle"));
+    // Visible text label, not a bare X.
+    const deleteBtn = screen.getByLabelText("Delete Raju from your drivers");
+    expect(deleteBtn).toHaveTextContent("Delete");
 
+    // Cancelling the confirmation deletes nothing.
+    fireEvent.click(deleteBtn);
+    expect(await screen.findByRole("dialog", { name: "Delete Raju" })).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Keep Driver"));
+    expect(interactions.deleteCalls).toEqual([]);
+    expect(screen.getByText("Raju")).toBeInTheDocument();
+
+    // Confirming deletes.
+    fireEvent.click(screen.getByLabelText("Delete Raju from your drivers"));
+    fireEvent.click(await screen.findByText("Yes, Delete Raju"));
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("Removed");
+      expect(toast.success).toHaveBeenCalledWith("Driver removed from your list");
     });
     expect(interactions.deleteCalls).toEqual(["v-1"]);
+    expect(screen.queryByText("Raju")).not.toBeInTheDocument();
+  });
+
+  it("hides delete on other users' entries", async () => {
+    fetchedVehicles = [otherVehicle];
+    render(<TrustedVehiclesView />);
+    await screen.findByText("Laxmi");
+    expect(screen.queryByLabelText(/Delete Laxmi/)).not.toBeInTheDocument();
+  });
+
+  it("cab filter chip matches cab drivers and chips wrap instead of clipping", async () => {
+    fetchedVehicles = [
+      ownVehicle,
+      { ...ownVehicle, id: "v-3", driver_name: "Cab Kumar", vehicle_type: "cab", phone_number: "9000000001" },
+    ];
+    render(<TrustedVehiclesView />);
+    await screen.findByText("Raju");
+    expect(screen.getByText("Cab Kumar")).toBeInTheDocument();
+
+    const group = screen.getByRole("group", { name: "Filter drivers by vehicle type" });
+    expect(group.className).toContain("flex-wrap");
+    expect(group.className).not.toContain("overflow-x-auto");
+
+    fireEvent.click(within(group).getByRole("button", { name: /Cab/ }));
+    expect(screen.getByText("Cab Kumar")).toBeInTheDocument();
     expect(screen.queryByText("Raju")).not.toBeInTheDocument();
   });
 

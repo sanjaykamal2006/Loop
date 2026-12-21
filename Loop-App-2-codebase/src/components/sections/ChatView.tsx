@@ -132,9 +132,11 @@ export default function ChatView() {
         currentProfile={profile}
         avatarErrors={avatarErrors}
         isDark={isDark}
+        isPaper={isPaper}
         border={border}
         cardBg={cardBg}
         mutedText={mutedText}
+        text={text}
         onSelectUser={setSelectedUser}
         onViewRideDetails={() => setView("ride-details")}
         onTriggerSos={triggerSos}

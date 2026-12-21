@@ -165,17 +165,22 @@ export function RideActionButtons({
         <span>{emergencyContactsCount === 0 ? "Setup Emergency Contact (Required for SOS)" : "Emergency SOS"}</span>
       </button>
 
-      {/* Delete Loop (Host only) */}
+      {/* Cancel Ride (host only; server re-verifies host on submit and
+          joined members get a push notification) */}
       {isCreator && (
         showDeleteConfirm ? (
-          <div className="flex gap-2 animate-fade-in">
+          <div className="space-y-2 animate-fade-in" role="alertdialog" aria-label="Confirm cancel ride">
+            <p className={`text-[11px] font-bold text-center px-2 ${isDark ? "text-zinc-300" : "text-stone-700"}`}>
+              Cancel this ride for everyone? Joined members will be notified. This can&apos;t be undone.
+            </p>
+          <div className="flex gap-2">
             <button
               type="button"
               onClick={() => setShowDeleteConfirm(false)}
               disabled={isDeleting}
               className={`flex-1 py-3 ${cardBg} border ${border} rounded-[20px] text-xs font-bold text-zinc-400 active:scale-[0.98] disabled:opacity-50 cursor-pointer`}
             >
-              Cancel
+              Keep ride
             </button>
             <button
               type="button"
@@ -184,8 +189,9 @@ export function RideActionButtons({
               className="flex-1 py-3 bg-red-500 hover:bg-red-600 text-white font-black text-[10px] uppercase tracking-[0.15em] rounded-[20px] active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-md disabled:opacity-50 cursor-pointer"
             >
               <Trash2 size={13} strokeWidth={2.5} className={isDeleting ? "animate-spin" : ""} />
-              {isDeleting ? "Deleting..." : "Confirm Delete"}
+              {isDeleting ? "Cancelling..." : "Yes, cancel ride"}
             </button>
+          </div>
           </div>
         ) : (
           <button
@@ -195,7 +201,7 @@ export function RideActionButtons({
             className={`w-full py-3 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-red-400" : "text-red-700"} hover:text-red-500 font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer`}
           >
             <Trash2 size={13} strokeWidth={2.5} />
-            Delete Loop
+            Cancel Ride
           </button>
         )
       )}

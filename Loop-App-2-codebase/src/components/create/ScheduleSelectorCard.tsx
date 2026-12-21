@@ -21,6 +21,8 @@ interface ScheduleSelectorCardProps {
   border: string;
   isDark: boolean;
   isPaper?: boolean;
+  dateError?: string;
+  timeError?: string;
 }
 
 export default function ScheduleSelectorCard({
@@ -38,6 +40,8 @@ export default function ScheduleSelectorCard({
   border,
   isDark,
   isPaper = false,
+  dateError,
+  timeError,
 }: ScheduleSelectorCardProps) {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
@@ -80,7 +84,7 @@ export default function ScheduleSelectorCard({
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
           : `border ${border} shadow-sm`
-      } rounded-[22px] overflow-hidden grid grid-cols-2 ${
+      } rounded-[22px] overflow-hidden grid grid-cols-2 ${dateError || timeError ? "ring-2 ring-red-500/70" : ""} ${
         isPaper
           ? "divide-x-2 divide-[#2A2420]"
           : isDark
@@ -90,8 +94,9 @@ export default function ScheduleSelectorCard({
     >
       {/* Date Column */}
       <div
+        data-create-field="date"
         onClick={handleOpenDatePicker}
-        className="relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors"
+        className={`relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${dateError ? "bg-red-500/[0.07]" : ""}`}
       >
         <div className="flex items-center gap-2">
           <Calendar
@@ -138,10 +143,12 @@ export default function ScheduleSelectorCard({
             {travelDate ? formatJourneyDate(travelDate) : "Select Date"}
           </p>
         </div>
+        {dateError && <p role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{dateError}</p>}
         <input
           ref={dateInputRef}
           type="date"
           aria-label="Travel date"
+          aria-invalid={Boolean(dateError)}
           min={todayStr}
           max={getMaxTravelDateStr()}
           value={travelDate}
@@ -160,8 +167,9 @@ export default function ScheduleSelectorCard({
 
       {/* Time Column */}
       <div
+        data-create-field="time"
         onClick={handleOpenTimePicker}
-        className="relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors"
+        className={`relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${timeError ? "bg-red-500/[0.07]" : ""}`}
       >
         <div className="flex items-center gap-2">
           <Clock
@@ -217,10 +225,12 @@ export default function ScheduleSelectorCard({
             </p>
           )}
         </div>
+        {timeError && <p role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{timeError}</p>}
         <input
           ref={timeInputRef}
           type="time"
           aria-label="Departure time"
+          aria-invalid={Boolean(timeError)}
           value={rawTime24}
           onChange={onTimeChange}
           onClick={(e) => {

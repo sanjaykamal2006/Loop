@@ -193,6 +193,11 @@ describe("MessageList", () => {
     const link = screen.getByText(/open in maps/i).closest("a") as HTMLAnchorElement;
     expect(link.href).toContain("maps.google.com");
     expect(screen.getByText(/shared by alex/i)).toBeInTheDocument();
+    // A pin is one-time and permanent in history — never "current"/live.
+    expect(screen.getByText("Location pin")).toBeInTheDocument();
+    expect(screen.getByText("One-time pin")).toBeInTheDocument();
+    expect(screen.getByText(/stays in chat history/i)).toBeInTheDocument();
+    expect(screen.queryByText(/current location/i)).not.toBeInTheDocument();
   });
 
   it("drives the inline edit box: save on Enter, cancel on Escape", () => {
@@ -266,12 +271,56 @@ describe("MessageList", () => {
     const matched = screen.getByText("matched phrase").closest(".relative") as HTMLElement;
     const other = screen.getByText("other text").closest(".relative") as HTMLElement;
     expect(matched.className).toContain("ring-2");
-    expect(other.className).toContain("opacity-35");
+    expect(other.className).toContain("saturate-[0.35]");
+    expect(other.className).not.toContain("opacity-35");
   });
 
   it("shows the no-search-hit state", () => {
     render(<MessageList room={makeRoom({ searchQuery: "zzz", matchingMsgIds: new Set() })} />);
     expect(screen.getByText("No messages found")).toBeInTheDocument();
     expect(screen.getByText("No message matches “zzz”")).toBeInTheDocument();
+  });
+});
+
+describe("MessageList readability fixes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseLoop.mockReturnValue(baseContext);
+  });
+
+  it("options button is always visible with a 44px touch target", () => {
+    render(<MessageList room={makeRoom({ messages: [msg("m-1", "user-2", "hey")] })} />);
+    const btn = screen.getByLabelText(/message options/i);
+    expect(btn.className).toContain("w-11");
+    expect(btn.className).toContain("h-11");
+    expect(btn.className).not.toContain("opacity-0");
+    expect(btn.className).not.toContain("pointer-events-none");
+  });
+
+  it("timestamps are 11px full-strength muted text, not faded 9px", () => {
+    render(<MessageList room={makeRoom({ messages: [msg("m-1", "user-1", "hi")] })} />);
+    const ts = screen.getByText("10:15 AM");
+    expect(ts.tagName).toBe("TIME");
+    expect(ts.className).toContain("text-[11px]");
+    expect(ts.className).not.toContain("opacity-40");
+  });
+
+  it("inserts a date separator when the calendar day changes", () => {
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    render(
+      <MessageList
+        room={makeRoom({
+          messages: [
+            msg("m-1", "user-2", "older", { createdAt: yesterday.toISOString() }),
+            msg("m-2", "user-2", "newer", { createdAt: today.toISOString() }),
+            msg("m-3", "user-2", "same day", { createdAt: today.toISOString() }),
+          ],
+        })}
+      />
+    );
+    expect(screen.getByRole("separator", { name: "Yesterday" })).toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
   });
 });

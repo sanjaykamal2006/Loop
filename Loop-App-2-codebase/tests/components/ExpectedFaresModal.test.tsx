@@ -91,7 +91,7 @@ describe("ExpectedFaresModal", () => {
     // Owner entries are deletable; other members' entries are not.
     expect(screen.getByText("By You")).toBeInTheDocument();
     expect(screen.getByText("By Priya")).toBeInTheDocument();
-    expect(screen.getAllByLabelText("Delete fare")).toHaveLength(1);
+    expect(screen.getAllByLabelText(/Delete fare to/)).toHaveLength(1);
     expect(screen.getByText("Your fares")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_expected_fares");
   });
@@ -149,7 +149,7 @@ describe("ExpectedFaresModal", () => {
     render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
     await screen.findByText("Vijayawada Station");
 
-    fireEvent.click(screen.getByLabelText("Delete fare"));
+    fireEvent.click(screen.getByLabelText(/Delete fare to/));
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("Fare entry removed");
     });
@@ -186,8 +186,49 @@ describe("ExpectedFaresModal", () => {
     render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
     expect(await screen.findByText("Your fares")).toBeInTheDocument();
     expect(screen.getByText("Vijayawada Station")).toBeInTheDocument();
-    expect(screen.getByLabelText("Delete fare")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Delete fare to/)).toBeInTheDocument();
     expect(screen.getByText(/newest 200 community fares/i)).toBeInTheDocument();
+  });
+
+  it("empty board is honest: student-posted, not official rates", async () => {
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    mocks.from.mockImplementation(() => {
+      const q: any = {
+        select: vi.fn(() => q), eq: vi.fn(() => q), order: vi.fn(() => q),
+        then: (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve),
+      };
+      return q;
+    });
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    expect(await screen.findByText("No fares posted yet")).toBeInTheDocument();
+    expect(screen.getByText(/tap the button above to add the first one/)).toBeInTheDocument();
+  });
+
+  it("search with no match says so instead of claiming an empty board", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: [
+        ...rpcRows,
+        { id: "f-3", user_id: "u3", from_location: "Campus", to_location: "KL University", expected_fare: 120, vehicle_type: "cab", created_at: "2026-10-03T00:00:00Z", display_name: "Ram", avatar_url: null },
+      ],
+      error: null,
+    });
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    const search = await screen.findByPlaceholderText("Search route (e.g. Station, Airport)...");
+    fireEvent.change(search, { target: { value: "zzzz" } });
+    expect(await screen.findByText(/No fares match/)).toBeInTheDocument();
+    expect(screen.queryByText("No fares posted yet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Clear search"));
+    expect(await screen.findByText("KL University")).toBeInTheDocument();
+  });
+
+  it("load failure offers retry instead of an empty board", async () => {
+    mocks.rpc.mockRejectedValue({ message: "RPC down" });
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    expect(await screen.findByText(/Couldn't load fares/)).toBeInTheDocument();
+    expect(screen.queryByText("No fares posted yet")).not.toBeInTheDocument();
+    mocks.rpc.mockResolvedValue({ data: rpcRows, error: null });
+    fireEvent.click(screen.getByText("Retry"));
+    expect(await screen.findByText("Vijayawada Station")).toBeInTheDocument();
   });
 
   it("rejects an over-cap fare amount client-side", async () => {
