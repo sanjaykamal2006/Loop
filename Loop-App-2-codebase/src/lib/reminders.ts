@@ -9,6 +9,7 @@
  */
 
 import { sanitizePushText } from "./pushNotifyJoin";
+import { matchCommonPlace, type CommonPlace } from "./places";
 
 // ---------------------------------------------------------------------------
 // Departure reminders
@@ -121,12 +122,92 @@ function routeTokens(value: string | null | undefined): string[] {
 }
 
 /**
- * One leg (from or to) matches when either side's tokens are a subset of
- * the other's: an alert for "station" matches a ride to "Vijayawada
- * Railway Station", and an alert for "Vijayawada Railway Station"
- * matches a ride whose destination was typed as just "Station".
- * Single-token alerts also match inside a joined token ("vitap" in
- * "vitapcampus") because students write the campus name both ways.
+ * Words that describe a kind of place, not which place. A leg made only
+ * of these ("station", "bus stand", "main gate") is too vague to match
+ * a specific place: "station" must not push for both Vijayawada and
+ * Guntur stations, and "airport" (the Gannavaram common place) must not
+ * match RGIA Hyderabad Airport. Generic-only text still matches the
+ * exact same generic text on the other side.
+ */
+const GENERIC_ROUTE_TOKENS = new Set([
+  "station", "railway", "bus", "stand", "airport", "gate", "campus",
+  "main", "road", "junction", "stop", "terminal", "platform", "near",
+  "opposite", "block", "building", "centre", "center", "city", "town",
+  "area", "point", "pickup", "drop", "the", "and", "at", "in", "hostel",
+]);
+
+function hasSpecificToken(tokens: string[]): boolean {
+  return tokens.some((t) => !GENERIC_ROUTE_TOKENS.has(t));
+}
+
+/**
+ * Campus-family places: an alert for the campus generally should hear
+ * about rides from its gates, but the two gates are different pickup
+ * points and do not match each other.
+ */
+function commonPlacesMatch(a: CommonPlace, b: CommonPlace): boolean {
+  if (a.id === b.id) return true;
+  const campusGates = new Set(["vit-ap-main-gate", "campus-gate-2"]);
+  return (
+    (a.id === "vit-ap-campus" && campusGates.has(b.id)) ||
+    (b.id === "vit-ap-campus" && campusGates.has(a.id))
+  );
+}
+
+/**
+ * One side names a common place (label or alias, exact) and the other
+ * is free text. The free text matches when it contains the place's
+ * label/alias tokens and every extra token is generic/descriptive
+ * ("Vijayawada Railway Station Platform 1", "near VIT-AP Campus"), or
+ * when a single-token alias is joined into one word ("vitapcampus").
+ * Extra specific tokens mean a different place ("Vijayawada Town" is
+ * not Vijayawada Railway Station).
+ */
+function commonPlaceMatchesFreeText(
+  place: CommonPlace,
+  freeTokens: string[]
+): boolean {
+  const freeSet = new Set(freeTokens);
+  const terms = [place.label, ...place.aliases];
+  for (const term of terms) {
+    const termTokens = routeTokens(term);
+    if (termTokens.length === 0) continue;
+    if (termTokens.every((t) => freeSet.has(t))) {
+      const termSet = new Set(termTokens);
+      const extras = freeTokens.filter((t) => !termSet.has(t));
+      if (extras.every((t) => GENERIC_ROUTE_TOKENS.has(t) || /^[0-9]+$/.test(t))) {
+        return true;
+      }
+    }
+    // Joined spelling of a single-token alias: "vitap" in "vitapcampus".
+    if (
+      termTokens.length === 1 &&
+      termTokens[0].length >= 3 &&
+      hasSpecificToken(termTokens) &&
+      freeTokens.join("").includes(termTokens[0]) &&
+      freeTokens.join("").replace(termTokens[0], "").length <= 8
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * One leg (from or to) matches when:
+ *   - both sides name the same common place via label/alias
+ *     ("BZA" == "Vijayawada Railway Station", "PNBS" == "Vijayawada
+ *     Bus Stand"), with the campus/gates family rule above — and
+ *     different common places never match ("Airport" != "RGIA
+ *     Hyderabad Airport", "Vijayawada" != its station/bus stand);
+ *   - one side is a common place and the other free text names it
+ *     with only generic extras (see commonPlaceMatchesFreeText);
+ *   - both sides are free text and one's tokens are a subset of the
+ *     other's, with at least one specific (non-generic) token in the
+ *     subset ("Hostel D" in "Hostel D Block"; "station" alone never
+ *     matches a named station);
+ *   - the normalised text is identical, including joined spellings
+ *     ("VITAP Campus" == "vit-ap campus").
  * An empty side never matches — a blank alert must not match everything.
  */
 export function routeLegMatches(
@@ -136,20 +217,68 @@ export function routeLegMatches(
   const alertTokens = routeTokens(alertPlace);
   const rideTokens = routeTokens(ridePlace);
   if (alertTokens.length === 0 || rideTokens.length === 0) return false;
-  const alertSet = new Set(alertTokens);
-  const rideSet = new Set(rideTokens);
-  const alertInRide = alertTokens.every((t) => rideSet.has(t));
-  const rideInAlert = rideTokens.every((t) => alertSet.has(t));
-  if (alertInRide || rideInAlert) return true;
+  if (alertTokens.join(" ") === rideTokens.join(" ")) return true;
   // Same place, different word breaks: "VITAP Campus" == "vit-ap campus".
   if (alertTokens.join("") === rideTokens.join("")) return true;
-  if (alertTokens.length === 1 && alertTokens[0].length >= 3) {
-    return rideTokens.join("").includes(alertTokens[0]);
+
+  const alertCommon = matchCommonPlace(alertPlace);
+  const rideCommon = matchCommonPlace(ridePlace);
+  if (alertCommon && rideCommon) {
+    return commonPlacesMatch(alertCommon, rideCommon);
   }
-  if (rideTokens.length === 1 && rideTokens[0].length >= 3) {
-    return alertTokens.join("").includes(rideTokens[0]);
+  if (alertCommon) return commonPlaceMatchesFreeText(alertCommon, rideTokens);
+  if (rideCommon) return commonPlaceMatchesFreeText(rideCommon, alertTokens);
+
+  const alertSet = new Set(alertTokens);
+  const rideSet = new Set(rideTokens);
+  if (
+    hasSpecificToken(alertTokens) &&
+    alertTokens.every((t) => rideSet.has(t))
+  ) {
+    return true;
+  }
+  if (
+    hasSpecificToken(rideTokens) &&
+    rideTokens.every((t) => alertSet.has(t))
+  ) {
+    return true;
+  }
+  // Single specific token joined into one word on the other side.
+  if (
+    alertTokens.length === 1 &&
+    alertTokens[0].length >= 4 &&
+    hasSpecificToken(alertTokens) &&
+    rideTokens.join("").includes(alertTokens[0])
+  ) {
+    return true;
+  }
+  if (
+    rideTokens.length === 1 &&
+    rideTokens[0].length >= 4 &&
+    hasSpecificToken(rideTokens) &&
+    alertTokens.join("").includes(rideTokens[0])
+  ) {
+    return true;
   }
   return false;
+}
+
+/**
+ * Re-push bound for route alerts: at most one push per (host, alert
+ * owner, travel date) per this window, enforced with the shared
+ * rate-limit store in notify-route-alert. Keying on host+owner+date —
+ * not on the alert or ride row — means cancelling/recreating the ride
+ * or deleting/recreating the alert does not reset it, while a
+ * different host or a different travel date still pushes.
+ */
+export const ROUTE_ALERT_REPUSH_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function routeAlertRepushKey(
+  hostId: string,
+  recipientId: string,
+  travelDate: string
+): string {
+  return `push-route-alert:${hostId}:${recipientId}:${travelDate}`;
 }
 
 export interface RouteAlertLike {
@@ -210,7 +339,9 @@ export interface RouteAlertPushPayload {
 /**
  * Copy names only the ride's own route (public to anyone who can see
  * the ride in the feed) — never the host's name or contact details.
- * The alert itself stays private: the host is not told who was alerted.
+ * The alert itself stays private: the host is not told who, or how
+ * many, were alerted. Wording says "is open", not "was just created":
+ * a ride edited into the alert's route/date triggers this too.
  */
 export function buildRouteAlertPushPayload(args: {
   loopId: string;
@@ -223,10 +354,10 @@ export function buildRouteAlertPushPayload(args: {
     title: "A ride matches your route alert",
     body:
       from && to
-        ? `A new ride from ${from} to ${to} was just created. Open Loop to see it.`
+        ? `A ride from ${from} to ${to} matching your alert is open. Open Loop to see it.`
         : to
-          ? `A new ride to ${to} was just created. Open Loop to see it.`
-          : "A new ride matching your route alert was just created. Open Loop to see it.",
+          ? `A ride to ${to} matching your alert is open. Open Loop to see it.`
+          : "A ride matching your route alert is open. Open Loop to see it.",
     url: `/?loop=${args.loopId}`,
     tag: `loop-route-alert-${args.loopId}`,
   };

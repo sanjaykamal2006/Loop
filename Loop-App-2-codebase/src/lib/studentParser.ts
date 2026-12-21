@@ -105,19 +105,15 @@ export function isAllowedStudentEmail(email: string): { allowed: boolean; reason
 
 /**
  * Asynchronously checks if an email is eligible to sign up or log in.
- * - If logging in (isLogin=true), allows existing users to proceed to password check.
- * - If signing up (isLogin=false), strictly enforces institutional domains & whitelist.
+ * - Login and signup share the gate: an external email removed from
+ *   the whitelist is denied at login too (REPORT_FRESH2 M11).
+ *   Institutional-domain emails pass locally and never hit the API.
  * - Rejects plus-addressing (+) outright.
  */
 export async function validateEmailWithQuota(
   email: string,
   isLogin: boolean = false
 ): Promise<{ allowed: boolean; reason?: string }> {
-  // Existing users logging in are always allowed through to Supabase auth
-  if (isLogin) {
-    return { allowed: true };
-  }
-
   if (hasPlusAddressing(email)) {
     return {
       allowed: false,
@@ -135,7 +131,7 @@ export async function validateEmailWithQuota(
     const res = await fetch("/api/auth/validate-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: email.trim(), isLogin: false }),
+      body: JSON.stringify({ email: email.trim(), isLogin }),
     });
 
     const data = await res.json().catch(() => null);

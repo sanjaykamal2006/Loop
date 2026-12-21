@@ -14,6 +14,7 @@ import { rememberPendingRideRoute } from "@/lib/appRoute";
 // before login, so the Install App button still has it after sign-in.
 import "@/lib/installPrompt";
 import { Session } from "@supabase/supabase-js";
+import { isAllowedInstitutionalEmail } from "@/lib/authConfig";
 
 function checkIsRecovery(): boolean {
   if (typeof window === "undefined") return false;
@@ -47,6 +48,42 @@ function getCachedOfflineSession(): Session | null {
     }
   } catch (err) { logger.error("src/app/page.tsx: swallowed non-fatal error", err); }
   return null;
+}
+
+
+// Whitelist revocation at the session check (REPORT_FRESH2 M11): an
+// external account whose email was removed from the whitelist is
+// signed out on load instead of riding its existing session.
+// Institutional-domain sessions skip the check entirely and can never
+// be locked out by it. Only an explicit denial signs out — a network
+// error / 429 / 503 keeps the session (the Auth ban applied by
+// whitelist sync still cuts sign-in and token refresh server-side).
+let externalSessionCheckedFor: string | null = null;
+async function enforceExternalWhitelist(
+  liveSession: Session,
+  onRevoked: () => void
+): Promise<void> {
+  const email = liveSession.user?.email?.toLowerCase().trim() ?? "";
+  if (!email || isAllowedInstitutionalEmail(email)) return;
+  if (externalSessionCheckedFor === email) return;
+  externalSessionCheckedFor = email;
+  try {
+    const res = await fetch("/api/auth/validate-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, isLogin: true }),
+    });
+    if (res.status !== 403) return;
+    const data = await res.json().catch(() => null);
+    if (data?.allowed === false) {
+      await supabase.auth.signOut().catch(() => {});
+      clearUserStorage();
+      onRevoked();
+    }
+  } catch {
+    // Inconclusive (offline etc.): keep the session, see note above.
+    externalSessionCheckedFor = null;
+  }
 }
 
 export default function Home() {
@@ -88,6 +125,7 @@ export default function Home() {
         clearTimeout(fallbackTimer);
         if (liveSession) {
           setSession(liveSession);
+          void enforceExternalWhitelist(liveSession, () => setSession(null));
         } else if (typeof navigator !== "undefined" && !navigator.onLine) {
           const offlineFallback = getCachedOfflineSession();
           if (offlineFallback) setSession(offlineFallback);
@@ -111,6 +149,9 @@ export default function Home() {
       }
       if (nextSession) {
         setSession(nextSession);
+        if (event === "SIGNED_IN") {
+          void enforceExternalWhitelist(nextSession, () => setSession(null));
+        }
       } else if (event === "SIGNED_OUT" && (typeof navigator === "undefined" || navigator.onLine)) {
         setSession(null);
         clearUserStorage();

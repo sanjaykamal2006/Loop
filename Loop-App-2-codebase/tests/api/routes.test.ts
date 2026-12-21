@@ -445,12 +445,14 @@ describe("API Routes Test Suite", () => {
       // Whitelist revocation rides the scheduled cleanup caller.
       const { syncWhitelistToDatabase } = await import("@/lib/syncWhitelist");
       expect(syncWhitelistToDatabase).toHaveBeenCalled();
-      expect(body.whitelist).toEqual({ synced: 1, revoked: 0 });
+      expect(body.whitelist).toEqual({ synced: 1, revoked: 0, banned: 0, unbanned: 0 });
       // The fallback must actually expire/purge, like pg_cron does.
       expect(rpcSpy).toHaveBeenCalledWith("expire_old_loops");
       expect(rpcSpy).toHaveBeenCalledWith("purge_old_data");
       expect(rpcSpy).toHaveBeenCalledWith("cleanup_old_rides");
       expect(rpcSpy).toHaveBeenCalledWith("cleanup_unconfirmed_users");
+      // Report retention purge rides the same caller (20261132).
+      expect(rpcSpy).toHaveBeenCalledWith("purge_old_reports");
     });
 
     it("rejects the service-role key even when CLEANUP_CRON_SECRET is configured", async () => {
@@ -524,7 +526,7 @@ describe("API Routes Test Suite", () => {
       expect(body.allowed).toBe(true);
     });
 
-    it("allows existing login checks regardless of domain", async () => {
+    it("denies an external login that is not whitelisted (revocation cuts existing accounts)", async () => {
       const { POST } = await import("@/app/api/auth/validate-email/route");
       const req = new NextRequest("http://localhost/api/auth/validate-email", {
         method: "POST",
@@ -532,9 +534,9 @@ describe("API Routes Test Suite", () => {
       });
 
       const res = await POST(req);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(403);
       const body = await res.json();
-      expect(body.allowed).toBe(true);
+      expect(body.allowed).toBe(false);
     });
 
     it("returns 429 when rate limit is exceeded", async () => {

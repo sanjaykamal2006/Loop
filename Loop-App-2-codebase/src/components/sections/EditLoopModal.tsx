@@ -4,6 +4,12 @@ import React, { useState, useEffect } from "react";
 import { logger } from "@/lib/logger";
 import { supabase } from "@/lib/supabase";
 import { postChatAnnouncement } from "@/lib/chatMessages";
+import {
+  notifyRideUpdatePush,
+  notifyRouteAlertPush,
+} from "@/lib/clientPushNotify";
+import { kolkataDateString } from "@/lib/reminders";
+import { COMMON_PLACES, isCommonPlaceLabel, normalizePlaceText } from "@/lib/places";
 import { useLoop } from "@/lib/LoopContext";
 import { toast } from "@/components/ui/NativeToast";
 import { Loop } from "@/lib/types";
@@ -29,6 +35,83 @@ interface EditLoopModalProps {
   onUpdated: (updatedLoop: Loop) => void;
 }
 
+
+const OTHER_PLACE = "__other__";
+
+/**
+ * Common-place picker + free-text field for one route endpoint, the
+ * same contract as ride creation (RouteSelectorCard): picking a place
+ * stores its canonical label; "Other" (or typing) keeps free text.
+ */
+function EditPlaceField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  bg,
+  border,
+  mutedText,
+  isDark,
+  isPaper,
+}: {
+  label: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  bg: string;
+  border: string;
+  mutedText: string;
+  isDark: boolean;
+  isPaper: boolean;
+}) {
+  const pickerValue = isCommonPlaceLabel(value)
+    ? COMMON_PLACES.find(
+        (place) => normalizePlaceText(place.label) === normalizePlaceText(value)
+      )?.label ?? OTHER_PLACE
+    : value.trim()
+      ? OTHER_PLACE
+      : "";
+  const fieldClass = `w-full h-11 ${bg} border ${border} rounded-[18px] px-4 text-xs font-bold outline-none focus:border-[#FFC554] placeholder:opacity-30 transition-colors`;
+  return (
+    <div className="space-y-1">
+      <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1 flex items-center gap-1`}>
+        <MapPin size={11} className="text-[#FFC554]" /> {label}
+      </label>
+      <select
+        aria-label={`${label} common places`}
+        value={pickerValue}
+        onChange={(e) => {
+          const picked = e.target.value;
+          if (picked === OTHER_PLACE) {
+            if (isCommonPlaceLabel(value)) onChange("");
+          } else if (picked) {
+            onChange(picked);
+          }
+        }}
+        className={`${fieldClass} cursor-pointer ${
+          isPaper ? "[&>option]:bg-white" : isDark ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
+        }`}
+      >
+        <option value="">Pick a common place…</option>
+        {COMMON_PLACES.map((place) => (
+          <option key={place.id} value={place.label}>
+            {place.label}
+          </option>
+        ))}
+        <option value={OTHER_PLACE}>Other — type your own below</option>
+      </select>
+      <input
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => onChange(formatLocation(value))}
+        placeholder={placeholder}
+        className={fieldClass}
+      />
+    </div>
+  );
+}
+
 export default function EditLoopModal({
   isOpen,
   onClose,
@@ -36,7 +119,7 @@ export default function EditLoopModal({
   currentMemberCount,
   onUpdated,
 }: EditLoopModalProps) {
-  const { theme, profile } = useLoop();
+  const { theme, profile, session } = useLoop();
   const { isDark, isPaper, bg, border, mutedText, modalBackdrop } = theme;
 
   const [startPoint, setStartPoint] = useState(loop.start_point || "");
@@ -223,7 +306,24 @@ export default function EditLoopModal({
           toast.error(
             "Ride updated, but the chat announcement failed to send — please tell your riders about the change."
           );
+        } else {
+          // Push members as well as posting in chat: a time/route
+          // change (and the phone-sharing reset it can cause) must
+          // reach riders who are not looking at the app. The server
+          // verifies this announcement and derives copy/recipients.
+          notifyRideUpdatePush(loop.id, session?.access_token);
         }
+      }
+
+      // Editing into a new route or travel date can newly match
+      // private route alerts, exactly like creating the ride would.
+      // The server verifies the edit announcement above; the host
+      // learns nothing about who (or how many) matched.
+      const travelDateChanged =
+        kolkataDateString(departure.toISOString()) !==
+        kolkataDateString(loop.departure_time);
+      if (routeChanged || travelDateChanged) {
+        notifyRouteAlertPush(loop.id, session?.access_token);
       }
 
       if (departureMovedEarlier) {
@@ -291,33 +391,30 @@ export default function EditLoopModal({
           </button>
         </div>
 
-        {/* Route Inputs */}
+        {/* Route Inputs: common-place picker + free text, like creation */}
         <div className="space-y-3">
-          <div className="space-y-1">
-            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1 flex items-center gap-1`}>
-              <MapPin size={11} className="text-[#FFC554]" /> Starting Point
-            </label>
-            <input
-              value={startPoint}
-              onChange={(e) => setStartPoint(e.target.value)}
-              onBlur={() => setStartPoint(formatLocation(startPoint))}
-              placeholder="e.g., Campus Gate 2, Hostel D..."
-              className={`w-full h-11 ${bg} border ${border} rounded-[18px] px-4 text-xs font-bold outline-none focus:border-[#FFC554] placeholder:opacity-30 transition-colors`}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1 flex items-center gap-1`}>
-              <MapPin size={11} className="text-[#FFC554]" /> Destination
-            </label>
-            <input
-              value={dest}
-              onChange={(e) => setDest(e.target.value)}
-              onBlur={() => setDest(formatLocation(dest))}
-              placeholder="e.g., Airport, Vijayawada, PVP Mall..."
-              className={`w-full h-11 ${bg} border ${border} rounded-[18px] px-4 text-xs font-bold outline-none focus:border-[#FFC554] placeholder:opacity-30 transition-colors`}
-            />
-          </div>
+          <EditPlaceField
+            label="Starting Point"
+            value={startPoint}
+            onChange={setStartPoint}
+            placeholder="e.g., Campus Gate 2, Hostel D..."
+            bg={bg}
+            border={border}
+            mutedText={mutedText}
+            isDark={Boolean(isDark)}
+            isPaper={Boolean(isPaper)}
+          />
+          <EditPlaceField
+            label="Destination"
+            value={dest}
+            onChange={setDest}
+            placeholder="e.g., Airport, Vijayawada, PVP Mall..."
+            bg={bg}
+            border={border}
+            mutedText={mutedText}
+            isDark={Boolean(isDark)}
+            isPaper={Boolean(isPaper)}
+          />
         </div>
 
         {/* Date and Time Picker */}

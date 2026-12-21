@@ -66,6 +66,7 @@ vi.mock('@/components/ui/NativeToast', () => ({
 }));
 
 const mockContext = {
+  session: { user: { id: 'user-creator-1' }, access_token: 'test-token' },
   theme: {
     isDark: true,
     bg: 'bg-black',
@@ -170,6 +171,8 @@ describe('EditLoopModal Component', () => {
     const destInput = screen.getByPlaceholderText(/e\.g\., Airport, Vijayawada/i);
     fireEvent.change(destInput, { target: { value: 'Guntur Bus Station' } });
 
+    const fetchMock = vi.fn((url: string) => { void url; return Promise.resolve({ ok: true }); });
+    vi.stubGlobal('fetch', fetchMock);
     const saveBtn = screen.getByRole('button', { name: /save changes/i });
     fireEvent.click(saveBtn);
 
@@ -177,6 +180,13 @@ describe('EditLoopModal Component', () => {
       expect(onUpdated).toHaveBeenCalled();
       expect(onClose).toHaveBeenCalled();
     });
+    // A route-changing edit pushes members (ride-update) and can newly
+    // match private route alerts (route-alert); both are server-derived
+    // from the announcement, the client only names the ride.
+    const pushedPaths = fetchMock.mock.calls.map((call) => call[0]);
+    expect(pushedPaths).toContain('/api/push/notify-ride-update');
+    expect(pushedPaths).toContain('/api/push/notify-route-alert');
+    vi.unstubAllGlobals();
   });
 
   it('supports driver ride offering mode with vehicle type and passenger seat limits', () => {

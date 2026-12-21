@@ -73,11 +73,56 @@ describe("normalizeRouteText / routeLegMatches", () => {
     expect(normalizeRouteText(null)).toBe("");
   });
 
-  it("matches token subsets in both directions", () => {
-    expect(routeLegMatches("station", "Vijayawada Railway Station")).toBe(true);
-    expect(routeLegMatches("Vijayawada Railway Station", "Station")).toBe(true);
+  it("matches common places through their aliases", () => {
+    // The alias system the app already had: BZA/PNBS must find the
+    // canonical station/bus-stand rides (and vice versa).
+    expect(routeLegMatches("BZA", "Vijayawada Railway Station")).toBe(true);
+    expect(routeLegMatches("Vijayawada Railway Station", "bza")).toBe(true);
+    expect(routeLegMatches("PNBS", "Vijayawada Bus Stand")).toBe(true);
+    expect(routeLegMatches("Vijayawada Bus Stand", "pnbs")).toBe(true);
     expect(routeLegMatches("VIT-AP Campus", "vit ap")).toBe(true);
+    expect(routeLegMatches("campus", "VIT-AP Campus")).toBe(true);
     expect(routeLegMatches("airport", "Vijayawada Airport")).toBe(true);
+    expect(routeLegMatches("Gannavaram", "Airport")).toBe(true);
+  });
+
+  it("different common places never match each other", () => {
+    // "Airport" is Gannavaram; RGIA is a different airport in Hyderabad.
+    expect(routeLegMatches("Airport", "RGIA Hyderabad Airport")).toBe(false);
+    expect(routeLegMatches("RGIA", "Airport")).toBe(false);
+    // The city is not its station or bus stand.
+    expect(routeLegMatches("Vijayawada", "Vijayawada Railway Station")).toBe(false);
+    expect(routeLegMatches("Vijayawada", "Vijayawada Bus Stand")).toBe(false);
+    expect(routeLegMatches("BZA", "PNBS")).toBe(false);
+    expect(routeLegMatches("Hyderabad", "RGIA Hyderabad Airport")).toBe(false);
+  });
+
+  it("campus alerts hear about its gates, gates do not match each other", () => {
+    expect(routeLegMatches("VIT-AP Campus", "Campus Gate 2")).toBe(true);
+    expect(routeLegMatches("VIT-AP Main Gate", "VIT-AP Campus")).toBe(true);
+    expect(routeLegMatches("Campus Gate 2", "VIT-AP Main Gate")).toBe(false);
+  });
+
+  it("generic words alone do not match a specific place", () => {
+    expect(routeLegMatches("station", "Vijayawada Railway Station")).toBe(false);
+    expect(routeLegMatches("Vijayawada Railway Station", "Station")).toBe(false);
+    expect(routeLegMatches("bus stand", "Guntur Railway Station")).toBe(false);
+    // The exact same generic text on both sides still matches.
+    expect(routeLegMatches("station", "Station")).toBe(true);
+  });
+
+  it("free text naming a common place with generic extras matches", () => {
+    expect(
+      routeLegMatches("BZA", "Vijayawada Railway Station Platform 1")
+    ).toBe(true);
+    expect(routeLegMatches("near VIT-AP Campus", "VIT-AP Campus")).toBe(true);
+    expect(routeLegMatches("Vijayawada Town", "BZA")).toBe(false);
+  });
+
+  it("free-text token subsets need a specific token", () => {
+    expect(routeLegMatches("Hostel D", "Hostel D Block")).toBe(true);
+    expect(routeLegMatches("Hostel D Block", "Hostel D")).toBe(true);
+    expect(routeLegMatches("Hostel D", "Hostel E Block")).toBe(false);
   });
 
   it("matches joined campus spellings", () => {
@@ -103,7 +148,7 @@ describe("kolkataDateString / routeAlertMatchesRide", () => {
 
   const alert = {
     from_location: "VIT-AP Campus",
-    to_location: "station",
+    to_location: "BZA",
     travel_date: "2026-12-26",
   };
 
@@ -154,6 +199,9 @@ describe("buildRouteAlertPushPayload", () => {
     });
     expect(payload.body).toContain("VIT-AP Campus");
     expect(payload.body).toContain("Airport");
+    // A ride edited into the route triggers this too, so the copy
+    // must not claim the ride was just created.
+    expect(payload.body).not.toContain("just created");
     expect(payload.url).toBe("/?loop=22222222-2222-4222-8222-222222222222");
   });
 });

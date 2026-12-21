@@ -30,8 +30,17 @@ describe("report categories and validation", () => {
   it("copy promises manual review only, no guaranteed action", () => {
     expect(REPORT_HONEST_COPY).toMatch(/review.*manually/i);
     expect(REPORT_HONEST_COPY).toMatch(/doesn't guarantee/i);
+    // Delete + re-register does not erase a report (20261130), and
+    // the copy says so, including that the note is not carried.
+    expect(REPORT_HONEST_COPY).toMatch(/re-register with the same email within 62 days/i);
+    expect(REPORT_HONEST_COPY).toMatch(/without your note/i);
     expect(BLOCK_HONEST_COPY).toMatch(/won't be notified/i);
-    expect(BLOCK_HONEST_COPY).toMatch(/already in together don't change/i);
+    // Block separates everywhere (20261130): rides the other is in,
+    // phone sharing, and chat in a ride already shared.
+    expect(BLOCK_HONEST_COPY).toMatch(/rides the other is in/i);
+    expect(BLOCK_HONEST_COPY).toMatch(/phone numbers won't be shared/i);
+    expect(BLOCK_HONEST_COPY).toMatch(/both lose that ride's chat/i);
+    expect(BLOCK_HONEST_COPY).toMatch(/re-register with the same email within 62 days/i);
   });
 });
 

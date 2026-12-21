@@ -20,20 +20,26 @@ const mockDelete = vi.fn(() => ({
 }));
 
 const mockSelect = vi.fn(() => ({
-  in: vi.fn(() =>
-    Promise.resolve({
-      data: [
-        {
-          id: "sub-1",
-          user_id: "user-123",
-          endpoint: "https://fcm.googleapis.com/fcm/send/sub-1",
-          p256dh: "mock-p256dh-key",
-          auth: "mock-auth-secret",
-        },
-      ],
-      error: null,
-    })
-  ),
+  in: vi.fn(() => ({
+    // sendWebPushNotification paginates subscriptions (order + range)
+    // so a large recipient batch cannot silently truncate.
+    order: vi.fn(() => ({
+      range: vi.fn(() =>
+        Promise.resolve({
+          data: [
+            {
+              id: "sub-1",
+              user_id: "user-123",
+              endpoint: "https://fcm.googleapis.com/fcm/send/sub-1",
+              p256dh: "mock-p256dh-key",
+              auth: "mock-auth-secret",
+            },
+          ],
+          error: null,
+        })
+      ),
+    })),
+  })),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({

@@ -52,10 +52,12 @@ const EXPECTED_PUBLIC_TABLES = [
 const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: string }[]> = {
   account_tombstones: [
     { name: "banned_loop_ids", type: "ARRAY", nullable: "NO" },
+    { name: "blocked_by", type: "jsonb", nullable: "NO" },
     { name: "caps", type: "jsonb", nullable: "NO" },
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "email_hash", type: "text", nullable: "NO" },
     { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "reports_about", type: "jsonb", nullable: "NO" },
     { name: "shared_driver_report_ids", type: "ARRAY", nullable: "NO" },
     { name: "shared_driver_votes", type: "jsonb", nullable: "NO" },
   ],
@@ -191,6 +193,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "reason", type: "text", nullable: "YES" },
     { name: "reporter_id", type: "uuid", nullable: "YES" },
+    { name: "resolution", type: "text", nullable: "YES" },
+    { name: "resolved_at", type: "timestamp with time zone", nullable: "YES" },
   ],
   shared_driver_votes: [
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
@@ -221,7 +225,9 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "loop_id", type: "uuid", nullable: "YES" },
     { name: "note", type: "text", nullable: "YES" },
     { name: "reported_id", type: "uuid", nullable: "NO" },
-    { name: "reporter_id", type: "uuid", nullable: "NO" },
+    { name: "reporter_id", type: "uuid", nullable: "YES" },
+    { name: "resolution", type: "text", nullable: "YES" },
+    { name: "resolved_at", type: "timestamp with time zone", nullable: "YES" },
   ],
   trusted_vehicles: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
@@ -270,7 +276,7 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "user_blocks", column: "blocker_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "user_reports", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
   { table: "user_reports", column: "reported_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
-  { table: "user_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
 ];
 
 
@@ -656,6 +662,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     const expectedChecks = [
       { conname: "check_account_tombstones_email_hash", table_name: "account_tombstones" },
       { conname: "check_account_tombstones_driver_votes", table_name: "account_tombstones" },
+      { conname: "check_account_tombstones_blocked_by", table_name: "account_tombstones" },
+      { conname: "check_account_tombstones_reports_about", table_name: "account_tombstones" },
       { conname: "check_email_clean", table_name: "allowed_external_emails" },
       { conname: "check_expected_fares_fare_range", table_name: "expected_fares" },
       { conname: "check_expected_fares_locations_len", table_name: "expected_fares" },
@@ -707,6 +715,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_user_reports_note_len", table_name: "user_reports" },
       { conname: "check_user_reports_not_self", table_name: "user_reports" },
       { conname: "check_user_blocks_not_self", table_name: "user_blocks" },
+      { conname: "check_user_reports_resolution", table_name: "user_reports" },
+      { conname: "check_shared_driver_reports_resolution", table_name: "shared_driver_reports" },
     ];
 
     expect(checks.length).toBe(expectedChecks.length);
@@ -796,6 +806,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_guard_user_report_insert", table_name: "user_reports", function_name: "guard_user_report_insert" },
       { trigger_name: "trg_guard_user_block_insert", table_name: "user_blocks", function_name: "guard_user_block_insert" },
       { trigger_name: "trg_guard_blocked_join", table_name: "loop_members", function_name: "guard_blocked_join" },
+      { trigger_name: "trg_force_user_report_open", table_name: "user_reports", function_name: "force_report_open" },
+      { trigger_name: "trg_force_driver_report_open", table_name: "shared_driver_reports", function_name: "force_report_open" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -870,6 +882,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "user_reports", indexname: "idx_user_reports_reported", isUnique: false, columns: ["reported_id", "created_at DESC"] },
       { tablename: "user_blocks", indexname: "user_blocks_pkey", isUnique: true, columns: ["blocker_id", "blocked_id"] },
       { tablename: "user_blocks", indexname: "idx_user_blocks_blocked", isUnique: false, columns: ["blocked_id"] },
+      { tablename: "user_reports", indexname: "idx_user_reports_open", isUnique: false, columns: ["created_at", "resolved_at IS NULL"] },
+      { tablename: "shared_driver_reports", indexname: "idx_shared_driver_reports_open", isUnique: false, columns: ["created_at", "resolved_at IS NULL"] },
     ];
 
     expect(indexes.length).toBe(expectedIndexes.length);
@@ -895,7 +909,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
 
     const expectedDefaults = [
       { table_name: "account_tombstones", column_name: "banned_loop_ids", column_default: "'{}'::uuid[]" },
+      { table_name: "account_tombstones", column_name: "blocked_by", column_default: "'[]'::jsonb" },
       { table_name: "account_tombstones", column_name: "caps", column_default: "'{}'::jsonb" },
+      { table_name: "account_tombstones", column_name: "reports_about", column_default: "'[]'::jsonb" },
       { table_name: "account_tombstones", column_name: "created_at", column_default: "now()" },
       { table_name: "account_tombstones", column_name: "shared_driver_report_ids", column_default: "'{}'::uuid[]" },
       { table_name: "account_tombstones", column_name: "shared_driver_votes", column_default: "'[]'::jsonb" },

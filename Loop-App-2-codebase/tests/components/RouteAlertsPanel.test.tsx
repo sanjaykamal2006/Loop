@@ -1,0 +1,124 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import RouteAlertsPanel from "@/components/sections/RouteAlertsPanel";
+
+const db = vi.hoisted(() => ({
+  inserts: [] as { table: string; row: Record<string, unknown> }[],
+}));
+
+vi.mock("@/lib/LoopContext", () => ({
+  useLoop: () => ({
+    session: { user: { id: "user-1" } },
+    theme: {
+      isDark: true,
+      isPaper: false,
+      border: "border-white/10",
+      cardBg: "bg-zinc-900",
+      mutedText: "text-zinc-400",
+    },
+  }),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: vi.fn((table: string) => {
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "gte", "order"]) {
+        chain[method] = vi.fn(() => chain);
+      }
+      chain.insert = vi.fn((row: Record<string, unknown>) => {
+        db.inserts.push({ table, row });
+        return Promise.resolve({ error: null });
+      });
+      chain.then = (
+        onFulfilled: (v: unknown) => unknown,
+        onRejected?: (e: unknown) => unknown
+      ) =>
+        Promise.resolve({ data: [], error: null }).then(
+          onFulfilled,
+          onRejected
+        );
+      return chain;
+    }),
+  },
+}));
+
+vi.mock("@/components/ui/NativeToast", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
+
+async function expandPanel() {
+  render(<RouteAlertsPanel />);
+  fireEvent.click(screen.getByRole("button", { name: /route alerts/i }));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Alert starting point")).toBeInTheDocument()
+  );
+}
+
+describe("RouteAlertsPanel", () => {
+  beforeEach(() => {
+    db.inserts = [];
+  });
+
+  it("offers the common-places picker plus free text for both ends", async () => {
+    await expandPanel();
+    const fromPicker = screen.getByLabelText("From common places");
+    const toPicker = screen.getByLabelText("To common places");
+    expect(fromPicker).toBeInTheDocument();
+    expect(toPicker).toBeInTheDocument();
+    // All 17 common places plus the placeholder and Other.
+    expect(fromPicker.querySelectorAll("option")).toHaveLength(19);
+
+    fireEvent.change(fromPicker, { target: { value: "VIT-AP Campus" } });
+    expect(screen.getByLabelText("Alert starting point")).toHaveValue(
+      "VIT-AP Campus"
+    );
+    fireEvent.change(toPicker, {
+      target: { value: "Vijayawada Railway Station" },
+    });
+    expect(screen.getByLabelText("Alert destination")).toHaveValue(
+      "Vijayawada Railway Station"
+    );
+  });
+
+  it("stores a typed alias as the canonical place", async () => {
+    await expandPanel();
+    fireEvent.change(screen.getByLabelText("Alert starting point"), {
+      target: { value: "campus" },
+    });
+    fireEvent.change(screen.getByLabelText("Alert destination"), {
+      target: { value: "BZA" },
+    });
+    const dateInput = document.querySelector('input[type="date"]');
+    expect(dateInput).not.toBeNull();
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    fireEvent.change(dateInput as Element, { target: { value: tomorrow } });
+    fireEvent.click(screen.getByRole("button", { name: /notify me/i }));
+    await waitFor(() => expect(db.inserts).toHaveLength(1));
+    expect(db.inserts[0]).toEqual({
+      table: "route_alerts",
+      row: {
+        user_id: "user-1",
+        from_location: "VIT-AP Campus",
+        to_location: "Vijayawada Railway Station",
+        travel_date: tomorrow,
+      },
+    });
+  });
+
+  it("copy discloses alias matching, privacy and best-effort caps", async () => {
+    await expandPanel();
+    expect(screen.getByText(/aliases like BZA and PNBS/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/host is not told who, or how many/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/at most one push per host/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/best-effort, never guaranteed/i)).toBeInTheDocument();
+  });
+});

@@ -79,8 +79,11 @@ export default function AuthLogin({
       return;
     }
 
-    // Pre-submit validation: Check static list first (0ms), fallback to DB dynamic table
-    if (!isLogin && !isAllowedInstitutionalEmail(email)) {
+    // Pre-submit validation: institutional domains pass locally;
+    // external emails are checked against the whitelist for login AND
+    // signup, so a revoked external account is denied before password
+    // check (the server route enforces the same gate).
+    if (!isAllowedInstitutionalEmail(email)) {
       const allowedCheck = await validateEmailWithQuota(email, isLogin);
       if (!allowedCheck.allowed) {
         toast.error(allowedCheck.reason || INSTITUTIONAL_ERROR_MESSAGE);

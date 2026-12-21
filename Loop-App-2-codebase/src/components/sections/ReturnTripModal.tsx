@@ -5,6 +5,10 @@ import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { postChatAnnouncement } from "@/lib/chatMessages";
+import {
+  notifyRideUpdatePush,
+  notifyRouteAlertPush,
+} from "@/lib/clientPushNotify";
 import { toast } from "@/components/ui/NativeToast";
 import { Repeat, ArrowRight, Calendar, Clock, X } from "lucide-react";
 import {
@@ -200,6 +204,12 @@ export default function ReturnTripModal({
           user_id: session.user.id,
         });
 
+        // A return ride is a newly created ride like any other: route
+        // alerts matching its (reversed) route/date must fire. The
+        // server verifies the caller just created it and derives the
+        // private recipients itself.
+        notifyRouteAlertPush(data.id, session.access_token);
+
         // Post announcement in outbound loop's chat from the author
         if (primaryLoop.id) {
           const announced = await postChatAnnouncement(
@@ -209,6 +219,11 @@ export default function ReturnTripModal({
           );
           if (!announced) {
             toast.error("Return ride created, but the chat announcement failed — passengers were not notified in chat.");
+          } else {
+            // Push the outbound ride's members too — a chat message
+            // alone only reaches people who open the app. The server
+            // verifies the announcement and this return ride.
+            notifyRideUpdatePush(primaryLoop.id, session.access_token);
           }
         }
 

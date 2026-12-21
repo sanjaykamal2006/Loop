@@ -18,9 +18,10 @@ import {
 /**
  * Report / block actions for another rider, shown in the member
  * profile modal (reached from ride details, passenger list and chat).
- * Copy is deliberately honest: reports are reviewed manually with no
- * promised outcome, and blocking does not eject anyone from rides
- * already shared.
+ * Copy is deliberately honest: reports enter a best-effort admin
+ * review queue with no SLA or promised outcome, and blocking is
+ * mutual member-level separation that does not eject anyone from a
+ * ride already shared (both sides lose that ride's chat instead).
  */
 export default function TrustActions({
   currentUserId,
@@ -84,7 +85,7 @@ export default function TrustActions({
     setShowReport(false);
     setCategory("");
     setNote("");
-    toast.success("Report sent. It's stored for manual review — no reply is guaranteed.");
+    toast.success("Report sent. It's queued for best-effort manual review — no timeline, action or reply is guaranteed.");
   };
 
   const handleBlock = async () => {
@@ -98,7 +99,7 @@ export default function TrustActions({
     setBlocked(true);
     setConfirmBlock(false);
     toast.success(
-      `Blocked ${targetName}. You won't see their rides, and neither of you can join the other's rides.`
+      `Blocked ${targetName}. Neither of you can see or join rides the other is in; if you're already in a ride together, you both lose that chat.`
     );
   };
 
@@ -111,7 +112,7 @@ export default function TrustActions({
       return;
     }
     setBlocked(false);
-    toast.success(`Unblocked ${targetName}. Their rides can appear for you again.`);
+    toast.success(`Unblocked ${targetName}. Rides they're in can appear for you again.`);
   };
 
   return (
@@ -122,8 +123,8 @@ export default function TrustActions({
 
       {blocked && (
         <p className="text-xs font-medium leading-relaxed opacity-90" role="status">
-          You&apos;ve blocked {targetName}. You don&apos;t see their rides, and neither of
-          you can join the other&apos;s rides.
+          You&apos;ve blocked {targetName}. Neither of you can see or join rides
+          the other is in, and your numbers aren&apos;t shared with each other.
         </p>
       )}
 

@@ -24,6 +24,7 @@ import {
   mapDbConstraintError,
 } from "@/lib/dbBounds";
 import { markNotificationPromptPending } from "@/lib/reminders";
+import { notifyRouteAlertPush } from "@/lib/clientPushNotify";
 
 export default function CreateView() {
   const {
@@ -311,21 +312,10 @@ export default function CreateView() {
 
         // Fire-and-forget route-alert dispatch. The server verifies
         // the caller just created this ride and derives matching
-        // private alerts itself; the client only names the ride. A
+        // private alerts itself; the client only names the ride, and
+        // the response tells the host nothing about who matched. A
         // failure here must never affect creation.
-        if (session.access_token) {
-          void fetch("/api/push/notify-route-alert", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.access_token}`,
-            },
-            body: JSON.stringify({ loopId: data.id }),
-            keepalive: true,
-          }).catch((notifyErr) => {
-            logger.warn("Route alert notification request failed:", notifyErr);
-          });
-        }
+        notifyRouteAlertPush(data.id, session.access_token);
 
         // First create (or first join) is when the one-time
         // notification opt-in prompt may show.

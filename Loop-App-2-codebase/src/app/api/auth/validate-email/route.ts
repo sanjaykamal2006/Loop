@@ -78,41 +78,58 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Existing users logging in: allow through to Supabase auth for credential verification.
-    // This guarantees that any existing accounts created previously are unaffected.
-    if (isLogin) {
-      return NextResponse.json({ allowed: true });
-    }
-
-    // 2. Strict check for NEW signups:
-    // A. Check static institutional domains & local whitelist (0ms)
+    // Signup AND login are both gated (REPORT_FRESH2 M11): removing an
+    // external email from the whitelist must cut the existing account,
+    // not just future signups. Institutional-domain users never need
+    // the whitelist and are never locked out by this check.
+    // A. Check static institutional domains & env whitelist (0ms)
     if (isAllowedInstitutionalEmail(email)) {
       return NextResponse.json({ allowed: true, type: 'authorized' });
     }
 
-    // B. Check dynamic database table public.allowed_external_emails
+    // B. External email: must be in public.allowed_external_emails.
+    // Fail closed when the check cannot run — an external login that
+    // cannot be verified is denied, not waved through.
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (supabaseUrl && serviceRoleKey) {
-      try {
-        const adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        });
-        const { data: dbEntry } = await adminClient
-          .from('allowed_external_emails')
-          .select('email')
-          .eq('email', email)
-          .maybeSingle();
-
-        if (dbEntry?.email) {
-          return NextResponse.json({ allowed: true, type: 'whitelisted_db' });
-        }
-      } catch (dbErr) {
-        logger.error('Error querying allowed_external_emails table:', dbErr);
-      }
+    if (!supabaseUrl || !serviceRoleKey) {
+      logger.error('validate-email: service credentials not configured; denying external email check');
+      return NextResponse.json(
+        { allowed: false, reason: 'Unable to validate email at this time. Please try again.' },
+        { status: 503 }
+      );
     }
+    try {
+      const adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data: dbEntry, error: dbError } = await adminClient
+        .from('allowed_external_emails')
+        .select('email')
+        .eq('email', email)
+        .maybeSingle();
 
-    // 3. Reject all other signups (gmail, yahoo, spoof domains, etc.)
+      if (dbError) {
+        logger.error('Error querying allowed_external_emails table:', dbError.message);
+        return NextResponse.json(
+          { allowed: false, reason: 'Unable to validate email at this time. Please try again.' },
+          { status: 503 }
+        );
+      }
+      if (dbEntry?.email) {
+        return NextResponse.json({ allowed: true, type: 'whitelisted_db' });
+      }
+    } catch (dbErr) {
+      logger.error('Error querying allowed_external_emails table:', dbErr);
+      return NextResponse.json(
+        { allowed: false, reason: 'Unable to validate email at this time. Please try again.' },
+        { status: 503 }
+      );
+    }
+    void isLogin; // login and signup share the same gate now
+
+    // Reject every other external email, signup or login alike. The
+    // generic message does not reveal whether an account exists.
     return NextResponse.json(
       {
         allowed: false,

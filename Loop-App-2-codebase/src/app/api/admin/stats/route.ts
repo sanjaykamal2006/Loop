@@ -27,7 +27,9 @@ const NO_STORE = { 'Cache-Control': 'no-store' } as const;
  * raw database error messages.
  */
 export async function GET(request: NextRequest) {
-  const expectedToken = process.env.ADMIN_STATS_SECRET || process.env.CLEANUP_CRON_SECRET;
+  // Dedicated secret only (REPORT_FRESH2 minor 11): the cleanup cron
+  // secret must not unlock admin stats.
+  const expectedToken = process.env.ADMIN_STATS_SECRET;
 
   // Brute-force throttle ahead of the bearer check, keyed by caller IP.
   const limit = await checkRateLimit(`admin-stats:${getClientIp(request)}`, 10, 10 * 60 * 1000);
@@ -39,7 +41,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!expectedToken) {
-    logger.error('admin/stats: no admin secret configured (ADMIN_STATS_SECRET / CLEANUP_CRON_SECRET)');
+    logger.error('admin/stats: ADMIN_STATS_SECRET is not configured');
     return NextResponse.json({ error: 'Service unavailable' }, { status: 503, headers: NO_STORE });
   }
 

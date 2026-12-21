@@ -117,11 +117,11 @@ export default function DeleteAccountModal({
           <h3 className="text-base font-black">Delete Account?</h3>
         </div>
         <p className={`text-xs font-semibold leading-relaxed ${mutedText}`}>
-          This deletes your profile, memberships, contacts, trusted driver entries, route alerts, rider reports
-          and blocks involving you, avatar, and login, and scrubs your messages. Shared-driver reports you filed
-          survive anonymised (your link and reason removed), and if you have driver votes or reports — or an active
-          cap or ride ban — a hashed-email tombstone keeps them for up to 62 days so re-registering with the same
-          email restores them. A ride you hosted keeps its route, time, and fare visible to its members until the
+          This deletes your profile, memberships, contacts, trusted driver entries, route alerts, your own rider
+          reports and blocks, avatar, and login, and scrubs your messages. Reports you filed survive anonymised,
+          and if you have driver votes/reports, people have blocked/reported you, or a cap or ride ban is active,
+          a hashed-email tombstone keeps those for up to 62 days so re-registering with the same email re-applies
+          them (your own blocks/reports are not restored; a different email evades it). A ride you hosted keeps its route, time, and fare visible to its members until the
           7-day purge, and backups, logs, and device caches are not erased. This action cannot be undone.
         </p>
         <label className={`block text-xs font-semibold ${mutedText}`}>

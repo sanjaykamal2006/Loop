@@ -1,8 +1,12 @@
 // LOOP Service Worker: Web Push background delivery, local notifications, app shell & image caching.
 // Handles incoming VAPID Web Push payloads in background tabs/closed states
-// for the three fixed-template pushes: passenger-joined alert to the host,
-// ride-cancelled alert to members, and a generic chat ping (no sender or
-// message text). There are no departure countdown notifications.
+// for the six fixed-template pushes: passenger-joined alert to the host,
+// ride-cancelled alert to members, a generic chat ping (no sender or
+// message text), departure reminders (~1 hour and ~15 minutes before),
+// private route-alert matches, and host ride-update pings (edit /
+// return-trip announcements). Payload tags are honoured so repeat
+// pings for one ride replace the previous notification instead of
+// stacking on the lock screen.
 const IMAGE_CACHE_NAME = "loop-images-v4";
 const APP_SHELL_CACHE_NAME = "loop-app-shell-v3";
 const MAX_IMAGE_CACHE_ENTRIES = 80;
@@ -183,14 +187,24 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "LOOP Ride Alert 🚗";
+  const title =
+    typeof data.title === "string" && data.title ? data.title : "LOOP Ride Alert";
   const options = {
-    body: data.body || "A passenger joined your ride.",
+    body:
+      typeof data.body === "string" && data.body
+        ? data.body
+        : "Open Loop to see the update.",
     icon: "/logo.png",
     badge: "/icon.png",
     vibrate: [100, 50, 100],
-    data: { url: data.url || "/" },
+    data: { url: typeof data.url === "string" && data.url ? data.url : "/" },
   };
+  // One notification slot per ride/purpose: the server sends a tag
+  // (e.g. loop-reminder-<ride>) so a later ping replaces the earlier
+  // one instead of stacking. Only a short string tag is honoured.
+  if (typeof data.tag === "string" && data.tag && data.tag.length <= 128) {
+    options.tag = data.tag;
+  }
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
