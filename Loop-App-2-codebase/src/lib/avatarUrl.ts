@@ -82,11 +82,13 @@ export function safeAvatarRenderUrl(
     return null;
   }
   if (parsed.protocol === "https:" || parsed.protocol === "blob:") {
-    return parsed.href;
+    // Re-encode from the parsed URL so no HTML meta-character from the
+    // original string reaches the DOM.
+    return encodeURI(parsed.href);
   }
   if (
     parsed.protocol === "data:" &&
-    /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);/i.test(trimmed)
+    /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)
   ) {
     return trimmed;
   }
