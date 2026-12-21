@@ -12,6 +12,7 @@ import AppHeader from "./AppHeader";
 import HomeView from "./HomeView";
 import BottomNav from "./BottomNav";
 import GenderModal from "./GenderModal";
+import NotificationOptInPrompt from "./NotificationOptInPrompt";
 import EmergencyContactModal from "./EmergencyContactModal";
 import SosModal from "./SosModal";
 
@@ -194,6 +195,7 @@ function AppContent() {
       )}
 
       <BottomNav />
+      <NotificationOptInPrompt />
       <GenderModal />
       <EmergencyContactModal />
       <SosModal />

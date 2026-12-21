@@ -346,8 +346,9 @@ export default function RideDetailsView() {
       .select("user_id, created_at")
       .eq("loop_id", loopId);
     if (!error && data) {
-      // Banned users are not co-members, so their profile rows are not
-      // directly readable; display fields come from the RPC (20261119).
+      // Banned users are not co-members and banning no longer unlocks
+      // their display profile (20261127); names resolve only if they are
+      // otherwise displayable, else the list shows "Former member".
       const profiles = await fetchDisplayProfiles(data.map((b) => b.user_id));
       setBannedMembers(
         data.map((b) => {
@@ -800,7 +801,7 @@ export default function RideDetailsView() {
         </div></ModalPortal>
       )}
 
-      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} />
+      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} />
 
       {selectedLoop && (
         <EditLoopModal

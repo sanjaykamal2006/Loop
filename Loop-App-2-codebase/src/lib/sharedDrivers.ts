@@ -29,12 +29,15 @@
  *       driver_id, reporter_id, reason (null or 1-500 chars),
  *       UNIQUE (driver_id, reporter_id) — one report per student per
  *       driver. Insert-only for students; reviewed via service role.
- *   - delete: the student who added an entry can delete it (direct table
- *       DELETE; RLS policy shared_drivers_delete requires
- *       added_by = auth.uid(), so anyone else's DELETE matches zero rows),
- *       unless the entry is hidden or has reports — then deletion is
- *       blocked so votes/reports cannot be erased by delete + re-add.
- *       Entries are still not editable by clients (no UPDATE grant).
+ *   - report: the first report hides the listing immediately pending
+ *       review (20261127); the adder still sees their own hidden listing
+ *       (is_hidden) in the directory RPC so they can delete it.
+ *   - delete: the student who added an entry can always delete it, even
+ *       when reported/hidden (direct table DELETE; RLS policy
+ *       shared_drivers_delete requires added_by = auth.uid()). The number
+ *       and votes are deleted; reports are retained detached
+ *       (driver_id NULL, reason scrubbed). Entries are not editable by
+ *       clients (no UPDATE grant, no direct SELECT of name/phone).
  */
 
 import { sanitizeIndianPhoneNumber } from "./utils";
@@ -53,10 +56,11 @@ export interface SharedDriver {
   /** Canonical 10-digit Indian mobile, shown to signed-in students. */
   phone_number: string;
   phone_normalized?: string;
-  added_by?: string | null;
   is_mine?: boolean;
-  /** Adder may delete only while no reports and not hidden (DB-enforced). */
+  /** Adder may always delete their own listing (DB-enforced). */
   can_delete?: boolean;
+  /** True only on the adder's own listing hidden after a report. */
+  is_hidden?: boolean;
   created_at?: string | null;
   upvotes: number | null;
   downvotes: number | null;

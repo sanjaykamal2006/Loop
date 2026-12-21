@@ -121,14 +121,20 @@ export default function GenderModal() {
             <input
               type="text"
               value={regNo}
+              disabled={Boolean(profile.reg_no?.trim())}
               onChange={(e) => setRegNo(e.target.value)}
               placeholder="e.g. Google, VIT-AP, Designer"
               className={`w-full h-11 ${cardBg} ${
                 isPaper ? "border-2 border-[#2A2420] text-[#2A2420]" : `border ${border}`
               } rounded-[18px] px-4 text-xs font-bold outline-none ${
                 isPaper ? "focus:border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]" : isDark ? "focus:border-[#FFC554]" : "focus:border-[#881337]"
-              } transition-colors placeholder:opacity-40`}
+              } transition-colors placeholder:opacity-40 ${profile.reg_no?.trim() ? "opacity-60 cursor-not-allowed" : ""}`}
             />
+            <p className={`text-[10px] font-medium ${mutedText}`}>
+              {profile.reg_no?.trim()
+                ? "Locked once set — contact support to correct it."
+                : "This is unique to your account and locks once set, so enter your own registration number."}
+            </p>
           </div>
 
           <div className="space-y-1">

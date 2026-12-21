@@ -6,10 +6,19 @@
  * - "vit ap" / "vitap" -> "VIT-AP"
  * - "bza" -> "Vijayawada Railway Station"
  * - "gnt" -> "Guntur Railway Station"
+ *
+ * Exact common-place inputs (src/lib/places.ts) canonicalise to the
+ * place label first; everything else keeps the cleanup below, so
+ * free-text places are stored exactly as before.
  */
+
+import { canonicalPlaceLabel } from "@/lib/places";
 
 export function formatLocation(input: string): string {
   if (!input) return "";
+
+  const canonical = canonicalPlaceLabel(input);
+  if (canonical) return canonical;
 
   let cleaned = input.trim();
   // Collapse multiple punctuation, dashes, spaces

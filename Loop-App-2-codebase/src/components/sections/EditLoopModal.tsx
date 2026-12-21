@@ -16,6 +16,7 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import {
   ADVANCE_LIMIT_MESSAGE,
+  broadcastPiiError,
   isDepartureBeyondAdvanceLimit,
   mapDbConstraintError,
 } from "@/lib/dbBounds";
@@ -98,6 +99,15 @@ export default function EditLoopModal({
     if (formattedStart.toLowerCase() === formattedDest.toLowerCase()) {
       return toast.error("Pickup and Destination cannot be the same!");
     }
+    const piiError = broadcastPiiError([formattedStart, formattedDest]);
+    if (piiError) return toast.error(piiError);
+    // DB-enforced too (20261127): female-only can't be switched off once
+    // other members joined on that basis.
+    if (loop.is_female_only && !isFemaleOnly && (currentMemberCount || 1) > 1) {
+      return toast.error(
+        "Female-only can't be turned off after other members have joined this ride."
+      );
+    }
     if (!hour.trim() || !minute.trim()) return toast.error("Time of Travel is required");
     if (isSaving) return;
 
@@ -142,6 +152,16 @@ export default function EditLoopModal({
       }
       if (formattedDest !== loop.destination.trim()) {
         changes.push(`Destination: ${formattedDest}`);
+      }
+      const routeChanged =
+        formattedStart.toLowerCase() !== (loop.start_point || "").trim().toLowerCase() ||
+        formattedDest.toLowerCase() !== loop.destination.trim().toLowerCase();
+      if (routeChanged) {
+        // The DB resets everyone's phone-sharing consent on a route
+        // change (20261127); announce it like the earlier-departure reset.
+        changes.push(
+          "Phone sharing reset: because the route changed, number sharing is off for everyone — opt in again on the ride page if you still want to share."
+        );
       }
       const departureMovedEarlier =
         departure.getTime() < new Date(loop.departure_time).getTime();
@@ -209,6 +229,10 @@ export default function EditLoopModal({
       if (departureMovedEarlier) {
         toast.info(
           "Departure moved earlier — phone sharing reset to off for everyone. Members must opt in again."
+        );
+      } else if (routeChanged) {
+        toast.info(
+          "Route changed — phone sharing reset to off for everyone. Members must opt in again."
         );
       }
       const updatedData = updated as unknown as {
@@ -336,12 +360,18 @@ export default function EditLoopModal({
                   Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
                 </p>
               )}
+              {loop.is_female_only && (currentMemberCount || 1) > 1 && (
+                <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1">
+                  Locked on: members joined this ride as female-only, so it can&apos;t be switched off.
+                </p>
+              )}
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={isFemaleOnly}
               aria-label="Female only ride"
+              disabled={Boolean(loop.is_female_only) && (currentMemberCount || 1) > 1}
               onClick={() => setIsFemaleOnly(!isFemaleOnly)}
               className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-400 ${
                 isFemaleOnly ? "bg-pink-500" : "bg-white/20"

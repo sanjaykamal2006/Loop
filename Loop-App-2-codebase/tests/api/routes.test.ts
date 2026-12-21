@@ -441,7 +441,11 @@ describe("API Routes Test Suite", () => {
       const body = await res.json();
       expect(res.status).toBe(200);
       expect(body.success).toBe(true);
-      expect(body.message).toContain("cleaned up successfully");
+      expect(body.message).toContain("whitelist synced (revocations applied) successfully");
+      // Whitelist revocation rides the scheduled cleanup caller.
+      const { syncWhitelistToDatabase } = await import("@/lib/syncWhitelist");
+      expect(syncWhitelistToDatabase).toHaveBeenCalled();
+      expect(body.whitelist).toEqual({ synced: 1, revoked: 0 });
       // The fallback must actually expire/purge, like pg_cron does.
       expect(rpcSpy).toHaveBeenCalledWith("expire_old_loops");
       expect(rpcSpy).toHaveBeenCalledWith("purge_old_data");

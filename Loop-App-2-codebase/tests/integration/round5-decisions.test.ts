@@ -299,15 +299,15 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
           `;
           expect(dupe).toEqual({ id: driverId, created: false });
         }
-        // Direct insert of the same normalized phone hits the unique index
-        // (bypassing the RPC does not create a second listing).
+        // Direct inserts are revoked (20261127): the add RPC is the only
+        // client write path, so bypassing it cannot create a listing.
         await expectReject(
           (sp) => sp`
             INSERT INTO public.shared_trusted_drivers
               (driver_name, vehicle_type, phone_number, added_by)
             VALUES ('Copy Cat', 'bike', '+91 98765 43210', ${adder})
           `,
-          /duplicate key|unique/i
+          /permission denied/i
         );
         // Bad formats are rejected by the RPC and by direct writes alike.
         await expectReject(
@@ -330,7 +330,7 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
               (driver_name, vehicle_type, phone_number, added_by)
             VALUES ('Bad Format', 'auto', '12345', ${adder})
           `,
-          /check_shared_drivers_phone_format/i
+          /permission denied/i
         );
         // added_by forgery and phone-in-name are rejected.
         await expectReject(
@@ -339,7 +339,7 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
               (driver_name, vehicle_type, phone_number, added_by)
             VALUES ('Forged', 'auto', '8765432109', ${host})
           `,
-          /row-level security/i
+          /permission denied/i
         );
         await expectReject(
           (sp) => sp`
@@ -542,11 +542,14 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
           `,
           /Too many drivers added/i
         );
-        const [stillDedupe] = await tx<{ id: string; created: boolean }[]>`
+        // Dedupe still answers (probe cap is separate from the add cap),
+        // but the listing was reported+hidden above and this caller is
+        // not its adder, so no id leaks (20261127 oracle bound).
+        const [stillDedupe] = await tx<{ id: string | null; created: boolean }[]>`
           SELECT * FROM public.add_shared_trusted_driver(
             'Ravi Kumar', 'auto', '+919876543210')
         `;
-        expect(stillDedupe).toEqual({ id: driverId, created: false });
+        expect(stillDedupe).toEqual({ id: null, created: false });
         await clearAuth();
 
         // --- 3e: hidden (moderated) driver leaves the directory ---------

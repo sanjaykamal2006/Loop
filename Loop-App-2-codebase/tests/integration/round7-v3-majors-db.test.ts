@@ -14,17 +14,18 @@ import { createHash } from "node:crypto";
  *       resets consent, moving departure later does not, creating or
  *       editing a live ride into the past is rejected for clients, and
  *       expires_at beyond departure + 24h is rejected for clients.
- *   M2. Adder cannot delete a reported driver (direct DELETE raises)
- *       or a hidden driver (matches zero rows); can_delete reflects
- *       that; an unreported driver still deletes; a report survives
- *       the reporter's account deletion anonymised (reporter/reason
- *       gone) and still blocks the adder.
+ *   M2. (Superseded by 20261127: first report hides the listing and the
+ *       adder CAN delete reported/hidden listings — covered in
+ *       fresh-security.test.ts. Here: can_delete/is_hidden reflect that,
+ *       non-adders still cannot delete, and a report survives the
+ *       reporter's account deletion anonymised.)
  *   M3. Vote + report + exhaust a shared-driver cap, delete the
  *       account, re-register the same email: vote and report are
  *       restored (second vote/report blocked by PK/unique), the cap
  *       consumption is restored, and the tombstone is consumed.
- *   Wants: ride_intents table and its RPCs/helpers are gone; 18 public
- *       tables remain.
+ *   Wants: ride_intents table and its RPCs/helpers are gone. Counts
+ *       below are the current schema after 20261127-20261129:
+ *       23 public tables, 56 policies.
  *
  * All mutations happen inside a transaction that is always rolled back.
  * Skipped automatically when TEST_DATABASE_URL is not set (local dev).
@@ -257,7 +258,7 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
       });
   }, DB_TIMEOUT_MS);
 
-  it("M2/M3: reported/hidden delete denied; tombstone carries votes/caps", async () => {
+  it("M2/M3: reported/hidden adder-delete allowed (20261127); tombstone carries votes/caps", async () => {
     await sql
       .begin(async (tx) => {
         const expectReject = async (
@@ -316,7 +317,7 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
           return added.id;
         };
 
-        // --- M2: reported driver cannot be deleted by its adder -------
+        // --- M2: reported driver is hidden; adder may delete it -------
         const reportedId = await addDriver("9876501111");
         await impersonate(reporter);
         await tx`
@@ -325,22 +326,25 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         `;
         await clearAuth();
 
-        // can_delete tells the adder's UI up front (no count/reason).
+        // First report hid it; the adder sees it as hidden + deletable.
         await impersonate(adder);
-        const [dirRow] = await tx<{ can_delete: boolean; is_mine: boolean }[]>`
-          SELECT can_delete, is_mine FROM public.get_shared_trusted_drivers()
+        const [dirRow] = await tx<{ can_delete: boolean; is_mine: boolean; is_hidden: boolean }[]>`
+          SELECT can_delete, is_mine, is_hidden FROM public.get_shared_trusted_drivers()
           WHERE id = ${reportedId}
         `;
         expect(dirRow.is_mine).toBe(true);
-        expect(dirRow.can_delete).toBe(false);
+        expect(dirRow.can_delete).toBe(true);
+        expect(dirRow.is_hidden).toBe(true);
 
-        // Direct DELETE bypass raises and changes nothing.
-        await expectReject(
-          (sp) => sp`
-            DELETE FROM public.shared_trusted_drivers WHERE id = ${reportedId}
-          `,
-          /has been reported/i
-        );
+        // A non-adder still cannot delete it (zero rows). The adder's
+        // own delete is covered in fresh-security.test.ts; this listing
+        // stays for the tombstone flow below.
+        await impersonate(reporter);
+        const nonAdderDelete = await tx`
+          DELETE FROM public.shared_trusted_drivers WHERE id = ${reportedId}
+          RETURNING id
+        `;
+        expect(nonAdderDelete).toHaveLength(0);
         await clearAuth();
         const [stillThere] = await tx<{ n: number }[]>`
           SELECT count(*)::int AS n FROM public.shared_trusted_drivers
@@ -353,18 +357,25 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         `;
         expect(reportsKept.n).toBe(1);
 
-        // --- M2: hidden driver cannot be deleted by its adder ---------
+        // --- M2: hidden driver is adder-deletable, not others' --------
         const hiddenId = await addDriver("9876502222");
         await tx`
           UPDATE public.shared_trusted_drivers SET is_hidden = true
           WHERE id = ${hiddenId}
         `;
-        await impersonate(adder);
+        await impersonate(reporter);
         const hiddenDelete = await tx`
           DELETE FROM public.shared_trusted_drivers WHERE id = ${hiddenId}
           RETURNING id
         `;
         expect(hiddenDelete).toHaveLength(0);
+        await impersonate(adder);
+        const [hiddenRow] = await tx<{ can_delete: boolean; is_hidden: boolean }[]>`
+          SELECT can_delete, is_hidden FROM public.get_shared_trusted_drivers()
+          WHERE id = ${hiddenId}
+        `;
+        expect(hiddenRow.can_delete).toBe(true);
+        expect(hiddenRow.is_hidden).toBe(true);
         await clearAuth();
         const [hiddenKept] = await tx<{ n: number }[]>`
           SELECT count(*)::int AS n FROM public.shared_trusted_drivers
@@ -388,10 +399,8 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         await clearAuth();
 
         // --- M2: report survives reporter account deletion ------------
-        // (anonymised: reporter and reason gone, block remains). The
-        // reporter has no votes/caps beyond the report itself, and the
-        // tombstone also captures the reported driver id (M3), but even
-        // without recreating, the adder stays blocked.
+        // (anonymised: reporter and reason gone). The tombstone also
+        // captures the reported driver id (M3).
         await tx`DELETE FROM public.profiles WHERE id = ${reporter}`;
         await tx`DELETE FROM auth.users WHERE id = ${reporter}`;
         const anonReports = await tx<
@@ -404,13 +413,13 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         expect(anonReports[0].reporter_id).toBeNull();
         expect(anonReports[0].reason).toBeNull();
 
+        // Adder could delete it now (20261127); kept for the flow below.
         await impersonate(adder);
-        await expectReject(
-          (sp) => sp`
-            DELETE FROM public.shared_trusted_drivers WHERE id = ${reportedId}
-          `,
-          /has been reported/i
-        );
+        const [stillMine] = await tx<{ can_delete: boolean }[]>`
+          SELECT can_delete FROM public.get_shared_trusted_drivers()
+          WHERE id = ${reportedId}
+        `;
+        expect(stillMine.can_delete).toBe(true);
         await clearAuth();
 
         // --- M3: vote + report + cap survive delete+recreate ----------
@@ -490,15 +499,18 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         expect(restoredReports).toHaveLength(1);
         expect(restoredReports[0].reason).toBeNull();
 
-        // Re-vote and re-report are blocked (PK / unique), so the
-        // rating cannot be manufactured by cycling accounts.
+        // Re-vote and re-report are blocked, so the rating cannot be
+        // manufactured by cycling accounts. The listing is hidden after
+        // the report (20261127), so a fresh vote insert is RLS-rejected;
+        // the restored vote above already counts. Re-report hits the
+        // one-report unique constraint.
         await impersonate(voter2);
         await expectReject(
           (sp) => sp`
             INSERT INTO public.shared_driver_votes (driver_id, voter_id, vote)
             VALUES (${votedId}, ${voter2}, 1)
           `,
-          /duplicate key|unique/i
+          /row-level security/i
         );
         await expectReject(
           (sp) => sp`
@@ -531,7 +543,7 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
       });
   }, DB_TIMEOUT_MS);
 
-  it("Ride Wanted is gone: table, RPCs and helpers dropped, 18 tables", async () => {
+  it("Ride Wanted is gone: table, RPCs and helpers dropped, 23 tables / 56 policies", async () => {
     const [counts] = await sql<{ tables: number; policies: number }[]>`
       SELECT
         (SELECT count(*)::int FROM pg_tables
@@ -539,8 +551,8 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         (SELECT count(*)::int FROM pg_policies
           WHERE schemaname = 'public') AS policies
     `;
-    expect(counts.tables).toBe(18);
-    expect(counts.policies).toBe(48);
+    expect(counts.tables).toBe(23);
+    expect(counts.policies).toBe(56);
 
     const [gone] = await sql<
       { tbl: string | null; fns: number }[]

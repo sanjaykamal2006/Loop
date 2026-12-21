@@ -1,0 +1,157 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import TrustActions from "@/components/sections/TrustActions";
+import RouteSelectorCard from "@/components/create/RouteSelectorCard";
+
+const db = vi.hoisted(() => ({
+  blockedIds: [] as string[],
+  inserts: [] as { table: string; row: Record<string, unknown> }[],
+  deletes: [] as { table: string; row: Record<string, unknown> }[],
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: vi.fn((table: string) => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() =>
+          Promise.resolve({
+            data: db.blockedIds.map((blocked_id) => ({ blocked_id })),
+            error: null,
+          })
+        ),
+      })),
+      insert: vi.fn((row: Record<string, unknown>) => {
+        db.inserts.push({ table, row });
+        return Promise.resolve({ error: null });
+      }),
+      delete: vi.fn(() => ({
+        match: vi.fn((row: Record<string, unknown>) => {
+          db.deletes.push({ table, row });
+          return Promise.resolve({ error: null });
+        }),
+      })),
+    })),
+  },
+}));
+
+vi.mock("@/components/ui/NativeToast", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
+
+function renderTrust() {
+  return render(
+    <TrustActions
+      currentUserId="me"
+      targetUserId="them"
+      targetName="Rider One"
+      loopId="loop-1"
+      isDark
+      mutedText="text-zinc-400"
+    />
+  );
+}
+
+describe("TrustActions", () => {
+  beforeEach(() => {
+    db.blockedIds = [];
+    db.inserts = [];
+    db.deletes = [];
+  });
+
+  it("sends a categorized report with honest copy and no promise", async () => {
+    renderTrust();
+    fireEvent.click(screen.getByRole("button", { name: /report/i }));
+    expect(screen.getByText(/reviews reports manually/i)).toBeInTheDocument();
+    expect(screen.getByText(/doesn't guarantee action/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /unsafe behaviour/i }));
+    fireEvent.change(screen.getByLabelText(/report note/i), {
+      target: { value: "  Drove dangerously  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send report/i }));
+    await waitFor(() => expect(db.inserts).toHaveLength(1));
+    expect(db.inserts[0]).toEqual({
+      table: "user_reports",
+      row: {
+        reporter_id: "me",
+        reported_id: "them",
+        category: "unsafe",
+        note: "Drove dangerously",
+        loop_id: "loop-1",
+      },
+    });
+  });
+
+  it("blocks only after confirming, with mutual-effect copy", async () => {
+    renderTrust();
+    const blockBtn = await screen.findByRole("button", { name: /^block$/i });
+    await waitFor(() => expect(blockBtn).not.toBeDisabled());
+    fireEvent.click(blockBtn);
+    expect(screen.getByText(/won't be notified/i)).toBeInTheDocument();
+    expect(db.inserts).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: /block rider one/i }));
+    await waitFor(() => expect(db.inserts).toHaveLength(1));
+    expect(db.inserts[0]).toEqual({
+      table: "user_blocks",
+      row: { blocker_id: "me", blocked_id: "them" },
+    });
+    expect(await screen.findByRole("button", { name: /unblock/i })).toBeInTheDocument();
+  });
+
+  it("shows blocked state and unblocks", async () => {
+    db.blockedIds = ["them"];
+    renderTrust();
+    expect(await screen.findByText(/you've blocked rider one/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /unblock/i }));
+    await waitFor(() => expect(db.deletes).toHaveLength(1));
+    expect(db.deletes[0]).toEqual({
+      table: "user_blocks",
+      row: { blocker_id: "me", blocked_id: "them" },
+    });
+  });
+});
+
+describe("RouteSelectorCard common-place picker", () => {
+  it("picks canonical places and keeps Other as free text", () => {
+    const setStartPoint = vi.fn();
+    const setDest = vi.fn();
+    const { rerender } = render(
+      <RouteSelectorCard
+        startPoint=""
+        setStartPoint={setStartPoint}
+        dest="Airport"
+        setDest={setDest}
+        onSwap={vi.fn()}
+        cardBg="bg-zinc-900"
+        border="border-white/10"
+        isDark
+      />
+    );
+    fireEvent.change(screen.getByLabelText(/starting point common places/i), {
+      target: { value: "VIT-AP Campus" },
+    });
+    expect(setStartPoint).toHaveBeenCalledWith("VIT-AP Campus");
+    // Destination already holds a canonical place: picker reflects it.
+    expect(screen.getByLabelText(/destination common places/i)).toHaveValue("Airport");
+    // Other clears the picked place and leaves the free-text input.
+    fireEvent.change(screen.getByLabelText(/destination common places/i), {
+      target: { value: "__other__" },
+    });
+    expect(setDest).toHaveBeenCalledWith("");
+    rerender(
+      <RouteSelectorCard
+        startPoint="Hostel D"
+        setStartPoint={setStartPoint}
+        dest=""
+        setDest={setDest}
+        onSwap={vi.fn()}
+        cardBg="bg-zinc-900"
+        border="border-white/10"
+        isDark
+      />
+    );
+    expect(screen.getByLabelText(/starting point common places/i)).toHaveValue("__other__");
+    expect(screen.getByPlaceholderText("Where from?")).toHaveValue("Hostel D");
+  });
+});

@@ -1,9 +1,108 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import { Flag, ArrowUpDown } from "lucide-react";
 import { AutoRickshawIcon } from "@/components/ui/VehicleIcons";
 import { formatLocation } from "@/lib/locationFormatter";
+import { COMMON_PLACES, isCommonPlaceLabel, normalizePlaceText } from "@/lib/places";
+
+const OTHER_PLACE = "__other__";
+
+/**
+ * Common-place picker + free-text field for one route endpoint.
+ * Picking a place stores its canonical label; "Other" (or just
+ * typing) keeps the endpoint as free text, exactly as rides created
+ * before the fixed list. The text input stays visible either way so
+ * a picked place can still be refined (e.g. a gate or landmark).
+ */
+function PlaceField({
+  label,
+  inputLabel,
+  value,
+  onChange,
+  placeholder,
+  error,
+  errorId,
+  isDark,
+  isPaper,
+}: {
+  label: string;
+  inputLabel: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  error?: string;
+  errorId: string;
+  isDark: boolean;
+  isPaper: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const pickerValue = isCommonPlaceLabel(value)
+    ? COMMON_PLACES.find(
+        (place) => normalizePlaceText(place.label) === normalizePlaceText(value)
+      )?.label ?? OTHER_PLACE
+    : value.trim()
+      ? OTHER_PLACE
+      : "";
+
+  const handlePick = (picked: string) => {
+    if (picked === OTHER_PLACE) {
+      // Other = type your own: clear a picked canonical place so the
+      // free text starts empty, keep text the user already typed.
+      if (isCommonPlaceLabel(value)) onChange("");
+      inputRef.current?.focus();
+      return;
+    }
+    if (picked) onChange(picked);
+  };
+
+  const labelClass = `text-[10px] sm:text-[11px] uppercase font-bold tracking-wider block leading-tight ${
+    isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-600"
+  }`;
+  const fieldClass = isPaper
+    ? "text-[#2A2420] placeholder:text-[#8E887F]"
+    : isDark
+      ? "text-white placeholder:text-zinc-400"
+      : "text-zinc-900 placeholder:text-stone-500";
+
+  return (
+    <div className="flex-1 min-w-0">
+      <label className={labelClass}>{label}</label>
+      <select
+        aria-label={`${label} common places`}
+        value={pickerValue}
+        onChange={(e) => handlePick(e.target.value)}
+        className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[13px] sm:text-sm font-bold cursor-pointer ${fieldClass} ${
+          isDark && !isPaper ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
+        }`}
+      >
+        <option value="">Pick a common place…</option>
+        {COMMON_PLACES.map((place) => (
+          <option key={place.id} value={place.label}>
+            {place.label}
+          </option>
+        ))}
+        <option value={OTHER_PLACE}>Other — type your own below</option>
+      </select>
+      <input
+        ref={inputRef}
+        aria-label={inputLabel}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => onChange(formatLocation(value))}
+        placeholder={placeholder}
+        className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[15px] sm:text-base font-bold ${fieldClass}`}
+      />
+      {error && (
+        <p id={errorId} role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface RouteSelectorCardProps {
   startPoint: string;
@@ -53,32 +152,17 @@ export default function RouteSelectorCard({
         >
           <AutoRickshawIcon size={22} strokeWidth={1.8} />
         </div>
-        <div className="flex-1 min-w-0">
-          <label
-            className={`text-[10px] sm:text-[11px] uppercase font-bold tracking-wider block leading-tight ${
-              isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-600"
-            }`}
-          >
-            Starting Point
-          </label>
-          <input
-            aria-label="Starting point"
-            aria-invalid={Boolean(startError)}
-            aria-describedby={startError ? "create-start-error" : undefined}
-            value={startPoint}
-            onChange={(e) => setStartPoint(e.target.value)}
-            onBlur={() => setStartPoint(formatLocation(startPoint))}
-            placeholder="Where from?"
-            className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[15px] sm:text-base font-bold ${
-              isPaper
-                ? "text-[#2A2420] placeholder:text-[#8E887F]"
-                : isDark
-                ? "text-white placeholder:text-zinc-400"
-                : "text-zinc-900 placeholder:text-stone-500"
-            }`}
-          />
-          {startError && <p id="create-start-error" role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{startError}</p>}
-        </div>
+        <PlaceField
+          label="Starting Point"
+          inputLabel="Starting point"
+          value={startPoint}
+          onChange={setStartPoint}
+          placeholder="Where from?"
+          error={startError}
+          errorId="create-start-error"
+          isDark={isDark}
+          isPaper={isPaper}
+        />
       </div>
 
       {/* Divider with Circular Swap Button */}
@@ -125,32 +209,17 @@ export default function RouteSelectorCard({
             }`}
           />
         </div>
-        <div className="flex-1 min-w-0">
-          <label
-            className={`text-[10px] sm:text-[11px] uppercase font-bold tracking-wider block leading-tight ${
-              isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-600"
-            }`}
-          >
-            Destination
-          </label>
-          <input
-            aria-label="Destination"
-            aria-invalid={Boolean(destError)}
-            aria-describedby={destError ? "create-dest-error" : undefined}
-            value={dest}
-            onChange={(e) => setDest(e.target.value)}
-            onBlur={() => setDest(formatLocation(dest))}
-            placeholder="Where to?"
-            className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[15px] sm:text-base font-bold ${
-              isPaper
-                ? "text-[#2A2420] placeholder:text-[#8E887F]"
-                : isDark
-                ? "text-white placeholder:text-zinc-400"
-                : "text-zinc-900 placeholder:text-stone-500"
-            }`}
-          />
-          {destError && <p id="create-dest-error" role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">{destError}</p>}
-        </div>
+        <PlaceField
+          label="Destination"
+          inputLabel="Destination"
+          value={dest}
+          onChange={setDest}
+          placeholder="Where to?"
+          error={destError}
+          errorId="create-dest-error"
+          isDark={isDark}
+          isPaper={isPaper}
+        />
       </div>
     </div>
   );

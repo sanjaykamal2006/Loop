@@ -22,6 +22,7 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import { PHONE_PLACEHOLDER } from "@/lib/phoneSharing";
 import { getNameInitials } from "@/lib/nameInitials";
+import TrustActions from "./TrustActions";
 
 export interface UserProfileData {
   user_id?: string | null;
@@ -40,10 +41,13 @@ export default function UserProfileModal({
   user,
   isOpen,
   onClose,
+  loopId,
 }: {
   user: UserProfileData | null;
   isOpen: boolean;
   onClose: () => void;
+  /** Ride this profile was opened from, attached to a report if sent. */
+  loopId?: string | null;
 }) {
   const { theme, session, profile } = useLoop();
   const { isDark, mutedText, accentText, modalBackdrop } = theme;
@@ -268,6 +272,18 @@ export default function UserProfileModal({
             {user.bio?.trim() ? user.bio : "No bio added yet."}
           </p>
         </div>
+
+        {/* Report / block (other riders only) */}
+        {!isMe && user.user_id && currentUserId && (
+          <TrustActions
+            currentUserId={currentUserId}
+            targetUserId={user.user_id}
+            targetName={user.display_name}
+            loopId={loopId}
+            isDark={isDark}
+            mutedText={mutedText}
+          />
+        )}
 
         {/* Dismiss Button */}
         <button

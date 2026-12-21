@@ -27,6 +27,7 @@ const EXPECTED_PUBLIC_TABLES = [
   "account_tombstones",
   "allowed_external_emails",
   "chat_read_state",
+  "departure_reminder_log",
   "emergency_contacts",
   "expected_fares",
   "loop_bans",
@@ -38,10 +39,14 @@ const EXPECTED_PUBLIC_TABLES = [
   "profiles",
   "push_subscriptions",
   "rate_limits",
+  "route_alert_notifications",
+  "route_alerts",
   "shared_driver_reports",
   "shared_driver_votes",
   "shared_trusted_drivers",
   "trusted_vehicles",
+  "user_blocks",
+  "user_reports",
 ];
 
 const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: string }[]> = {
@@ -62,6 +67,12 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
   chat_read_state: [
     { name: "last_read_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "loop_id", type: "uuid", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
+  departure_reminder_log: [
+    { name: "kind", type: "text", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "NO" },
+    { name: "sent_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "user_id", type: "uuid", nullable: "NO" },
   ],
   emergency_contacts: [
@@ -160,9 +171,23 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "key", type: "text", nullable: "NO" },
     { name: "reset_at", type: "timestamp with time zone", nullable: "NO" },
   ],
+  route_alert_notifications: [
+    { name: "alert_id", type: "uuid", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "NO" },
+    { name: "sent_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
+  route_alerts: [
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "from_location", type: "text", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "to_location", type: "text", nullable: "NO" },
+    { name: "travel_date", type: "date", nullable: "NO" },
+    { name: "user_id", type: "uuid", nullable: "NO" },
+  ],
   shared_driver_reports: [
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
-    { name: "driver_id", type: "uuid", nullable: "NO" },
+    { name: "driver_id", type: "uuid", nullable: "YES" },
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "reason", type: "text", nullable: "YES" },
     { name: "reporter_id", type: "uuid", nullable: "YES" },
@@ -184,6 +209,20 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "phone_number", type: "text", nullable: "NO" },
     { name: "vehicle_type", type: "text", nullable: "NO" },
   ],
+  user_blocks: [
+    { name: "blocked_id", type: "uuid", nullable: "NO" },
+    { name: "blocker_id", type: "uuid", nullable: "NO" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+  ],
+  user_reports: [
+    { name: "category", type: "text", nullable: "NO" },
+    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "id", type: "uuid", nullable: "NO" },
+    { name: "loop_id", type: "uuid", nullable: "YES" },
+    { name: "note", type: "text", nullable: "YES" },
+    { name: "reported_id", type: "uuid", nullable: "NO" },
+    { name: "reporter_id", type: "uuid", nullable: "NO" },
+  ],
   trusted_vehicles: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "driver_name", type: "text", nullable: "NO" },
@@ -200,6 +239,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
 const EXPECTED_FOREIGN_KEYS = [
   { table: "chat_read_state", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
   { table: "chat_read_state", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "departure_reminder_log", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "departure_reminder_log", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "emergency_contacts", column: "user_id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "expected_fares", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "loop_bans", column: "banned_by", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
@@ -215,12 +256,21 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "profile_contacts", column: "user_id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "profiles", column: "id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "push_subscriptions", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
-  { table: "shared_driver_reports", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "route_alert_notifications", column: "alert_id", refSchema: "public", refTable: "route_alerts", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "route_alert_notifications", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "route_alert_notifications", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "route_alerts", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_reports", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "SET NULL" },
   { table: "shared_driver_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
   { table: "shared_driver_votes", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
   { table: "shared_driver_votes", column: "voter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "shared_trusted_drivers", column: "added_by", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
   { table: "trusted_vehicles", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_blocks", column: "blocked_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_blocks", column: "blocker_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_reports", column: "loop_id", refSchema: "public", refTable: "loops", refColumn: "id", deleteRule: "SET NULL" },
+  { table: "user_reports", column: "reported_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "user_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
 ];
 
 
@@ -371,21 +421,27 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       where n.nspname = 'public' and c.relkind = 'r'
       group by c.relname
     `;
-    expect(rows.length).toBe(EXPECTED_PUBLIC_TABLES.length);
-    // rate_limits and account_tombstones are service-role-only: RLS is
-    // enabled, but the intentional absence of policies denies every
-    // client role.
+    expect(EXPECTED_PUBLIC_TABLES.length).toBe(23);
+    expect(rows.length).toBe(23);
+    // 56 public policies after 20261127-20261129 (48 + 3 route-alert
+    // + 5 trust; the dedupe logs and tombstones have none).
+    expect(rows.reduce((sum, r) => sum + r.policy_count, 0)).toBe(56);
+    // rate_limits, account_tombstones and the reminder/alert dedupe
+    // logs are service-role-only: RLS is enabled, but the intentional
+    // absence of policies denies every client role.
+    const serviceOnly = [
+      "rate_limits",
+      "account_tombstones",
+      "departure_reminder_log",
+      "route_alert_notifications",
+    ];
     const withoutPolicies = rows
-      .filter(
-        (r) =>
-          r.tablename !== "rate_limits" &&
-          r.tablename !== "account_tombstones" &&
-          r.policy_count === 0
-      )
+      .filter((r) => !serviceOnly.includes(r.tablename) && r.policy_count === 0)
       .map((r) => r.tablename);
     expect(withoutPolicies).toEqual([]);
-    expect(rows.find((r) => r.tablename === "rate_limits")?.policy_count).toBe(0);
-    expect(rows.find((r) => r.tablename === "account_tombstones")?.policy_count).toBe(0);
+    for (const table of serviceOnly) {
+      expect(rows.find((r) => r.tablename === table)?.policy_count).toBe(0);
+    }
   }, DB_TIMEOUT_MS);
 
   it("enforces the shared rate limiter atomically and hides it from clients", async () => {
@@ -641,6 +697,16 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_shared_drivers_name_len", table_name: "shared_trusted_drivers" },
       { conname: "check_shared_drivers_phone_format", table_name: "shared_trusted_drivers" },
       { conname: "check_shared_drivers_vehicle_type", table_name: "shared_trusted_drivers" },
+      { conname: "check_loops_broadcast_no_pii", table_name: "loops" },
+      { conname: "check_expected_fares_broadcast_no_pii", table_name: "expected_fares" },
+      { conname: "check_route_alerts_from_len", table_name: "route_alerts" },
+      { conname: "check_route_alerts_to_len", table_name: "route_alerts" },
+      { conname: "check_route_alerts_route_differs", table_name: "route_alerts" },
+      { conname: "check_departure_reminder_log_kind", table_name: "departure_reminder_log" },
+      { conname: "check_user_reports_category", table_name: "user_reports" },
+      { conname: "check_user_reports_note_len", table_name: "user_reports" },
+      { conname: "check_user_reports_not_self", table_name: "user_reports" },
+      { conname: "check_user_blocks_not_self", table_name: "user_blocks" },
     ];
 
     expect(checks.length).toBe(expectedChecks.length);
@@ -722,6 +788,14 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_reset_phone_consent_on_schedule_change", table_name: "loops", function_name: "reset_phone_consent_on_schedule_change" },
       { trigger_name: "trg_guard_shared_driver_delete", table_name: "shared_trusted_drivers", function_name: "guard_shared_driver_delete" },
       { trigger_name: "trg_scrub_driver_reports_on_profile_delete", table_name: "profiles", function_name: "scrub_driver_reports_on_profile_delete" },
+      { trigger_name: "trg_guard_loop_ban_insert", table_name: "loop_bans", function_name: "guard_loop_ban_insert" },
+      { trigger_name: "trg_hide_reported_shared_driver", table_name: "shared_driver_reports", function_name: "hide_reported_shared_driver" },
+      { trigger_name: "trg_guard_loop_member_protections", table_name: "loops", function_name: "guard_loop_member_protections" },
+      { trigger_name: "trg_reset_phone_consent_on_route_change", table_name: "loops", function_name: "reset_phone_consent_on_schedule_change" },
+      { trigger_name: "trg_guard_route_alert_write", table_name: "route_alerts", function_name: "guard_route_alert_write" },
+      { trigger_name: "trg_guard_user_report_insert", table_name: "user_reports", function_name: "guard_user_report_insert" },
+      { trigger_name: "trg_guard_user_block_insert", table_name: "user_blocks", function_name: "guard_user_block_insert" },
+      { trigger_name: "trg_guard_blocked_join", table_name: "loop_members", function_name: "guard_blocked_join" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -772,6 +846,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "push_subscriptions", indexname: "push_subscriptions_endpoint_key", isUnique: true, columns: ["endpoint"] },
       { tablename: "push_subscriptions", indexname: "push_subscriptions_user_idx", isUnique: false, columns: ["user_id"] },
       { tablename: "profiles", indexname: "profiles_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "profiles", indexname: "profiles_reg_no_lower_key", isUnique: true, columns: ["lower"] },
       { tablename: "rate_limits", indexname: "rate_limits_pkey", isUnique: true, columns: ["key"] },
       { tablename: "rate_limits", indexname: "rate_limits_reset_at_idx", isUnique: false, columns: ["reset_at"] },
       { tablename: "trusted_vehicles", indexname: "idx_trusted_vehicles_user_id", isUnique: false, columns: ["user_id"] },
@@ -783,6 +858,18 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "shared_driver_votes", indexname: "shared_driver_votes_pkey", isUnique: true, columns: ["driver_id", "voter_id"] },
       { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_pkey", isUnique: true, columns: ["id"] },
       { tablename: "shared_trusted_drivers", indexname: "shared_trusted_drivers_phone_normalized_key", isUnique: true, columns: ["phone_normalized"] },
+      { tablename: "route_alerts", indexname: "route_alerts_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "route_alerts", indexname: "route_alerts_owner_route_date_key", isUnique: true, columns: ["user_id", "travel_date"] },
+      { tablename: "route_alerts", indexname: "idx_route_alerts_travel_date", isUnique: false, columns: ["travel_date"] },
+      { tablename: "route_alerts", indexname: "idx_route_alerts_user", isUnique: false, columns: ["user_id", "travel_date"] },
+      { tablename: "departure_reminder_log", indexname: "departure_reminder_log_pkey", isUnique: true, columns: ["loop_id", "user_id", "kind"] },
+      { tablename: "route_alert_notifications", indexname: "route_alert_notifications_pkey", isUnique: true, columns: ["alert_id", "loop_id"] },
+      { tablename: "route_alert_notifications", indexname: "idx_route_alert_notifications_loop", isUnique: false, columns: ["loop_id"] },
+      { tablename: "user_reports", indexname: "user_reports_pkey", isUnique: true, columns: ["id"] },
+      { tablename: "user_reports", indexname: "idx_user_reports_reporter", isUnique: false, columns: ["reporter_id", "created_at DESC"] },
+      { tablename: "user_reports", indexname: "idx_user_reports_reported", isUnique: false, columns: ["reported_id", "created_at DESC"] },
+      { tablename: "user_blocks", indexname: "user_blocks_pkey", isUnique: true, columns: ["blocker_id", "blocked_id"] },
+      { tablename: "user_blocks", indexname: "idx_user_blocks_blocked", isUnique: false, columns: ["blocked_id"] },
     ];
 
     expect(indexes.length).toBe(expectedIndexes.length);
@@ -856,6 +943,13 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "shared_trusted_drivers", column_name: "created_at", column_default: "now()" },
       { table_name: "shared_trusted_drivers", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "shared_trusted_drivers", column_name: "is_hidden", column_default: "false" },
+      { table_name: "route_alerts", column_name: "created_at", column_default: "now()" },
+      { table_name: "route_alerts", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "departure_reminder_log", column_name: "sent_at", column_default: "now()" },
+      { table_name: "route_alert_notifications", column_name: "sent_at", column_default: "now()" },
+      { table_name: "user_reports", column_name: "created_at", column_default: "now()" },
+      { table_name: "user_reports", column_name: "id", column_default: "gen_random_uuid()" },
+      { table_name: "user_blocks", column_name: "created_at", column_default: "now()" },
     ];
 
     expect(defaults.length).toBe(expectedDefaults.length);
@@ -1096,6 +1190,11 @@ describe.skipIf(!hasDb)("database schema contract", () => {
         ON CONFLICT (id) DO NOTHING
       `;
 
+      // Locked once set for clients (20261127); service role can correct.
+      await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;
+      await tx`SELECT set_config('request.jwt.claim.role', 'authenticated', true)`;
+      await tx`SELECT set_config('request.jwt.claims', json_build_object('sub', ${userId}::text, 'role', 'authenticated')::text, true)`;
+      await tx`SET LOCAL ROLE authenticated`;
       let regErrMsg = "";
       await tx.savepoint(async (sp) => {
         try {
@@ -1105,7 +1204,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
           throw err;
         }
       }).catch(() => {});
-      expect(regErrMsg).toMatch(/Verified student registration numbers cannot be modified/i);
+      expect(regErrMsg).toMatch(/Registration numbers cannot be modified once set/i);
+      await tx`RESET ROLE`;
+      await tx`SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000000', true)`;
 
       // 2. Cannot change gender away from female while participating/hosting female-only ride
       await tx`INSERT INTO auth.users (id, email) VALUES (${femaleUserId}, 'female_host@vitapstudent.ac.in') ON CONFLICT (id) DO NOTHING`;

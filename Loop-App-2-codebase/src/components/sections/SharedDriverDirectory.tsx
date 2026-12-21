@@ -188,7 +188,7 @@ export default function SharedDriverDirectory() {
     });
     if (error) {
       if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")) {
-        toast.info("You've already reported this driver — your earlier report is recorded. Reports are not checked on a schedule and the listing stays up unless moderation hides it.");
+        toast.info("You've already reported this driver — your earlier report is recorded and the listing is hidden pending review.");
         setReporting(null);
         setReportReason("");
       } else {
@@ -200,7 +200,8 @@ export default function SharedDriverDirectory() {
       }
       return;
     }
-    toast.success("Report recorded. There is no review queue or timeline — the listing stays up unless moderation hides it.");
+    toast.success("Report recorded — the listing is hidden from the directory pending review.");
+    void fetchDrivers({ silent: true });
     setReporting(null);
     setReportReason("");
   };
@@ -208,9 +209,10 @@ export default function SharedDriverDirectory() {
   const handleDelete = async () => {
     if (!deleting || deleteBusy) return;
     setDeleteBusy(true);
-    // Owner-only in the DB (RLS: added_by = auth.uid()); votes/reports
-    // cascade. .select() tells us whether a row actually went: a delete
-    // that matches zero rows (not your entry) must not look like success.
+    // Owner-only in the DB (RLS: added_by = auth.uid()), always allowed
+    // for the adder even when reported/hidden; votes cascade, reports
+    // are retained detached. .select() tells us whether a row actually
+    // went: a delete that matches zero rows must not look like success.
     const { data, error } = await supabase
       .from("shared_trusted_drivers")
       .delete()
@@ -218,17 +220,8 @@ export default function SharedDriverDirectory() {
       .select("id");
     setDeleteBusy(false);
     if (error || !data || data.length === 0) {
-      // Zero rows / a policy error on your own listing usually means
-      // deletion is blocked because the listing is hidden or reported —
-      // deleting must not erase votes/reports so the driver can be
-      // re-added with a clean slate. Say so instead of a generic failure.
-      const blocked =
-        /hidden|report|moderation|blocked/i.test(error?.message || "") ||
-        (!error && (!data || data.length === 0));
       toast.error(
-        blocked
-          ? "This listing can't be deleted right now. If it is hidden or has reports, deletion is blocked so its votes and reports aren't erased."
-          : "Couldn't delete this entry. Only the student who added it can remove it."
+        "Couldn't delete this entry. Only the student who added it can remove it."
       );
       void fetchDrivers({ silent: true });
       return;
@@ -381,8 +374,14 @@ export default function SharedDriverDirectory() {
                     {sharedDriverRatingLabel(d)}
                     {d.is_mine ? " · Added by you" : ""}
                   </p>
+                  {d.is_hidden && (
+                    <p className="text-[11px] font-bold text-red-400 mt-1.5">
+                      Hidden after a report — only you can see this listing.
+                      Delete it to remove the number, or wait for review.
+                    </p>
+                  )}
                 </div>
-                {d.phone_number && (
+                {d.phone_number && !d.is_hidden && (
                   <a
                     href={`tel:+91${d.phone_number}`}
                     aria-label={`Call ${d.driver_name}`}
@@ -392,11 +391,7 @@ export default function SharedDriverDirectory() {
                     <span>Call</span>
                   </a>
                 )}
-                {d.is_mine && d.can_delete === false ? (
-                  <span className={`min-h-[44px] px-3 rounded-full border ${border} ${mutedText} font-black text-[11px] uppercase tracking-wider flex items-center shrink-0`} title="Reported or hidden drivers cannot be deleted by the student who added them">
-                    Locked
-                  </span>
-                ) : d.is_mine ? (
+                {d.is_mine ? (
                   <button
                     onClick={() => setDeleting(d)}
                     aria-label={`Delete ${d.driver_name} from the shared directory`}
@@ -416,6 +411,7 @@ export default function SharedDriverDirectory() {
                 )}
               </div>
 
+              {!d.is_hidden && (
               <div className="flex items-center gap-2 mt-3">
                 <button
                   onClick={() => handleVote(d, true)}
@@ -446,7 +442,8 @@ export default function SharedDriverDirectory() {
                   Don&apos;t recommend
                 </button>
               </div>
-              {d.my_vote !== null && (
+              )}
+              {!d.is_hidden && d.my_vote !== null && (
                 <p className={`text-[10px] font-bold ${mutedText} mt-1.5 text-center`}>
                   Your vote is counted — tap the other side to change it.
                 </p>
@@ -579,10 +576,10 @@ export default function SharedDriverDirectory() {
             <h2 className="text-lg font-black uppercase tracking-tight">Delete Shared Driver?</h2>
             <p className={`text-xs font-bold leading-snug ${mutedText}`}>
               Remove {deleting.driver_name} from the shared directory? The
-              listing and all student votes on it are deleted for everyone.
-              This cannot be undone — you would have to add the driver again.
-              If the listing is hidden or has reports, deletion is blocked
-              so its votes and reports are not erased.
+              listing, its phone number and all student votes on it are
+              deleted for everyone. This cannot be undone — you would have
+              to add the driver again. Reports about it are kept without
+              the listing attached.
             </p>
             <div className="space-y-2">
               <button
@@ -625,9 +622,9 @@ export default function SharedDriverDirectory() {
               </button>
             </div>
             <p className={`text-xs font-bold leading-snug ${mutedText}`}>
-              Reporting {reporting.driver_name} records your report.
-              There is no review queue or timeline and the listing is not
-              removed automatically — it stays up unless moderation hides it.
+              Reporting {reporting.driver_name} hides the listing from the
+              directory right away, pending review. There is no review
+              timeline; moderation may restore or remove it.
             </p>
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
