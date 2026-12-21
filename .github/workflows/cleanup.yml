@@ -18,44 +18,26 @@ jobs:
     steps:
       - name: Call cleanup endpoint
         env:
+          # CLEANUP_CRON_SECRET is the ONLY credential /api/cleanup accepts
+          # (no service-role fallback; the route returns 503 if it is unset
+          # in the deployment). This repo secret must match the value set in
+          # Vercel before deploying, or this workflow fails.
           CLEANUP_CRON_SECRET: ${{ secrets.CLEANUP_CRON_SECRET }}
-          # Documented 401-fallback: /api/cleanup also accepts the service-role
-          # key (same authorization pattern as /api/admin/sync-whitelist). Used
-          # only when the dedicated secret is absent or rejected — e.g. the
-          # deployment rotated its cron secret without updating this repo.
-          SERVICE_BEARER: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           APP_URL: ${{ secrets.LOOP_APP_URL || vars.LOOP_APP_URL || vars.NEXT_PUBLIC_SITE_URL }}
         run: |
           if [ -z "$APP_URL" ]; then
             echo "::error::Missing LOOP_APP_URL secret/variable (or NEXT_PUBLIC_SITE_URL variable)."
             exit 1
           fi
-          if [ -z "$CLEANUP_CRON_SECRET" ] && [ -z "$SERVICE_BEARER" ]; then
-            echo "::error::Missing CLEANUP_CRON_SECRET (or SUPABASE_SERVICE_ROLE_KEY) secret. Add one in Repo Settings > Secrets > Actions (or rely on pg_cron)."
+          if [ -z "$CLEANUP_CRON_SECRET" ]; then
+            echo "::error::Missing CLEANUP_CRON_SECRET secret. Add it in Repo Settings > Secrets > Actions, matching the CLEANUP_CRON_SECRET set in Vercel (or rely on pg_cron). There is no service-role fallback."
             exit 1
           fi
           URL="${APP_URL%/}/api/cleanup"
-          HTTP_STATUS=""
-          if [ -n "$CLEANUP_CRON_SECRET" ]; then
-            HTTP_STATUS=$(curl -s -o /tmp/cleanup-response.json -w "%{http_code}" \
-              -X POST "$URL" \
-              -H "Authorization: Bearer $CLEANUP_CRON_SECRET" \
-              -H "Content-Type: application/json")
-          fi
-          RETRY="false"
-          if [ -z "$HTTP_STATUS" ]; then RETRY="true"; fi
-          if [ "$HTTP_STATUS" = "401" ]; then RETRY="true"; fi
-          if [ "$RETRY" = "true" ] && [ -n "$SERVICE_BEARER" ]; then
-            if [ -z "$HTTP_STATUS" ]; then
-              echo "CLEANUP_CRON_SECRET is unset; using SUPABASE_SERVICE_ROLE_KEY (documented fallback)."
-            else
-              echo "CLEANUP_CRON_SECRET rejected by the deployment (HTTP 401); retrying with SUPABASE_SERVICE_ROLE_KEY."
-            fi
-            HTTP_STATUS=$(curl -s -o /tmp/cleanup-response.json -w "%{http_code}" \
-              -X POST "$URL" \
-              -H "Authorization: Bearer $SERVICE_BEARER" \
-              -H "Content-Type: application/json")
-          fi
+          HTTP_STATUS=$(curl -s -o /tmp/cleanup-response.json -w "%{http_code}" \
+            -X POST "$URL" \
+            -H "Authorization: Bearer $CLEANUP_CRON_SECRET" \
+            -H "Content-Type: application/json")
           echo "Cleanup endpoint responded with HTTP $HTTP_STATUS"
           if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
             echo "Cleanup trigger completed."
@@ -63,5 +45,11 @@ jobs:
           else
             echo "Cleanup trigger failed:" >&2
             cat /tmp/cleanup-response.json >&2
+            if [ "$HTTP_STATUS" = "401" ]; then
+              echo "401: the repo CLEANUP_CRON_SECRET does not match the deployment's. Update one so they match; the service-role key is not accepted." >&2
+            fi
+            if [ "$HTTP_STATUS" = "503" ]; then
+              echo "503: CLEANUP_CRON_SECRET is unset in the deployment. Set it in Vercel (matching this repo secret) and redeploy." >&2
+            fi
             exit 1
           fi
