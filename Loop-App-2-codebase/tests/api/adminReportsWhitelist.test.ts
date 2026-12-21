@@ -109,22 +109,22 @@ describe("admin reports queue + whitelist login gate", () => {
   });
 
   it("reports queue fails closed without its dedicated secret, even with cron/admin-stats secrets", async () => {
-    process.env.CLEANUP_CRON_SECRET = "cleanup-secret-value";
-    process.env.ADMIN_STATS_SECRET = "stats-secret-value";
+    process.env.CLEANUP_CRON_SECRET = "test-cleanup-secret";
+    process.env.ADMIN_STATS_SECRET = "test-stats-secret";
     const { GET } = await import("@/app/api/admin/reports/route");
-    expect((await GET(req("/api/admin/reports", "cleanup-secret-value"))).status).toBe(503);
-    expect((await GET(req("/api/admin/reports", "stats-secret-value"))).status).toBe(503);
+    expect((await GET(req("/api/admin/reports", "test-cleanup-secret"))).status).toBe(503);
+    expect((await GET(req("/api/admin/reports", "test-stats-secret"))).status).toBe(503);
   });
 
   it("reports queue rejects other secrets and lists the queue for its own", async () => {
-    process.env.ADMIN_REPORTS_SECRET = "reports-secret-value";
-    process.env.CLEANUP_CRON_SECRET = "cleanup-secret-value";
+    process.env.ADMIN_REPORTS_SECRET = "test-reports-secret";
+    process.env.CLEANUP_CRON_SECRET = "test-cleanup-secret";
     queueClient();
     const { GET } = await import("@/app/api/admin/reports/route");
-    expect((await GET(req("/api/admin/reports", "cleanup-secret-value"))).status).toBe(401);
+    expect((await GET(req("/api/admin/reports", "test-cleanup-secret"))).status).toBe(401);
     expect((await GET(req("/api/admin/reports"))).status).toBe(401);
 
-    const res = await GET(req("/api/admin/reports", "reports-secret-value"));
+    const res = await GET(req("/api/admin/reports", "test-reports-secret"));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     const body = await res.json();
@@ -135,17 +135,17 @@ describe("admin reports queue + whitelist login gate", () => {
   });
 
   it("reports POST validates actions and calls the moderation RPCs", async () => {
-    process.env.ADMIN_REPORTS_SECRET = "reports-secret-value";
+    process.env.ADMIN_REPORTS_SECRET = "test-reports-secret";
     const { rpc } = queueClient();
     const { POST } = await import("@/app/api/admin/reports/route");
 
     expect(
-      (await POST(req("/api/admin/reports", "reports-secret-value", { action: "nuke" }))).status
+      (await POST(req("/api/admin/reports", "test-reports-secret", { action: "nuke" }))).status
     ).toBe(400);
     expect(
       (
         await POST(
-          req("/api/admin/reports", "reports-secret-value", {
+          req("/api/admin/reports", "test-reports-secret", {
             action: "resolve_user_report",
             reportId: "not-a-uuid",
             resolution: "dismissed",
@@ -156,7 +156,7 @@ describe("admin reports queue + whitelist login gate", () => {
     expect(
       (
         await POST(
-          req("/api/admin/reports", "reports-secret-value", {
+          req("/api/admin/reports", "test-reports-secret", {
             action: "moderate_driver",
             driverId: DRIVER_ID,
             driverAction: "delete_everything",
@@ -166,7 +166,7 @@ describe("admin reports queue + whitelist login gate", () => {
     ).toBe(400);
 
     const resolved = await POST(
-      req("/api/admin/reports", "reports-secret-value", {
+      req("/api/admin/reports", "test-reports-secret", {
         action: "resolve_user_report",
         reportId: REPORT_ID,
         resolution: "actioned",
@@ -180,7 +180,7 @@ describe("admin reports queue + whitelist login gate", () => {
     });
 
     const restored = await POST(
-      req("/api/admin/reports", "reports-secret-value", {
+      req("/api/admin/reports", "test-reports-secret", {
         action: "moderate_driver",
         driverId: DRIVER_ID,
         driverAction: "restore",
@@ -193,18 +193,18 @@ describe("admin reports queue + whitelist login gate", () => {
     });
 
     const purged = await POST(
-      req("/api/admin/reports", "reports-secret-value", { action: "purge" })
+      req("/api/admin/reports", "test-reports-secret", { action: "purge" })
     );
     expect((await purged.json()).purge.user_reports_deleted).toBe(2);
   });
 
   it("admin stats no longer accepts the cleanup secret (minor 11)", async () => {
-    process.env.CLEANUP_CRON_SECRET = "cleanup-secret-value";
+    process.env.CLEANUP_CRON_SECRET = "test-cleanup-secret";
     const { GET } = await import("@/app/api/admin/stats/route");
     // No ADMIN_STATS_SECRET: 503 even presenting the cleanup secret.
-    expect((await GET(req("/api/admin/stats", "cleanup-secret-value"))).status).toBe(503);
-    process.env.ADMIN_STATS_SECRET = "stats-secret-value";
-    expect((await GET(req("/api/admin/stats", "cleanup-secret-value"))).status).toBe(401);
+    expect((await GET(req("/api/admin/stats", "test-cleanup-secret"))).status).toBe(503);
+    process.env.ADMIN_STATS_SECRET = "test-stats-secret";
+    expect((await GET(req("/api/admin/stats", "test-cleanup-secret"))).status).toBe(401);
   });
 
   it("validate-email denies a revoked external at login, allows institutional and whitelisted", async () => {
