@@ -1,0 +1,16 @@
+name: Departure Reminders
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call reminders endpoint
+        env:
+          LOOP_APP_URL: ${{ secrets.LOOP_APP_URL }}
+          REMINDERS_CRON_SECRET: ${{ secrets.REMINDERS_CRON_SECRET }}
+        run: |
+          curl -fsS -X POST "${LOOP_APP_URL:-https://loop-app.runs-on.dev}/api/cron/reminders" \
+            -H "Authorization: Bearer $REMINDERS_CRON_SECRET"
