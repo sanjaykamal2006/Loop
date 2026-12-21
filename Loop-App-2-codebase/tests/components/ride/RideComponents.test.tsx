@@ -21,6 +21,7 @@ const mockTheme: ThemeClasses = {
   accentBorderSubtle: 'border-[#FFC554]/20',
   primaryBtn: 'bg-[#FFC554] text-black',
   accentColor: '#FFC554',
+  modalBackdrop: 'bg-black/70 backdrop-blur-md',
 };
 
 const mockLoop: Loop = {

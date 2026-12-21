@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { logger } from "@/lib/logger";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { clearUserStorage } from "@/lib/storage";
 
 interface DeleteAccountModalProps {
@@ -15,6 +16,7 @@ interface DeleteAccountModalProps {
   border: string;
   mutedText: string;
   isDark: boolean;
+  isPaper?: boolean;
 }
 
 export default function DeleteAccountModal({
@@ -24,6 +26,7 @@ export default function DeleteAccountModal({
   border,
   mutedText,
   isDark,
+  isPaper,
 }: DeleteAccountModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -96,7 +99,7 @@ export default function DeleteAccountModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-5 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdropClass(isDark, isPaper)} flex items-center justify-center p-5 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"

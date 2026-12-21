@@ -391,6 +391,7 @@ export default function ProfileView() {
         border={border}
         mutedText={mutedText}
         isDark={isDark}
+        isPaper={isPaper}
       />
     </div>
   );

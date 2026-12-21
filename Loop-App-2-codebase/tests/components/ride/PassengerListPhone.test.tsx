@@ -24,6 +24,7 @@ const theme: ThemeClasses = {
   accentBorderSubtle: "border-[#FFC554]/20",
   primaryBtn: "bg-[#FFC554] text-black",
   accentColor: "#FFC554",
+    modalBackdrop: "bg-black/70 backdrop-blur-md",
 };
 
 const departure = new Date(Date.now() + 5 * 3600_000).toISOString();

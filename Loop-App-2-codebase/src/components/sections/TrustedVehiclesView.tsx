@@ -16,7 +16,7 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 
 export default function TrustedVehiclesView() {
   const { session, theme, setView } = useLoop();
-  const { isDark, cardBg, border, mutedText } = theme;
+  const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   // "mine" = private trusted-driver list (with phone numbers, owner-only);
   // "shared" = student-reported directory (name + vehicle, no phone numbers).
@@ -339,7 +339,7 @@ export default function TrustedVehiclesView() {
 
       {/* Add Driver Modal (private list) */}
       {isAdding && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-xl p-4 animate-fade-in">
+        <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
           <div ref={addDriverModalRef} role="dialog" aria-modal="true" aria-label="Add trusted driver" className={`w-full max-w-md max-h-[85vh] flex flex-col overflow-y-auto scrollbar-hide ${isDark ? "bg-[#121214]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] p-6 space-y-4 shadow-2xl`}>
             <div className="flex items-center justify-between shrink-0 pb-1 border-b border-white/10">
               <h2 className="text-lg font-black uppercase tracking-tight">Add Driver</h2>

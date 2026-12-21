@@ -139,7 +139,7 @@ export default function TeluguGuideModal({
   onClose: () => void;
 }) {
   const { theme } = useLoop();
-  const { isDark, border, cardBg, mutedText } = theme;
+  const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [selectedCat, setSelectedCat] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -195,7 +195,7 @@ export default function TeluguGuideModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-xl p-3 sm:p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-3 sm:p-4 animate-fade-in`}>
       <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Telugu guide" className={`w-full max-w-md h-[90vh] max-h-[820px] flex flex-col ${isDark ? "bg-[#111113]" : "bg-[#FFFFFF]"} border ${border} rounded-[32px] shadow-2xl overflow-hidden`}>
         
         {/* Full-Screen Driver Display Mode */}

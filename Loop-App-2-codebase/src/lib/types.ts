@@ -111,6 +111,7 @@ export interface ThemeClasses {
   accentBorderSubtle: string;
   primaryBtn: string;
   accentColor: string;
+  modalBackdrop: string;
 }
 
 export interface TrustedVehicle {

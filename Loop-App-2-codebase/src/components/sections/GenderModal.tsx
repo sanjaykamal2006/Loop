@@ -8,7 +8,7 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 
 export default function GenderModal() {
   const { showGenderSelect, setShowGenderSelect, profile, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView } = useLoop();
-  const { border, cardBg, mutedText, isDark, isPaper } = theme;
+  const { border, cardBg, mutedText, isDark, isPaper, modalBackdrop } = theme;
 
   const [name, setName] = useState(profile.display_name || "");
   const [regNo, setRegNo] = useState(profile.reg_no || "");
@@ -53,7 +53,7 @@ export default function GenderModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"

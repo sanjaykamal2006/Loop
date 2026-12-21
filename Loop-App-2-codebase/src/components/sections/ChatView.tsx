@@ -31,7 +31,7 @@ export default function ChatView() {
     setIsMessageSearchOpen,
     markLoopAsRead,
   } = useLoop();
-  const { isDark, border, cardBg, mutedText, text } = theme;
+  const { isDark, isPaper, border, cardBg, mutedText, text } = theme;
 
   // Guard against unauthorized chat access (IDOR & URL / state manipulation defense)
   useEffect(() => {
@@ -180,6 +180,7 @@ export default function ChatView() {
         sessionUserId={session.user.id}
         isHost={isHost}
         isDark={isDark}
+        isPaper={isPaper}
         cardBg={cardBg}
         border={border}
         text={text}

@@ -7,13 +7,13 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 
 export default function TermsModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { theme } = useLoop();
-  const { isDark, border, mutedText } = theme;
+  const { isDark, border, mutedText, modalBackdrop } = theme;
   const modalRef = useModalA11y(isOpen, onClose);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div 
         ref={modalRef}
         role="dialog"

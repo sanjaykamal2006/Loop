@@ -47,7 +47,7 @@ export default function ReturnTripModal({
   primaryLoop,
 }: ReturnTripModalProps) {
   const { session, theme, setView, fetchLoops, fetchUserMemberships } = useLoop();
-  const { isDark, border, cardBg, mutedText } = theme;
+  const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [returnDate, setReturnDate] = useState("");
   const [returnHour, setReturnHour] = useState("06");
@@ -232,7 +232,7 @@ export default function ReturnTripModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"

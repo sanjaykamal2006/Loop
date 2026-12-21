@@ -11,6 +11,7 @@ import { preloadAvatars } from "@/lib/imageOptimization";
 import { parseStudentEmail } from "@/lib/studentParser";
 import { toast } from "@/components/ui/NativeToast";
 import { clearUserStorage } from "@/lib/storage";
+import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 
 interface UseAuthSessionOptions {
@@ -64,6 +65,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       ? "bg-[#FFC554] text-black"
       : "bg-[#881337] text-white",
     accentColor: isPaper ? "#FFC554" : isDark ? "#FFC554" : "#881337",
+    modalBackdrop: modalBackdropClass(isDark, isPaper),
   };
 
   const [themeTransition, setThemeTransition] = useState<{ active: boolean; nextTheme: "dark" | "light" | "paper" } | null>(null);

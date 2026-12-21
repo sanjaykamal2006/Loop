@@ -44,7 +44,7 @@ export default function UserProfileModal({
   onClose: () => void;
 }) {
   const { theme, session, profile } = useLoop();
-  const { isDark, mutedText, accentText } = theme;
+  const { isDark, mutedText, accentText, modalBackdrop } = theme;
   const currentUserId = session?.user?.id;
   const [copiedRegNo, setCopiedRegNo] = useState(false);
   const modalRef = useModalA11y(isOpen && Boolean(user), onClose);
@@ -75,7 +75,7 @@ export default function UserProfileModal({
 
   return (
     <div 
-      className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+      className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
       onClick={onClose}
     >
       {/* Modal Dialog Card */}

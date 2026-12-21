@@ -7,12 +7,14 @@ import { getMapsUrlFromMessage } from "@/lib/utils";
 import type { Message } from "@/lib/types";
 import { parseReturnTripMessage } from "./chatUtils";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
+import { modalBackdropClass } from "@/lib/modalBackdrop";
 
 interface MessageActionModalProps {
   actionMenuMsg: Message | null;
   sessionUserId: string;
   isHost: boolean;
   isDark: boolean;
+  isPaper?: boolean;
   cardBg: string;
   border: string;
   text: string;
@@ -28,6 +30,7 @@ export function MessageActionModal({
   sessionUserId,
   isHost,
   isDark,
+  isPaper,
   cardBg,
   border,
   text,
@@ -42,7 +45,7 @@ export function MessageActionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 ${modalBackdropClass(isDark, isPaper)} animate-fade-in`}
       onClick={onClose}
     >
       <div

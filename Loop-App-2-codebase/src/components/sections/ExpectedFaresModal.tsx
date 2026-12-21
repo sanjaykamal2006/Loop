@@ -22,7 +22,7 @@ import {
 
 export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { session, theme } = useLoop();
-  const { isDark, border, cardBg, mutedText } = theme;
+  const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [viewMode, setViewMode] = useState<"list" | "add">("list");
   const [fares, setFares] = useState<ExpectedFare[]>([]);
@@ -227,7 +227,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div 
         ref={modalRef}
         role="dialog"

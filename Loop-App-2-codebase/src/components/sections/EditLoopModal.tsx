@@ -35,7 +35,7 @@ export default function EditLoopModal({
   onUpdated,
 }: EditLoopModalProps) {
   const { theme, profile } = useLoop();
-  const { isDark, isPaper, bg, border, mutedText } = theme;
+  const { isDark, isPaper, bg, border, mutedText, modalBackdrop } = theme;
 
   const [startPoint, setStartPoint] = useState(loop.start_point || "");
   const [dest, setDest] = useState(loop.destination || "");
@@ -208,7 +208,7 @@ export default function EditLoopModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         role="dialog"
