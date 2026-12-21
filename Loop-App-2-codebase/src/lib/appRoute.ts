@@ -11,7 +11,6 @@ import { isRideId, PENDING_RIDE_STORAGE_KEY } from "@/lib/rideLink";
  *   profile          /profile
  *   trusted-vehicles /profile/drivers
  *   past-loops       /profile/past-loops
- *   wants            /wants
  *   ride-details     /ride/<uuid>
  *   chat             /ride/<uuid>/chat
  *
@@ -44,7 +43,6 @@ const STATIC_ROUTES: Record<string, View> = {
   "/drivers": "trusted-vehicles",
   "/profile/past-loops": "past-loops",
   "/past-loops": "past-loops",
-  "/wants": "wants",
 };
 
 const VIEW_PATHS: Record<Exclude<View, "ride-details" | "chat">, string> = {
@@ -54,7 +52,6 @@ const VIEW_PATHS: Record<Exclude<View, "ride-details" | "chat">, string> = {
   profile: "/profile",
   "trusted-vehicles": "/profile/drivers",
   "past-loops": "/profile/past-loops",
-  wants: "/wants",
 };
 
 /** Canonical URL for a screen. Ride screens need the ride id; without one they fall back home. */

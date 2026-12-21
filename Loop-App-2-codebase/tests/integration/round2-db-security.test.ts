@@ -7,7 +7,7 @@ import postgres from "postgres";
  *   M1  Join/create/message caps are append-only (rate_limits-backed):
  *       leave+rejoin, create+delete and send+delete do not refund quota.
  *   M2  Rolling renewal rejected: departure/expiry cannot move past
- *       created_at + 62 days; ride-intent depart_date past created + 60.
+ *       created_at + 62 days.
  *   M3  Direct-write bounds rejected (loops text, reactions size,
  *       trusted_vehicles cap/fare, push keys, reg_no/theme, phone
  *       format, emergency relation).
@@ -212,22 +212,6 @@ describe.skipIf(!hasDb)("Round-2 DB/security hardening (20261117)", () => {
           WHERE id = ${renewLoop} RETURNING id
         `;
         expect(moved.length).toBe(1);
-
-        const intentUser = await makeUser(6);
-        const [intent] = await tx<{ id: string }[]>`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${intentUser}, 'guntur', current_date + 1, now() + interval '3 days')
-          RETURNING id
-        `;
-        await expectReject(
-          (sp) => sp`
-            UPDATE public.ride_intents
-            SET depart_date = current_date + 90,
-                expires_at = (current_date + 92)::timestamptz
-            WHERE id = ${intent.id}
-          `,
-          /check_ride_intents_depart_within_60d|too far in the future/i
-        );
 
         // --- M5: zombie joins rejected ------------------------------------
         const zombieHost = await makeUser(7);
@@ -505,25 +489,6 @@ describe.skipIf(!hasDb)("Round-2 DB/security hardening (20261117)", () => {
           `,
           /check_emergency_contact_relation_len/i
         );
-
-        // --- Minor: board excludes past depart_dates -----------------------
-        const boardUser = await makeUser(18);
-        await tx`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${boardUser}, 'pastville-r2', current_date - 1, now() + interval '2 days')
-        `;
-        await tx`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${boardUser}, 'futureville-r2', current_date + 1, now() + interval '3 days')
-        `;
-        await impersonate(boardUser);
-        const board = await tx<{ destination_key: string }[]>`
-          SELECT destination_key FROM public.get_ride_intent_board()
-        `;
-        await clearAuth();
-        const boardKeys = board.map((r) => r.destination_key);
-        expect(boardKeys).not.toContain("pastville-r2");
-        expect(boardKeys).toContain("futureville-r2");
 
         // --- Minor: fare board always includes caller's own rows -----------
         const fareOwner = await makeUser(19);

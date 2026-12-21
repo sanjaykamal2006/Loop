@@ -14,7 +14,12 @@ import { useMessageHoldActions } from "./useMessageHoldActions";
 import { useChatRoster } from "./useChatRoster";
 import { insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
-import { chatReadOnlyMessage, isChatClosedError, mergeMessagesById } from "@/lib/rideState";
+import {
+  chatReadOnlyMessage,
+  isChatClosedError,
+  reconcileFetchedMessages,
+  removeMessageById,
+} from "@/lib/rideState";
 import { shareRideInvite } from "@/lib/rideLink";
 
 const messageCache = new LRUCache<string, Message[]>({ maxSize: 30 });
@@ -131,19 +136,33 @@ export function useChatRoom({
     }
   }, []);
 
-  // Merge a fetched latest-page into what is already on screen. Replacing
-  // state wiped older history paged in via loadMoreMessages on every
-  // realtime/poll refetch.
+  // Single write path for the in-memory + localStorage message caches, so
+  // a deletion/edit can never purge one copy and resurrect from the other.
+  const persistMessages = useCallback(
+    (loopId: string, msgs: Message[]) => {
+      messageCache.set(loopId, msgs);
+      try {
+        localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(msgs));
+      } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
+    },
+    [messagesCacheKey]
+  );
+
+  // Merge a fetched latest-page into what is already on screen, dropping
+  // rows deleted inside the fetched window (reconcileFetchedMessages).
+  // Replacing state wiped older history paged in via loadMoreMessages on
+  // every realtime/poll refetch; a pure union kept deleted messages
+  // (location pins included) alive forever.
   const applyFetchedPage = useCallback(
-    (loopId: string, page: Message[], pageRowCount: number) => {
+    (loopId: string, page: Message[], pageRowCount: number, fetchedAtMs: number) => {
       setMessages((prev) => {
         // Only merge when the on-screen messages belong to this loop.
         const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
-        const merged = mergeMessagesById(sameLoop ? prev : [], page);
-        messageCache.set(loopId, merged);
-        try {
-          localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(merged));
-        } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
+        const merged = reconcileFetchedMessages(sameLoop ? prev : [], page, {
+          pageSize: PAGE_SIZE,
+          fetchedAtMs,
+        });
+        persistMessages(loopId, merged);
         // A full latest page means older rows may exist. A short page only
         // proves "no more" when nothing older than the page is loaded.
         setHasMoreMessages((prevHasMore) =>
@@ -152,12 +171,48 @@ export function useChatRoom({
         return merged;
       });
     },
-    [messagesCacheKey]
+    [persistMessages]
   );
+
+  // Purge one deleted message from screen + both caches immediately
+  // (realtime DELETE and own delete share this path).
+  const purgeMessage = useCallback(
+    (loopId: string, messageId: string) => {
+      setMessages((prev) => {
+        const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
+        if (!sameLoop) return prev;
+        const next = removeMessageById(prev, messageId);
+        if (next.length !== prev.length) persistMessages(loopId, next);
+        return next;
+      });
+      // The cached copy may hold the row even when it is not on screen
+      // (another ride's chat was opened since); purge it there too.
+      const cached = messageCache.get(loopId);
+      if (cached && cached.some((m) => m.id === messageId)) {
+        persistMessages(loopId, removeMessageById(cached, messageId));
+      } else if (!cached) {
+        try {
+          const raw = localStorage.getItem(messagesCacheKey(loopId));
+          if (raw) {
+            const parsed = JSON.parse(raw) as Message[];
+            if (Array.isArray(parsed) && parsed.some((m) => m.id === messageId)) {
+              persistMessages(loopId, removeMessageById(parsed, messageId));
+            }
+          }
+        } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
+      }
+    },
+    [messagesCacheKey, persistMessages]
+  );
+  const purgeMessageRef = useRef(purgeMessage);
+  useEffect(() => {
+    purgeMessageRef.current = purgeMessage;
+  }, [purgeMessage]);
 
   const fetchMessages = useCallback(
     async (loopId: string) => {
       const gen = ++fetchGenRef.current;
+      const fetchedAtMs = Date.now();
       const { data, error } = await supabase
         .from("messages")
         .select(MESSAGE_SELECT_COLUMNS)
@@ -170,6 +225,7 @@ export function useChatRoom({
 
       if (error) {
         logger.error("fetchMessages error:", error);
+        const fallbackFetchedAtMs = Date.now();
         const { data: fallbackData } = await supabase
           .from("messages")
           .select("id, loop_id, user_id, content, created_at, edited_at, reactions")
@@ -191,12 +247,12 @@ export function useChatRoom({
               profiles: sender?.profiles || { display_name: "Member" },
             } as Message;
           });
-          applyFetchedPage(loopId, enriched, fallbackData.length);
+          applyFetchedPage(loopId, enriched, fallbackData.length, fallbackFetchedAtMs);
           requestAnimationFrame(() => scrollToBottom(false));
         }
       } else if (data) {
         const msgs = (data as unknown as Message[]).reverse();
-        applyFetchedPage(loopId, msgs, data.length);
+        applyFetchedPage(loopId, msgs, data.length, fetchedAtMs);
         requestAnimationFrame(() => scrollToBottom(false));
       }
     },
@@ -262,7 +318,16 @@ export function useChatRoom({
           table: "messages",
           filter: `loop_id=eq.${loopId}`,
         },
-        () => {
+        (payload) => {
+          // A deleted message (location pin included) must disappear
+          // live for everyone who already loaded it, not wait for a
+          // refetch window to cover it. The DELETE payload carries the
+          // old row's id; purge it from screen + caches, then refetch
+          // to reconcile anything else that changed.
+          if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string } | null)?.id;
+            if (deletedId) purgeMessageRef.current(loopId, deletedId);
+          }
           fetchMessagesRef.current(loopId);
         }
       )
@@ -339,6 +404,7 @@ export function useChatRoom({
     // Keyset on (created_at, id): a plain created_at < cursor skips or
     // repeats messages that share the oldest loaded timestamp.
     const oldest = messages[0];
+    const fetchedAtMs = Date.now();
     const { data, error } = await supabase
       .from("messages")
       .select(MESSAGE_SELECT_COLUMNS)
@@ -365,12 +431,30 @@ export function useChatRoom({
     if (data && data.length > 0) {
       const olderMessages = (data as unknown as Message[]).reverse();
       setMessages((prev) => {
-        const combined = mergeMessagesById(prev, olderMessages);
-        messageCache.set(loopId, combined);
+        // Reconcile deletions inside the older window this page covered,
+        // and persist to localStorage too (memory-only left deleted
+        // rows to resurrect from the stored cache on reload).
+        const combined = reconcileFetchedMessages(prev, olderMessages, {
+          pageSize: PAGE_SIZE,
+          fetchedAtMs,
+          olderThan: oldest,
+        });
+        persistMessages(loopId, combined);
         return combined;
       });
       setHasMoreMessages(data.length === PAGE_SIZE);
     } else {
+      // Short/empty older page: everything older than the cursor that
+      // is still on screen was deleted; reconcile it away.
+      setMessages((prev) => {
+        const combined = reconcileFetchedMessages(prev, [], {
+          pageSize: PAGE_SIZE,
+          fetchedAtMs,
+          olderThan: oldest,
+        });
+        persistMessages(loopId, combined);
+        return combined;
+      });
       setHasMoreMessages(false);
     }
     setIsLoadingMore(false);
@@ -391,16 +475,13 @@ export function useChatRoom({
     (tempId: string, realMsg: Message, loopId: string) => {
       setMessages((prev) => {
         const next = prev.map((m) => (m.id === tempId ? realMsg : m));
-        messageCache.set(loopId, next);
-        try {
-          // Same per-user scoped key the read path uses — never the raw
-          // unscoped loop id, which leaked chat bytes across accounts.
-          localStorage.setItem(messagesCacheKey(loopId), JSON.stringify(next));
-        } catch (err) { logger.error("src/components/chat/useChatRoom.ts: swallowed non-fatal error", err); }
+        // Per-user scoped cache key (persistMessages) — never the raw
+        // unscoped loop id, which leaked chat bytes across accounts.
+        persistMessages(loopId, next);
         return next;
       });
     },
-    [messagesCacheKey]
+    [persistMessages]
   );
 
   // Fire-and-forget generic chat ping after a message lands. The server
@@ -522,24 +603,18 @@ export function useChatRoom({
       // member). Never paint the edit as saved when nothing changed.
       toast.error("Failed to edit message");
     } else {
-      setMessages((prev) =>
-        prev.map((m) =>
+      const editedAt = new Date().toISOString();
+      const applyEdit = (list: Message[]) =>
+        list.map((m) =>
           m.id === editingMsgId
-            ? { ...m, content: editingContent.trim(), edited_at: new Date().toISOString() }
+            ? { ...m, content: editingContent.trim(), edited_at: editedAt }
             : m
-        )
-      );
-      if (selectedLoop?.id && messageCache.get(selectedLoop.id)) {
-        const cached = messageCache.get(selectedLoop.id)!;
-        messageCache.set(
-          selectedLoop.id,
-          cached.map((m) =>
-            m.id === editingMsgId
-              ? { ...m, content: editingContent.trim(), edited_at: new Date().toISOString() }
-              : m
-          )
         );
-      }
+      setMessages((prev) => {
+        const next = applyEdit(prev);
+        if (selectedLoop?.id) persistMessages(selectedLoop.id, next);
+        return next;
+      });
       setEditingMsgId(null);
       setEditingContent("");
     }
@@ -556,13 +631,10 @@ export function useChatRoom({
         logger.warn("No message was deleted in database");
         toast.error("Failed to delete message");
       } else {
-        setMessages((prev) => prev.filter((m) => m.id !== messageId));
-        if (selectedLoop?.id && messageCache.get(selectedLoop.id)) {
-          const cached = messageCache.get(selectedLoop.id)!;
-          messageCache.set(
-            selectedLoop.id,
-            cached.filter((m) => m.id !== messageId)
-          );
+        if (selectedLoop?.id) {
+          purgeMessage(selectedLoop.id, messageId);
+        } else {
+          setMessages((prev) => removeMessageById(prev, messageId));
         }
         toast.success("Message deleted");
       }
@@ -659,7 +731,7 @@ export function useChatRoom({
     // recipients on the feed to hunt for the ride themselves).
     const text = `Join my ride on LOOP!\n${selectedLoop.start_point} -> ${selectedLoop.destination}\nDeparture: ${timeDisplay}`;
     const result = await shareRideInvite({ rideId: selectedLoop.id, text });
-    if (result === "copied") toast.success("Ride link copied — anyone who opens it lands on this ride.");
+    if (result === "copied") toast.success("Ride link copied — signed-in eligible students who open it land on this ride.");
     else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 

@@ -470,7 +470,7 @@ describe("useChatRoom", () => {
     // The copied text is the invite link to this exact ride.
     expect(writeText.mock.calls[0][0]).toMatch(/\/\?loop=[^\s]+$/);
     expect(toast.success).toHaveBeenCalledWith(
-      "Ride link copied — anyone who opens it lands on this ride."
+      "Ride link copied — signed-in eligible students who open it land on this ride."
     );
     delete (navigator as any).clipboard;
   });
@@ -523,5 +523,96 @@ describe("useChatRoom", () => {
     expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0", "db-real"]);
     expect(result.current.newMessage).toBe("");
     vi.unstubAllGlobals();
+  });
+
+  it("refetch reconciles a deleted message out of state and localStorage cache", async () => {
+    const handlers: Array<(payload: unknown) => void> = [];
+    mocks.channel.mockImplementation(() => {
+      const ch: any = {
+        on: vi.fn((_e: string, _f: unknown, cb: (payload: unknown) => void) => {
+          handlers.push(cb);
+          return ch;
+        }),
+        subscribe: vi.fn().mockReturnThis(),
+      };
+      return ch;
+    });
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).toContain("init-1");
+
+    // init-1 deleted on the server; the next refetch returns only init-0.
+    messagesResponse = { data: makeMsgRows(1, "init"), error: null };
+    await act(async () => {
+      handlers[0]({ eventType: "UPDATE", new: {}, old: {} });
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual(["init-0"])
+    );
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("init-1");
+  });
+
+  it("realtime DELETE purges a location pin live from state and cache", async () => {
+    const handlers: Array<(payload: unknown) => void> = [];
+    mocks.channel.mockImplementation(() => {
+      const ch: any = {
+        on: vi.fn((_e: string, _f: unknown, cb: (payload: unknown) => void) => {
+          handlers.push(cb);
+          return ch;
+        }),
+        subscribe: vi.fn().mockReturnThis(),
+      };
+      return ch;
+    });
+    messagesResponse = {
+      data: [
+        {
+          id: "pin-1", loop_id: "loop-1", user_id: "u2",
+          content: "Location shared: https://maps.google.com/maps?q=16.5,80.6",
+          created_at: new Date(Date.now() - 60000).toISOString(),
+          edited_at: null, reactions: {}, profiles: { display_name: "Alex" },
+        },
+        {
+          id: "keep-1", loop_id: "loop-1", user_id: "u1", content: "see you there",
+          created_at: new Date(Date.now() - 120000).toISOString(),
+          edited_at: null, reactions: {}, profiles: { display_name: "Sanjay" },
+        },
+      ],
+      error: null,
+    };
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).toContain("pin-1");
+
+    messagesResponse = {
+      data: [
+        {
+          id: "keep-1", loop_id: "loop-1", user_id: "u1", content: "see you there",
+          created_at: new Date(Date.now() - 120000).toISOString(),
+          edited_at: null, reactions: {}, profiles: { display_name: "Sanjay" },
+        },
+      ],
+      error: null,
+    };
+    await act(async () => {
+      handlers[0]({ eventType: "DELETE", new: {}, old: { id: "pin-1" } });
+    });
+    await waitFor(() =>
+      expect(result.current.messages.map((m) => m.id)).toEqual(["keep-1"])
+    );
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("pin-1");
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("maps.google.com");
+  });
+
+  it("own delete purges the localStorage cache, not just state", async () => {
+    deleteResult = { data: [{ id: "init-0" }], error: null };
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).toContain("init-0");
+    await act(async () => {
+      await result.current.deleteMessage("init-0");
+    });
+    expect(result.current.messages.map((m) => m.id)).toEqual(["init-1"]);
+    expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("init-0");
   });
 });

@@ -358,7 +358,7 @@ describe('RideDetailsView Component', () => {
     await act(async () => { render(<RideDetailsView />); });
     expect(screen.getByRole('button', { name: /edit ride details/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /cancel ride/i }));
-    expect(screen.getByText(/joined members will be notified/i)).toBeInTheDocument();
+    expect(screen.getByText(/try to push-notify joined members/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /keep ride/i }));
     expect(defaultContext.deleteLoop).not.toHaveBeenCalled();
   });

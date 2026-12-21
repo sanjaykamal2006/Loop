@@ -225,6 +225,7 @@ const loopCtx = {
   setPendingAction: vi.fn(),
   joinLoop: vi.fn(),
   setView: vi.fn(),
+  view: "home",
 };
 
 const mockUseLoop = vi.fn();
@@ -317,5 +318,39 @@ describe("GenderModal (required onboarding)", () => {
       expect(loopCtx.setView).toHaveBeenCalledWith("create");
       expect(loopCtx.joinLoop).not.toHaveBeenCalled();
     });
+  });
+
+  it("can be backed out of: Not now, close button and Escape all dismiss + drop pending action", () => {
+    mockUseLoop.mockReturnValue({
+      ...loopCtx,
+      showGenderSelect: true,
+      pendingAction: { type: "create" },
+      view: "home",
+    });
+    const { unmount } = render(<GenderModal />);
+    fireEvent.click(screen.getByText("Not now"));
+    expect(loopCtx.setShowGenderSelect).toHaveBeenCalledWith(false);
+    expect(loopCtx.setPendingAction).toHaveBeenCalledWith(null);
+    unmount();
+
+    vi.clearAllMocks();
+    render(<GenderModal />);
+    fireEvent.click(screen.getByLabelText("Close and finish later"));
+    expect(loopCtx.setShowGenderSelect).toHaveBeenCalledWith(false);
+    expect(loopCtx.setPendingAction).toHaveBeenCalledWith(null);
+  });
+
+  it("Escape dismisses, and backing out from /create returns home", () => {
+    mockUseLoop.mockReturnValue({
+      ...loopCtx,
+      showGenderSelect: true,
+      pendingAction: { type: "create" },
+      view: "create",
+    });
+    render(<GenderModal />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(loopCtx.setShowGenderSelect).toHaveBeenCalledWith(false);
+    expect(loopCtx.setPendingAction).toHaveBeenCalledWith(null);
+    expect(loopCtx.setView).toHaveBeenCalledWith("home");
   });
 });

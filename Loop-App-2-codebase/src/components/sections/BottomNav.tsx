@@ -9,14 +9,12 @@ import type { View } from "@/lib/types";
 
 /**
  * Which tab reads as active for each screen. Detail screens highlight
- * the tab they were reached from: ride-wants from Home, trusted
- * drivers / past loops from Profile. Chat and ride-details hide the
+ * the tab they were reached from: trusted drivers / past loops
+ * from Profile. Chat and ride-details hide the
  * nav entirely (see below).
  */
 export function activeTabForView(view: View): View {
   switch (view) {
-    case "wants":
-      return "home";
     case "trusted-vehicles":
     case "past-loops":
       return "profile";

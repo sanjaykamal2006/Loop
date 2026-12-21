@@ -36,7 +36,6 @@ const VIEW_LOADERS = [
   () => import("./RideDetailsView"),
   () => import("./TrustedVehiclesView"),
   () => import("./PastLoopsView"),
-  () => import("./RideWantsView"),
 ];
 
 const CreateView = dynamic(() => import("./CreateView"), { loading: viewLoading });
@@ -46,7 +45,6 @@ const ProfileView = dynamic(() => import("./ProfileView"), { loading: viewLoadin
 const RideDetailsView = dynamic(() => import("./RideDetailsView"), { loading: viewLoading });
 const TrustedVehiclesView = dynamic(() => import("./TrustedVehiclesView"), { loading: viewLoading });
 const PastLoopsView = dynamic(() => import("./PastLoopsView"), { loading: viewLoading });
-const RideWantsView = dynamic(() => import("./RideWantsView"), { loading: viewLoading });
 
 const TermsModal = dynamic(() => import("./TermsModal"));
 const CreatorModal = dynamic(() => import("./CreatorModal"));
@@ -86,7 +84,6 @@ const DETAIL_VIEWS = new Set<View>([
   "chat",
   "trusted-vehicles",
   "past-loops",
-  "wants",
 ]);
 
 function AppContent() {
@@ -171,8 +168,8 @@ function AppContent() {
         <div className={`dot-matrix-bg transition-colors duration-1000 ${isDark ? "text-white" : "text-black"}`} />
       )}
 
-      {/* When in past-loops or wants, the view manages its own top bar / back button */}
-      {view !== "past-loops" && view !== "wants" && <AppHeader />}
+      {/* When in past-loops, the view manages its own top bar / back button */}
+      {view !== "past-loops" && <AppHeader />}
 
 
       {/* Chat gets its own full-height container with native Apple push/pop physics */}
@@ -184,7 +181,7 @@ function AppContent() {
         <main
           data-app-scroll
           key={`view-${view}`}
-          className={`flex-1 relative z-0 px-4 sm:px-5 scrollbar-hide flex flex-col ${navState.animClass} overflow-y-auto overflow-x-hidden w-full max-w-full pb-24 ${(view === "past-loops" || view === "wants") ? "pt-5" : ""}`}
+          className={`flex-1 relative z-0 px-4 sm:px-5 scrollbar-hide flex flex-col ${navState.animClass} overflow-y-auto overflow-x-hidden w-full max-w-full pb-24 ${view === "past-loops" ? "pt-5" : ""}`}
         >
           {view === "home" && <HomeView />}
           {view === "create" && <CreateView />}
@@ -193,7 +190,6 @@ function AppContent() {
           {view === "ride-details" && (selectedLoop ? <RideDetailsView /> : <HomeView />)}
           {view === "trusted-vehicles" && <TrustedVehiclesView />}
           {view === "past-loops" && <PastLoopsView />}
-          {view === "wants" && <RideWantsView />}
         </main>
       )}
 

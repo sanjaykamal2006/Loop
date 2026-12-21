@@ -1,8 +1,8 @@
 // LOOP Service Worker: Web Push background delivery, local notifications, app shell & image caching.
 // Handles incoming VAPID Web Push payloads in background tabs/closed states
-// for passenger-joined alerts to the ride host. Chat-message alerts are
-// local notifications raised by the open app, not pushes; there are no
-// departure countdown notifications.
+// for the three fixed-template pushes: passenger-joined alert to the host,
+// ride-cancelled alert to members, and a generic chat ping (no sender or
+// message text). There are no departure countdown notifications.
 const IMAGE_CACHE_NAME = "loop-images-v4";
 const APP_SHELL_CACHE_NAME = "loop-app-shell-v3";
 const MAX_IMAGE_CACHE_ENTRIES = 80;
@@ -197,22 +197,57 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   // Absolute URL so openWindow works even when the SW scope is a subpath.
-  const targetUrl = new URL(event.notification.data?.url || "/", self.registration.scope).href;
+  // Only same-origin targets are honoured: a payload naming another origin
+  // falls back to the app root instead of navigating the user away.
+  let targetUrl;
+  try {
+    const parsed = new URL(event.notification.data?.url || "/", self.registration.scope);
+    targetUrl =
+      parsed.origin === new URL(self.registration.scope).origin
+        ? parsed.href
+        : new URL("/", self.registration.scope).href;
+  } catch {
+    targetUrl = new URL("/", self.registration.scope).href;
+  }
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      // Focus existing tab if open
-      for (const client of clientList) {
-        if ("focus" in client) {
-          if (client.url && client.url.includes(self.registration.scope)) {
-            return client.focus();
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clientList) => {
+        const scopeOrigin = new URL(self.registration.scope).origin;
+        const client = clientList.find((c) => {
+          try {
+            return new URL(c.url).origin === scopeOrigin;
+          } catch {
+            return false;
           }
+        });
+        if (client) {
+          // The app is already open (background tab / installed PWA):
+          // focusing alone used to strand the user on whatever screen
+          // they left open. Navigate that client to the exact ride the
+          // push names; where WindowClient.navigate is unavailable
+          // (e.g. iOS Safari) or rejects, postMessage the target and
+          // let the app's listener route there without a reload.
+          if ("navigate" in client) {
+            try {
+              const navigated = await client.navigate(targetUrl);
+              if (navigated && "focus" in navigated) return navigated.focus();
+              if ("focus" in client) return client.focus();
+              return undefined;
+            } catch {
+              // Fall through to postMessage.
+            }
+          }
+          client.postMessage({ type: "LOOP_NOTIFICATION_NAVIGATE", url: targetUrl });
+          if ("focus" in client) return client.focus();
+          return undefined;
         }
-      }
-      // Otherwise open a new window onto the notification's target
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
-      }
-    })
+        // Cold open: a new window onto the notification's target.
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+        return undefined;
+      })
   );
 });

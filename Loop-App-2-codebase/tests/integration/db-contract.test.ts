@@ -38,7 +38,6 @@ const EXPECTED_PUBLIC_TABLES = [
   "profiles",
   "push_subscriptions",
   "rate_limits",
-  "ride_intents",
   "shared_driver_reports",
   "shared_driver_votes",
   "shared_trusted_drivers",
@@ -52,6 +51,8 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "email_hash", type: "text", nullable: "NO" },
     { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
+    { name: "shared_driver_report_ids", type: "ARRAY", nullable: "NO" },
+    { name: "shared_driver_votes", type: "jsonb", nullable: "NO" },
   ],
   allowed_external_emails: [
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
@@ -159,22 +160,12 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "key", type: "text", nullable: "NO" },
     { name: "reset_at", type: "timestamp with time zone", nullable: "NO" },
   ],
-  ride_intents: [
-    { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
-    { name: "depart_date", type: "date", nullable: "NO" },
-    { name: "depart_time", type: "time without time zone", nullable: "YES" },
-    { name: "destination_key", type: "text", nullable: "NO" },
-    { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
-    { name: "id", type: "uuid", nullable: "NO" },
-    { name: "note", type: "text", nullable: "YES" },
-    { name: "user_id", type: "uuid", nullable: "NO" },
-  ],
   shared_driver_reports: [
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "driver_id", type: "uuid", nullable: "NO" },
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "reason", type: "text", nullable: "YES" },
-    { name: "reporter_id", type: "uuid", nullable: "NO" },
+    { name: "reporter_id", type: "uuid", nullable: "YES" },
   ],
   shared_driver_votes: [
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
@@ -224,9 +215,8 @@ const EXPECTED_FOREIGN_KEYS = [
   { table: "profile_contacts", column: "user_id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "profiles", column: "id", refSchema: "auth", refTable: "users", refColumn: "id", deleteRule: "CASCADE" },
   { table: "push_subscriptions", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
-  { table: "ride_intents", column: "user_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "shared_driver_reports", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
-  { table: "shared_driver_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
+  { table: "shared_driver_reports", column: "reporter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
   { table: "shared_driver_votes", column: "driver_id", refSchema: "public", refTable: "shared_trusted_drivers", refColumn: "id", deleteRule: "CASCADE" },
   { table: "shared_driver_votes", column: "voter_id", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "CASCADE" },
   { table: "shared_trusted_drivers", column: "added_by", refSchema: "public", refTable: "profiles", refColumn: "id", deleteRule: "SET NULL" },
@@ -609,15 +599,13 @@ describe.skipIf(!hasDb)("database schema contract", () => {
 
     const expectedChecks = [
       { conname: "check_account_tombstones_email_hash", table_name: "account_tombstones" },
+      { conname: "check_account_tombstones_driver_votes", table_name: "account_tombstones" },
       { conname: "check_email_clean", table_name: "allowed_external_emails" },
       { conname: "check_expected_fares_fare_range", table_name: "expected_fares" },
       { conname: "check_expected_fares_locations_len", table_name: "expected_fares" },
       { conname: "check_expected_fares_vehicle_type", table_name: "expected_fares" },
       { conname: "check_loops_expires_bounded", table_name: "loops" },
       { conname: "check_loops_status_valid", table_name: "loops" },
-      { conname: "check_ride_intents_destination_key", table_name: "ride_intents" },
-      { conname: "check_ride_intents_expires_bounded", table_name: "ride_intents" },
-      { conname: "check_ride_intents_note_len", table_name: "ride_intents" },
       { conname: "check_emergency_contact_name_len", table_name: "emergency_contacts" },
       { conname: "check_emergency_contact_phone_len", table_name: "emergency_contacts" },
       { conname: "messages_content_length", table_name: "messages" },
@@ -646,7 +634,6 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_profiles_reg_no_len", table_name: "profiles" },
       { conname: "check_profiles_theme_valid", table_name: "profiles" },
       { conname: "check_push_subscription_keys_len", table_name: "push_subscriptions" },
-      { conname: "check_ride_intents_depart_within_60d", table_name: "ride_intents" },
       { conname: "check_trusted_vehicles_expected_fare_range", table_name: "trusted_vehicles" },
       { conname: "check_trusted_vehicles_locations_len", table_name: "trusted_vehicles" },
       { conname: "check_shared_driver_reports_reason_len", table_name: "shared_driver_reports" },
@@ -676,7 +663,6 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     const expectedUniques = [
       { conname: "loop_participants_loop_id_user_id_key", table_name: "loop_participants" },
       { conname: "push_subscriptions_endpoint_key", table_name: "push_subscriptions" },
-      { conname: "ride_intents_user_dest_date_key", table_name: "ride_intents" },
       { conname: "shared_driver_reports_driver_reporter_key", table_name: "shared_driver_reports" },
       { conname: "shared_trusted_drivers_phone_normalized_key", table_name: "shared_trusted_drivers" },
     ];
@@ -724,11 +710,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_scrub_user_message_content", table_name: "profiles", function_name: "scrub_user_message_content" },
       { trigger_name: "trg_force_profile_phone_null", table_name: "profiles", function_name: "force_profile_phone_null" },
       { trigger_name: "trg_push_subscription_cap", table_name: "push_subscriptions", function_name: "enforce_push_subscription_cap" },
-      { trigger_name: "trg_force_server_timestamp", table_name: "ride_intents", function_name: "force_server_timestamp" },
-      { trigger_name: "trg_guard_ride_intent_bounds", table_name: "ride_intents", function_name: "guard_ride_intent_bounds" },
       { trigger_name: "trg_capture_tombstone_on_profile_delete", table_name: "profiles", function_name: "capture_tombstone_on_profile_delete" },
       { trigger_name: "trg_restore_tombstone_on_profile_insert", table_name: "profiles", function_name: "restore_tombstone_on_profile_insert" },
-      { trigger_name: "trg_guard_ride_intent_creator_delete", table_name: "ride_intents", function_name: "guard_ride_intent_creator_delete" },
       { trigger_name: "trg_auto_ban_removed_member", table_name: "loop_members", function_name: "auto_ban_removed_member" },
       { trigger_name: "trg_guard_message_insert", table_name: "messages", function_name: "guard_message_insert" },
       { trigger_name: "trg_trusted_vehicles_cap", table_name: "trusted_vehicles", function_name: "enforce_trusted_vehicles_cap" },
@@ -736,6 +719,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_guard_shared_drivers_write", table_name: "shared_trusted_drivers", function_name: "guard_shared_driver_write" },
       { trigger_name: "trg_guard_shared_driver_votes_write", table_name: "shared_driver_votes", function_name: "guard_shared_driver_write" },
       { trigger_name: "trg_guard_shared_driver_reports_write", table_name: "shared_driver_reports", function_name: "guard_shared_driver_write" },
+      { trigger_name: "trg_reset_phone_consent_on_schedule_change", table_name: "loops", function_name: "reset_phone_consent_on_schedule_change" },
+      { trigger_name: "trg_guard_shared_driver_delete", table_name: "shared_trusted_drivers", function_name: "guard_shared_driver_delete" },
+      { trigger_name: "trg_scrub_driver_reports_on_profile_delete", table_name: "profiles", function_name: "scrub_driver_reports_on_profile_delete" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -788,9 +774,6 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "profiles", indexname: "profiles_pkey", isUnique: true, columns: ["id"] },
       { tablename: "rate_limits", indexname: "rate_limits_pkey", isUnique: true, columns: ["key"] },
       { tablename: "rate_limits", indexname: "rate_limits_reset_at_idx", isUnique: false, columns: ["reset_at"] },
-      { tablename: "ride_intents", indexname: "idx_ride_intents_dest_date", isUnique: false, columns: ["destination_key", "depart_date"] },
-      { tablename: "ride_intents", indexname: "ride_intents_pkey", isUnique: true, columns: ["id"] },
-      { tablename: "ride_intents", indexname: "ride_intents_user_dest_date_key", isUnique: true, columns: ["user_id", "destination_key", "depart_date"] },
       { tablename: "trusted_vehicles", indexname: "idx_trusted_vehicles_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "trusted_vehicles", indexname: "trusted_vehicles_pkey", isUnique: true, columns: ["id"] },
       { tablename: "shared_driver_reports", indexname: "idx_shared_driver_reports_driver", isUnique: false, columns: ["driver_id"] },
@@ -827,6 +810,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "account_tombstones", column_name: "banned_loop_ids", column_default: "'{}'::uuid[]" },
       { table_name: "account_tombstones", column_name: "caps", column_default: "'{}'::jsonb" },
       { table_name: "account_tombstones", column_name: "created_at", column_default: "now()" },
+      { table_name: "account_tombstones", column_name: "shared_driver_report_ids", column_default: "'{}'::uuid[]" },
+      { table_name: "account_tombstones", column_name: "shared_driver_votes", column_default: "'[]'::jsonb" },
       { table_name: "allowed_external_emails", column_name: "created_at", column_default: "now()" },
       { table_name: "chat_read_state", column_name: "last_read_at", column_default: "now()" },
       { table_name: "emergency_contacts", column_name: "created_at", column_default: "now()" },
@@ -861,8 +846,6 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "push_subscriptions", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "push_subscriptions", column_name: "updated_at", column_default: "now()" },
       { table_name: "rate_limits", column_name: "count", column_default: "0" },
-      { table_name: "ride_intents", column_name: "created_at", column_default: "now()" },
-      { table_name: "ride_intents", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "trusted_vehicles", column_name: "created_at", column_default: "now()" },
       { table_name: "trusted_vehicles", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "loop_members", column_name: "phone_shared", column_default: "false" },
@@ -1178,8 +1161,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       await tx.savepoint(async (sp) => {
         try {
           await sp`
-            INSERT INTO public.loops (id, creator_id, destination, participants_limit, is_female_only, status, expires_at)
-            VALUES ('a1000000-0000-4000-8000-000000000011', ${maleCreator}, 'Campus Gate', 2, true, 'open', now() + interval '3 hours')
+            INSERT INTO public.loops (id, creator_id, destination, participants_limit, is_female_only, status, departure_time, expires_at)
+            VALUES ('a1000000-0000-4000-8000-000000000011', ${maleCreator}, 'Campus Gate', 2, true, 'open', now() + interval '1 hour', now() + interval '6 hours')
           `;
         } catch (err: unknown) {
           firstErr = (err as Error).message;
@@ -1194,8 +1177,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       await tx.savepoint(async (sp) => {
         try {
           await sp`
-            INSERT INTO public.loops (id, creator_id, destination, participants_limit, is_female_only, status, expires_at)
-            VALUES ('a1000000-0000-4000-8000-000000000012', ${femalePeer}, 'Mall Road', 2, true, 'open', now() + interval '3 hours')
+            INSERT INTO public.loops (id, creator_id, destination, participants_limit, is_female_only, status, departure_time, expires_at)
+            VALUES ('a1000000-0000-4000-8000-000000000012', ${femalePeer}, 'Mall Road', 2, true, 'open', now() + interval '1 hour', now() + interval '6 hours')
           `;
           created = true;
         } catch {

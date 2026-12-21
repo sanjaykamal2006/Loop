@@ -13,12 +13,15 @@ describe("appRoute", () => {
       ["profile", "/profile"],
       ["trusted-vehicles", "/profile/drivers"],
       ["past-loops", "/profile/past-loops"],
-      ["wants", "/wants"],
     ] as const;
     for (const [view, path] of cases) {
       expect(buildAppRoute(view)).toBe(path);
       expect(parseAppRoute(path)).toEqual({ view, known: true });
     }
+  });
+
+  it("the removed ride-wanted board path is an unknown route (404)", () => {
+    expect(parseAppRoute("/wants")).toEqual({ view: "home", known: false });
   });
 
   it("builds and parses ride and chat URLs from a validated UUID", () => {

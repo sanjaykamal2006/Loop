@@ -20,8 +20,10 @@ Include:
 - impact (data exposed, privilege gained, users affected)
 - any suggested fix
 
-You can expect an acknowledgement within 72 hours and a status update within
-7 days. Please allow time for a fix and deployment before public disclosure.
+Loop is maintained by one person, so there is no guaranteed response time;
+acknowledgement within 72 hours and a status update within 7 days are the
+aim, not a promise. Please allow time for a fix and deployment before public
+disclosure.
 
 ## Scope
 

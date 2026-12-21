@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 //   home (ride card), create, chat list, chat room, profile,
 //   ride details, SOS modal .. dark + light + paper (theme comes from the
 //                              mocked profile row, as in production).
-// No axe rules are disabled anywhere in this file.
+// Axe is tag-scoped to wcag2a/wcag2aa; within that scope no rules are disabled.
 
 const RIDE_ID = '11111111-1111-4111-8111-111111111111';
 const HOST_ID = '22222222-2222-4222-8222-222222222222';

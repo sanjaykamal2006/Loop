@@ -13,7 +13,7 @@ import postgres from "postgres";
  *       away from female -> reopen) is blocked by the female-only guard;
  *       reopening stays blocked even after removing that member, because
  *       terminal rides cannot be resurrected (20261118).
- *   N3  ride_intents / expected_fares direct writes are bounded: phone-like
+ *   N3  expected_fares direct writes are bounded: phone-like
  *       or unnormalized destination_key, over-long text, far-future
  *       expiry/date, out-of-range fares, and per-user caps are rejected.
  *   N4  Avatar object cap per user, and account-deletion erasure matches
@@ -190,83 +190,6 @@ describe.skipIf(!hasDb)("V2 major hardening (20261116)", () => {
           (sp) => sp`UPDATE public.loops SET status = 'open' WHERE id = ${femaleLoop.id}`,
           /cannot be reopened/i
         );
-
-        // --- N3: ride_intents direct-write bounds -------------------------
-        const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-
-        // Phone number broadcast as destination_key.
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, '9876543210', ${tomorrow}::date, now() + interval '3 days')
-          `,
-          /check_ride_intents_destination_key/i
-        );
-        // Unnormalized key bypassing RPC lower/trim.
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, 'Vijayawada', ${tomorrow}::date, now() + interval '3 days')
-          `,
-          /check_ride_intents_destination_key/i
-        );
-        // Over-long destination and note.
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, ${"a".repeat(81)}, ${tomorrow}::date, now() + interval '3 days')
-          `,
-          /check_ride_intents_destination_key/i
-        );
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, note, expires_at)
-            VALUES (${intentUser}, 'guntur', ${tomorrow}::date, ${"n".repeat(281)}, now() + interval '3 days')
-          `,
-          /check_ride_intents_note_len/i
-        );
-        // Far-future expiry for a near date (permanent board entry).
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, 'guntur', ${tomorrow}::date, now() + interval '365 days')
-          `,
-          /check_ride_intents_expires_bounded/i
-        );
-        // Far-future depart_date with a consistent expiry (horizon trigger).
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, 'guntur', (current_date + 90), (current_date + 92)::timestamptz)
-          `,
-          /too far in the future/i
-        );
-
-        // Per-user active cap: 20 pass, the 21st is rejected.
-        for (let i = 1; i <= 20; i++) {
-          await tx`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, ${"dest-" + i}, ${tomorrow}::date, now() + interval '3 days')
-          `;
-        }
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentUser}, 'dest-21', ${tomorrow}::date, now() + interval '3 days')
-          `,
-          /Too many active ride wants/i
-        );
-        // Re-posting an existing intent through the RPC at the cap dedups
-        // instead of erroring.
-        await tx`SELECT set_config('request.jwt.claim.sub', ${intentUser}, true)`;
-        await tx`SELECT set_config('request.jwt.claim.role', 'authenticated', true)`;
-        await tx`SELECT set_config('request.jwt.claims', json_build_object('sub', ${intentUser}::text, 'role', 'authenticated')::text, true)`;
-        await tx`SET LOCAL ROLE authenticated`;
-        const [repost] = await tx<{ c: number }[]>`
-          SELECT public.post_ride_intent('dest-1', ${tomorrow}::date, NULL, NULL) AS c
-        `;
-        expect(Number(repost.c)).toBe(1);
-        await tx`RESET ROLE`;
 
         // --- N3: expected_fares direct-write bounds -----------------------
         await expectReject(

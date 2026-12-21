@@ -74,8 +74,8 @@ export interface LoopContextValue {
   // Gender guard
   showGenderSelect: boolean;
   setShowGenderSelect: (v: boolean) => void;
-  pendingAction: { type: "create" | "join"; data?: Loop; prefill?: { destination?: string; depart_date?: string; depart_time?: string } } | null;
-  setPendingAction: (a: { type: "create" | "join"; data?: Loop; prefill?: { destination?: string; depart_date?: string; depart_time?: string } } | null) => void;
+  pendingAction: { type: "create" | "join"; data?: Loop } | null;
+  setPendingAction: (a: { type: "create" | "join"; data?: Loop } | null) => void;
 
   // Utility
   formatTime: (iso: string) => string;
@@ -457,7 +457,44 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
       applyView(next.known ? next.view : "home");
     };
     window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+
+    // Push tap while the app is already open: the service worker
+    // postMessages the target when it cannot navigate the client itself
+    // (no WindowClient.navigate, e.g. iOS). Route to the exact ride the
+    // push names instead of leaving the user on their last screen. Only
+    // same-origin app routes are honoured; anything else is ignored.
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (!data || data.type !== "LOOP_NOTIFICATION_NAVIGATE" || !data.url) return;
+      let parsed: URL;
+      try {
+        parsed = new URL(data.url, window.location.origin);
+      } catch {
+        return;
+      }
+      if (parsed.origin !== window.location.origin) return;
+      const next = parseAppRoute(parsed.pathname, parsed.search);
+      if (next.invalidRideId || !next.known) return;
+      if (next.rideId && (next.view === "ride-details" || next.view === "chat")) {
+        // No invite gate: a push only goes to the host/members of that
+        // ride, and a cancel push must land on the cancelled ride, not
+        // bounce home with a "dead link" toast.
+        void openRideById(next.rideId, next.view, false);
+        return;
+      }
+      applyView(next.view);
+      window.history.pushState(
+        { view: next.view, inApp: true },
+        "",
+        buildAppRoute(next.view)
+      );
+    };
+    navigator.serviceWorker?.addEventListener("message", handleServiceWorkerMessage);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      navigator.serviceWorker?.removeEventListener("message", handleServiceWorkerMessage);
+    };
   }, [applyView, setSelectedLoop, session.user.id]);
 
   // Loop directory & memberships hook
@@ -498,7 +535,6 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     setChatSource,
     setUnreadLoopIds,
     reconcileUnread,
-    setCreatePrefill,
   });
 
   // Emergency SOS hook

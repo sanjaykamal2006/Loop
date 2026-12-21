@@ -166,12 +166,12 @@ export function RideActionButtons({
       </button>
 
       {/* Cancel Ride (host only; server re-verifies host on submit and
-          joined members get a push notification) */}
+          joined members get a best-effort push notification) */}
       {isCreator && (
         showDeleteConfirm ? (
           <div className="space-y-2 animate-fade-in" role="alertdialog" aria-label="Confirm cancel ride">
             <p className={`text-[11px] font-bold text-center px-2 ${isDark ? "text-zinc-300" : "text-stone-700"}`}>
-              Cancel this ride for everyone? Joined members will be notified. This can&apos;t be undone.
+              Cancel this ride for everyone? Loop will try to push-notify joined members who have notifications on, but delivery isn&apos;t guaranteed — tell them yourself too. This can&apos;t be undone.
             </p>
           <div className="flex gap-2">
             <button

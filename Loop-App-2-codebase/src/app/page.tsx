@@ -50,11 +50,22 @@ function getCachedOfflineSession(): Session | null {
 }
 
 export default function Home() {
-  const [session, setSession] = useState<Session | null>(() => getCachedOfflineSession());
-  const [loading, setLoading] = useState<boolean>(() => !getCachedOfflineSession());
-  const [isPasswordReset, setIsPasswordReset] = useState<boolean>(() => checkIsRecovery());
+  // Hydration contract: the first client render must match the server
+  // HTML (loading shell, no session). Reading the cached session /
+  // recovery hash in the state initializer made a reload of e.g. /create
+  // render the signed-in app against server loading markup — React
+  // hydration error #418. Both are restored in the effect below, one
+  // tick after mount, before the live session check resolves.
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [isPasswordReset, setIsPasswordReset] = useState<boolean>(false);
 
   useEffect(() => {
+    const cachedSession = getCachedOfflineSession();
+    if (cachedSession) {
+      setSession(cachedSession);
+      setLoading(false);
+    }
     // Ride invite link opened while logged out: remember the ride so login
     // lands on it even if an auth flow redirects through the bare origin
     // and drops ?loop=. Only a validated UUID is stored (rideLink.ts).

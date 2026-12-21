@@ -50,8 +50,12 @@ export default function SharedDriverDirectory() {
   const [type, setType] = useState<"bike" | "auto" | "share_auto" | "car" | "">("");
 
   const fetchDrivers = useCallback(
-    async (preserveVote?: { id: string; vote: number }) => {
-      setLoading(true);
+    async (opts?: { preserveVote?: { id: string; vote: number }; silent?: boolean }) => {
+      const preserveVote = opts?.preserveVote;
+      // Silent refreshes (after a vote/add) update the list in place:
+      // flipping to the Loading state unmounted every card, flashed the
+      // directory empty and lost the scroll position on every vote.
+      if (!opts?.silent) setLoading(true);
       const { data, error } = await supabase.rpc("get_shared_trusted_drivers");
       if (error) {
         setLoadFailed(true);
@@ -68,7 +72,7 @@ export default function SharedDriverDirectory() {
             : rows
         );
       }
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     },
     []
   );
@@ -114,13 +118,40 @@ export default function SharedDriverDirectory() {
     setName("");
     setPhone("");
     setType("");
-    fetchDrivers();
+    void fetchDrivers({ silent: true });
   };
 
   const handleVote = async (driver: SharedDriver, recommend: boolean) => {
     if (votingId) return;
     triggerHaptic(8);
     setVotingId(driver.id);
+    const nextVote = recommend ? 1 : -1;
+    // Optimistic in-place update: the card flips immediately and the
+    // list never unmounts, so scroll position survives the vote.
+    const snapshot = driver;
+    setDrivers((prev) =>
+      prev.map((d) => {
+        if (d.id !== driver.id) return d;
+        const next = { ...d, my_vote: nextVote };
+        // Keep a visible (>=5 votes) tally honest locally until the
+        // silent refresh lands with server counts.
+        if (d.upvotes !== null && d.downvotes !== null && d.vote_count !== null) {
+          let up = d.upvotes;
+          let down = d.downvotes;
+          let count = d.vote_count;
+          if (d.my_vote === 1) up -= 1;
+          else if (d.my_vote === -1) down -= 1;
+          else count += 1;
+          if (nextVote === 1) up += 1;
+          else down += 1;
+          next.upvotes = up;
+          next.downvotes = down;
+          next.vote_count = count;
+          next.rating_percent = count > 0 ? Math.round((up / count) * 100) : null;
+        }
+        return next;
+      })
+    );
     // One vote per student; voting again changes it (upsert on the PK).
     const { error } = await supabase
       .from("shared_driver_votes")
@@ -130,6 +161,8 @@ export default function SharedDriverDirectory() {
       );
     setVotingId(null);
     if (error) {
+      // Roll the optimistic flip back to the last server-known row.
+      setDrivers((prev) => prev.map((d) => (d.id === driver.id ? snapshot : d)));
       toast.error(
         /too many/i.test(error.message || "")
           ? error.message
@@ -137,12 +170,13 @@ export default function SharedDriverDirectory() {
       );
       return;
     }
-    setDrivers((prev) =>
-      prev.map((d) => (d.id === driver.id ? { ...d, my_vote: recommend ? 1 : -1 } : d))
-    );
-    // Refresh so a rating that just crossed the threshold appears with
-    // server counts rather than a locally guessed tally.
-    fetchDrivers({ id: driver.id, vote: recommend ? 1 : -1 });
+    // Silent refresh so a rating that just crossed the threshold appears
+    // with server counts rather than a locally guessed tally — without
+    // flashing the directory to Loading or losing scroll.
+    void fetchDrivers({
+      preserveVote: { id: driver.id, vote: nextVote },
+      silent: true,
+    });
   };
 
   const handleReport = async () => {
@@ -154,7 +188,7 @@ export default function SharedDriverDirectory() {
     });
     if (error) {
       if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")) {
-        toast.info("You've already reported this driver — your earlier report is recorded for review.");
+        toast.info("You've already reported this driver — your earlier report is recorded. Reports are not checked on a schedule and the listing stays up unless moderation hides it.");
         setReporting(null);
         setReportReason("");
       } else {
@@ -166,7 +200,7 @@ export default function SharedDriverDirectory() {
       }
       return;
     }
-    toast.success("Report recorded. It will be reviewed — the listing stays up until then.");
+    toast.success("Report recorded. There is no review queue or timeline — the listing stays up unless moderation hides it.");
     setReporting(null);
     setReportReason("");
   };
@@ -184,7 +218,19 @@ export default function SharedDriverDirectory() {
       .select("id");
     setDeleteBusy(false);
     if (error || !data || data.length === 0) {
-      toast.error("Couldn't delete this entry. Only the student who added it can remove it.");
+      // Zero rows / a policy error on your own listing usually means
+      // deletion is blocked because the listing is hidden or reported —
+      // deleting must not erase votes/reports so the driver can be
+      // re-added with a clean slate. Say so instead of a generic failure.
+      const blocked =
+        /hidden|report|moderation|blocked/i.test(error?.message || "") ||
+        (!error && (!data || data.length === 0));
+      toast.error(
+        blocked
+          ? "This listing can't be deleted right now. If it is hidden or has reports, deletion is blocked so its votes and reports aren't erased."
+          : "Couldn't delete this entry. Only the student who added it can remove it."
+      );
+      void fetchDrivers({ silent: true });
       return;
     }
     toast.success("Driver removed from the shared directory");
@@ -346,7 +392,11 @@ export default function SharedDriverDirectory() {
                     <span>Call</span>
                   </a>
                 )}
-                {d.is_mine ? (
+                {d.is_mine && d.can_delete === false ? (
+                  <span className={`min-h-[44px] px-3 rounded-full border ${border} ${mutedText} font-black text-[11px] uppercase tracking-wider flex items-center shrink-0`} title="Reported or hidden drivers cannot be deleted by the student who added them">
+                    Locked
+                  </span>
+                ) : d.is_mine ? (
                   <button
                     onClick={() => setDeleting(d)}
                     aria-label={`Delete ${d.driver_name} from the shared directory`}
@@ -531,6 +581,8 @@ export default function SharedDriverDirectory() {
               Remove {deleting.driver_name} from the shared directory? The
               listing and all student votes on it are deleted for everyone.
               This cannot be undone — you would have to add the driver again.
+              If the listing is hidden or has reports, deletion is blocked
+              so its votes and reports are not erased.
             </p>
             <div className="space-y-2">
               <button
@@ -573,9 +625,9 @@ export default function SharedDriverDirectory() {
               </button>
             </div>
             <p className={`text-xs font-bold leading-snug ${mutedText}`}>
-              Reporting {reporting.driver_name} records your report for review.
-              The listing is not removed automatically — it stays up until it
-              has been reviewed.
+              Reporting {reporting.driver_name} records your report.
+              There is no review queue or timeline and the listing is not
+              removed automatically — it stays up unless moderation hides it.
             </p>
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>
