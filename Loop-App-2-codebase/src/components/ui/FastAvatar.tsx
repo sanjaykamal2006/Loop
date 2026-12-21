@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { avatarLoadedCache } from "@/lib/imageOptimization";
-import { resolveAvatarUrl, invalidateAvatarUrl, isStoredAvatarValue } from "@/lib/avatarUrl";
+import { resolveAvatarUrl, invalidateAvatarUrl, isStoredAvatarValue, safeAvatarRenderUrl } from "@/lib/avatarUrl";
 
 interface FastAvatarProps {
   src?: string | null;
@@ -37,7 +37,7 @@ export default function FastAvatar({
   // previews and external URLs render as-is.
   const needsSigning = isStoredAvatarValue(cleanSrc);
   const [resolvedSrc, setResolvedSrc] = useState<string | null>(
-    needsSigning ? null : cleanSrc || null
+    needsSigning ? null : safeAvatarRenderUrl(cleanSrc)
   );
   const retriedRef = useRef(false);
 
@@ -54,8 +54,10 @@ export default function FastAvatar({
       return;
     }
     if (!isStoredAvatarValue(cleanSrc)) {
-      setResolvedSrc(cleanSrc);
-      setIsLoaded(avatarLoadedCache.has(cleanSrc));
+      const safe = safeAvatarRenderUrl(cleanSrc);
+      setResolvedSrc(safe);
+      setIsLoaded(safe ? avatarLoadedCache.has(safe) : false);
+      if (!safe) setHasError(true);
       return;
     }
     let cancelled = false;
@@ -71,6 +73,8 @@ export default function FastAvatar({
   }, [cleanSrc]);
 
   const initials = initialsText || (name ? name.trim().substring(0, 2).toUpperCase() : "U");
+  // Final allowlist before the value reaches the DOM as an img src.
+  const renderSrc = safeAvatarRenderUrl(resolvedSrc);
 
   return (
     <div
@@ -85,15 +89,15 @@ export default function FastAvatar({
       </div>
 
       {/* 2. Optimized Image Layer with Progressive Smooth Fade */}
-      {resolvedSrc && !hasError && (
+      {renderSrc && !hasError && (
         <img
-          src={resolvedSrc}
+          src={renderSrc}
           alt={name}
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : "auto"}
 
           onLoad={() => {
-            avatarLoadedCache.add(resolvedSrc);
+            avatarLoadedCache.add(renderSrc);
             setIsLoaded(true);
           }}
           onError={() => {

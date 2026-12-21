@@ -22,6 +22,7 @@ import {
   parseAvatarObjectPath,
   isStoredAvatarValue,
   resolveAvatarUrl,
+  safeAvatarRenderUrl,
   invalidateAvatarUrl,
   clearAvatarUrlCache,
   AVATAR_SIGNED_URL_TTL_SECONDS,
@@ -94,6 +95,17 @@ describe("resolveAvatarUrl", () => {
     invalidateAvatarUrl(LEGACY);
     await resolveAvatarUrl(PATH);
     expect(storageMocks.createSignedUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("allowlist rejects scriptable and non-image URLs (CodeQL DOM XSS)", async () => {
+    expect(safeAvatarRenderUrl("https://example.com/a.png")).toBe("https://example.com/a.png");
+    expect(safeAvatarRenderUrl("blob:https://example.com/id")).toBe("blob:https://example.com/id");
+    expect(safeAvatarRenderUrl("data:image/png;base64,abc")).toBe("data:image/png;base64,abc");
+    expect(safeAvatarRenderUrl("javascript:alert(1)")).toBeNull();
+    expect(safeAvatarRenderUrl("data:text/html,<script>alert(1)</script>")).toBeNull();
+    expect(safeAvatarRenderUrl("http://example.com/a.png")).toBeNull();
+    expect(safeAvatarRenderUrl("not a url")).toBeNull();
+    expect(await resolveAvatarUrl("javascript:alert(1)")).toBeNull();
   });
 
   it("dedupes concurrent signing for the same path", async () => {

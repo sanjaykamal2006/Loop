@@ -63,6 +63,36 @@ export function parseAvatarObjectPath(value: string | null | undefined): string 
   return null;
 }
 
+/**
+ * Allowlist for values rendered directly as an <img> src: https URLs,
+ * blob: previews, and data:image previews only. Anything else
+ * (javascript:, data:text/html, plain http, malformed) returns null so
+ * a stored/DOM-derived string can never be reinterpreted as HTML.
+ */
+export function safeAvatarRenderUrl(
+  value: string | null | undefined
+): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === "https:" || parsed.protocol === "blob:") {
+    return parsed.href;
+  }
+  if (
+    parsed.protocol === "data:" &&
+    /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);/i.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
 /** True when the value needs signing (bare path or legacy public URL). */
 export function isStoredAvatarValue(value: string | null | undefined): boolean {
   return parseAvatarObjectPath(value) !== null;
@@ -97,7 +127,7 @@ export async function resolveAvatarUrl(
 ): Promise<string | null> {
   if (!value || !value.trim()) return null;
   const path = parseAvatarObjectPath(value);
-  if (!path) return value;
+  if (!path) return safeAvatarRenderUrl(value);
 
   const now = Date.now();
   const hit = signedCache.get(path);
