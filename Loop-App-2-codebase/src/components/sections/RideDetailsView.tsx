@@ -66,7 +66,7 @@ export default function RideDetailsView() {
     emergencyContacts = [],
     setShowTermsModal,
   } = useLoop();
-  const { isDark, isPaper, border, cardBg, mutedText } = theme;
+  const { isDark, isPaper, border, cardBg, mutedText, modalBackdrop } = theme;
   const currentUserId = session?.user?.id;
 
   const getOfflineFallbackMembers = useCallback((loopId?: string): LoopMember[] => {
@@ -655,7 +655,7 @@ export default function RideDetailsView() {
       {/* Remove-member confirmation: removal is a permanent ban for this ride */}
       {removeConfirm && (
         <div
-          className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in"
+          className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}
           onKeyDown={(e) => {
             if (e.key === "Escape") setRemoveConfirm(null);
           }}

@@ -24,7 +24,7 @@ import {
  */
 export default function SharedDriverDirectory() {
   const { session, theme } = useLoop();
-  const { isDark, cardBg, border, mutedText } = theme;
+  const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   const [drivers, setDrivers] = useState<SharedDriver[]>([]);
   const [loading, setLoading] = useState(true);
@@ -300,7 +300,7 @@ export default function SharedDriverDirectory() {
 
       {/* Add shared driver modal — no phone field, by design */}
       {isAdding && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-xl p-4 animate-fade-in">
+        <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
           <div
             ref={addModalRef}
             role="dialog"
@@ -401,7 +401,7 @@ export default function SharedDriverDirectory() {
 
       {/* Report modal */}
       {reporting && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-xl p-4 animate-fade-in">
+        <div className={`fixed inset-0 z-[100] flex items-center justify-center ${modalBackdrop} p-4 animate-fade-in`}>
           <div
             ref={reportModalRef}
             role="dialog"

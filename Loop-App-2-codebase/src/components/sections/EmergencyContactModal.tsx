@@ -31,7 +31,7 @@ export default function EmergencyContactModal() {
     profile,
     theme,
   } = useLoop();
-  const { isDark, cardBg, border, mutedText } = theme;
+  const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -163,7 +163,7 @@ export default function EmergencyContactModal() {
   const isFormOpen = showAddForm || emergencyContacts.length === 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in font-sans">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in font-sans`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm max-h-[90dvh] flex flex-col rounded-[28px] ${cardBg} border ${border} p-5 sm:p-6 shadow-2xl relative overflow-hidden animate-scale-up`}
@@ -420,7 +420,7 @@ export default function EmergencyContactModal() {
 
         {/* Test Alert Modal Popup */}
         {testTargetContact && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
             <div ref={testModalRef} role="dialog" aria-modal="true" aria-label="Test emergency alert" className={`w-full max-w-xs rounded-[24px] ${cardBg} border ${border} p-5 space-y-3.5 shadow-2xl animate-scale-up`}>
               <div className="flex items-center justify-between pb-2 border-b border-white/10">
                 <div className="flex items-center gap-2">

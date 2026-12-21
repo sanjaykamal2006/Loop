@@ -48,7 +48,7 @@ export const CREATOR_LINKS = {
 
 export default function CreatorModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { theme } = useLoop();
-  const { isDark, isPaper, mutedText, accentText } = theme;
+  const { isDark, isPaper, mutedText, accentText, modalBackdrop } = theme;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const modalRef = useModalA11y(isOpen, onClose);
 
@@ -91,7 +91,7 @@ export default function CreatorModal({ isOpen, onClose }: { isOpen: boolean; onC
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       {/* Modal Dialog Card */}
       <div 
         ref={modalRef}

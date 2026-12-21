@@ -95,7 +95,7 @@ export default function SosModal() {
     profile,
     theme,
   } = useLoop();
-  const { isDark, cardBg, border, mutedText } = theme;
+  const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   const [selectedContactIdx, setSelectedContactIdx] = useState(0);
   const modalRef = useModalA11y(showSosModal, () => setShowSosModal(false));
@@ -249,7 +249,7 @@ export default function SosModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${modalBackdrop} animate-fade-in`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm rounded-[32px] ${cardBg} border-2 border-red-500/40 p-5 sm:p-6 shadow-[0_0_50px_rgba(239,68,68,0.25)] relative overflow-hidden animate-scale-up space-y-4`}

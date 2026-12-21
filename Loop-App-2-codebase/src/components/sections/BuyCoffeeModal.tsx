@@ -66,7 +66,7 @@ export default function BuyCoffeeModal({
   onClose: () => void;
 }) {
   const { theme } = useLoop();
-  const { isDark, border, cardBg, mutedText } = theme;
+  const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
   const [activeTab, setActiveTab] = useState<"instant" | "qr">("instant");
   const [selectedAmount, setSelectedAmount] = useState<number>(50);
@@ -117,7 +117,7 @@ export default function BuyCoffeeModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in">
+    <div className={`fixed inset-0 z-[100] ${modalBackdrop} flex items-center justify-center p-4 animate-fade-in`}>
       <div
         ref={modalRef}
         className={`w-full max-w-sm ${
