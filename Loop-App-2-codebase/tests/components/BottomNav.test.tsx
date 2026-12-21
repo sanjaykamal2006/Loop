@@ -117,7 +117,6 @@ describe('BottomNav Component', () => {
       ['create', 'Create'],
       ['chat-list', 'Chat'],
       ['profile', 'Profile'],
-      ['wants', 'Home'],
       ['trusted-vehicles', 'Profile'],
       ['past-loops', 'Profile'],
     ];
@@ -136,7 +135,6 @@ describe('BottomNav Component', () => {
   });
 
   it('maps detail screens to the tab they were reached from', () => {
-    expect(activeTabForView('wants')).toBe('home');
     expect(activeTabForView('trusted-vehicles')).toBe('profile');
     expect(activeTabForView('past-loops')).toBe('profile');
     expect(activeTabForView('chat')).toBe('chat-list');

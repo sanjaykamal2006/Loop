@@ -143,8 +143,18 @@ export default function EditLoopModal({
       if (formattedDest !== loop.destination.trim()) {
         changes.push(`Destination: ${formattedDest}`);
       }
+      const departureMovedEarlier =
+        departure.getTime() < new Date(loop.departure_time).getTime();
       if (departure.toISOString() !== new Date(loop.departure_time).toISOString()) {
         changes.push(`Schedule: ${formatDepartureFull(departure.toISOString())}`);
+        if (departureMovedEarlier) {
+          // The DB resets everyone's phone-sharing consent when
+          // departure moves earlier; members must hear that from the
+          // announcement, not discover their number toggle flipped.
+          changes.push(
+            "Phone sharing reset: because departure moved earlier, number sharing is off for everyone — opt in again on the ride page if you still want to share."
+          );
+        }
       }
       if (finalLimit !== loop.participants_limit) {
         changes.push(loop.is_driver_offering ? `Passenger Seats: ${limit}` : `Seats: ${finalLimit}`);
@@ -196,6 +206,11 @@ export default function EditLoopModal({
         }
       }
 
+      if (departureMovedEarlier) {
+        toast.info(
+          "Departure moved earlier — phone sharing reset to off for everyone. Members must opt in again."
+        );
+      }
       const updatedData = updated as unknown as {
         [key: string]: unknown;
         loop_members?: { count?: number }[];

@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  *
  * Scope is stated in the payload itself (`scope` / `excluded`) and must
  * match the profile UI copy: own profile, phone, emergency contacts,
- * hosted rides, joined-ride memberships, messages sent, ride wants,
+ * hosted rides, joined-ride memberships, messages sent,
  * trusted-driver entries/votes/reports, fare entries, and push
  * subscription metadata (never endpoint/keys). Other people's rows,
  * reactions, and avatar image files are excluded.
@@ -160,7 +160,6 @@ export async function GET(req: NextRequest) {
       joinedRideMemberships,
       rideParticipations,
       messagesSent,
-      rideWants,
       trustedDriverEntries,
       expectedFares,
       sharedDriverVotes,
@@ -215,14 +214,6 @@ export async function GET(req: NextRequest) {
         admin
           .from("messages")
           .select("id, loop_id, content, created_at, edited_at")
-          .eq("user_id", userId)
-          .order("created_at", { ascending: true })
-          .range(from, to)
-      ),
-      fetchAll("ride wants", (from, to) =>
-        admin
-          .from("ride_intents")
-          .select("*")
           .eq("user_id", userId)
           .order("created_at", { ascending: true })
           .range(from, to)
@@ -291,7 +282,7 @@ export async function GET(req: NextRequest) {
     const payload = {
       exported_at: exportedAt.toISOString(),
       scope:
-        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, ride wants, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, and push-subscription metadata.",
+        "Your own Loop data only: account, profile, phone, emergency contacts, rides you hosted, memberships of rides you joined, messages you sent, trusted-driver entries and shared drivers you added, fare entries, shared-driver votes/reports you made, chat read state, and push-subscription metadata.",
       excluded: [
         "Other people's profiles, phone numbers, and messages",
         "Reactions (yours and others')",
@@ -312,7 +303,6 @@ export async function GET(req: NextRequest) {
       joined_ride_memberships: joinedRideMemberships,
       ride_participations: rideParticipations,
       messages_sent: messagesSent,
-      ride_wants: rideWants,
       trusted_driver_entries: trustedDriverEntries,
       expected_fares: expectedFares,
       shared_driver_votes: sharedDriverVotes,

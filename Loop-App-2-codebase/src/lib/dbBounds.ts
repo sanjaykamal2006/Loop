@@ -7,20 +7,12 @@
  * precise message before (or instead of) a generic "please try again".
  */
 
-/** Rides and ride-wants may be scheduled at most this many days ahead. */
+/** Rides may be scheduled at most this many days ahead. */
 export const MAX_ADVANCE_DAYS = 60;
-/** Active ride-wants per user (guard_ride_intent_bounds). */
-export const MAX_ACTIVE_RIDE_WANTS = 20;
 /** Expected-fare entries per user (enforce_expected_fares_cap). */
 export const MAX_EXPECTED_FARES_PER_USER = 20;
 /** Community fare board page size (get_expected_fares LIMIT). */
 export const FARE_BOARD_LIMIT = 200;
-/** destination_key length cap (check_ride_intents_destination_key). */
-export const RIDE_WANT_DESTINATION_MAX_LENGTH = 80;
-/** Max digits allowed anywhere in a ride-want destination key. */
-export const RIDE_WANT_DESTINATION_MAX_DIGITS = 6;
-/** Note length cap (check_ride_intents_note_len). */
-export const RIDE_WANT_NOTE_MAX_LENGTH = 280;
 /** Expected fare range (check_expected_fares_fare_range). */
 export const EXPECTED_FARE_MAX = 100000;
 /** Fare location length cap (check_expected_fares_locations_len). */
@@ -45,31 +37,6 @@ export function isDepartureBeyondAdvanceLimit(departure: Date, nowMs: number = D
 }
 
 export const ADVANCE_LIMIT_MESSAGE = `Date is too far ahead — pick a date within the next ${MAX_ADVANCE_DAYS} days.`;
-
-/**
- * Validate a ride-want destination the way the DB will see it: the RPC
- * stores lower(trim(destination)) as destination_key, bounded to 80 chars,
- * no "@", and at most 6 digits total (phone-number-like keys are rejected).
- * Returns a specific error message, or null when acceptable.
- */
-export function validateRideWantDestination(destination: string): string | null {
-  const key = destination.trim().toLowerCase();
-  if (!key) return "Destination is required";
-  if (key.length > RIDE_WANT_DESTINATION_MAX_LENGTH) {
-    return `Destination is too long — keep it under ${RIDE_WANT_DESTINATION_MAX_LENGTH} characters.`;
-  }
-  if (key.includes("@")) {
-    return "Destination can't contain '@' — don't put an email address on the board.";
-  }
-  const digitCount = (key.match(/\d/g) ?? []).length;
-  if (digitCount > RIDE_WANT_DESTINATION_MAX_DIGITS) {
-    return "Destination has too many numbers — don't put a phone number on the board.";
-  }
-  if (/[\u0000-\u001f\u007f]/.test(key)) {
-    return "Destination contains invalid characters.";
-  }
-  return null;
-}
 
 /**
  * Validate an expected-fare entry against the DB caps. Returns a specific
@@ -106,16 +73,10 @@ interface DbErrorLike {
 // specific thing the user can fix. Order matters: first match wins.
 const KNOWN_DB_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/departure time is too far in the future/i, ADVANCE_LIMIT_MESSAGE],
-  [/ride-want date is too far in the future/i, ADVANCE_LIMIT_MESSAGE],
   [/ride expiry is too far in the future/i, ADVANCE_LIMIT_MESSAGE],
-  [/too many active ride wants/i, `Too many active ride wants (max ${MAX_ACTIVE_RIDE_WANTS}). Remove an old one first.`],
   [/others have joined this ride plan/i, "Others have joined this plan, so it can't be deleted."],
-  [/too many ride wants posted in the last 24 hours/i, "Too many ride wants posted or edited in the last 24 hours. Please try again later."],
   [/too many expected-fare entries posted in the last 24 hours/i, "Too many fare entries posted or edited in the last 24 hours. Please try again later."],
   [/too many expected-fare entries/i, `Too many expected-fare entries (max ${MAX_EXPECTED_FARES_PER_USER}). Delete an old one first.`],
-  [/check_ride_intents_destination_key/i, "That destination isn't allowed on the board — keep it short, with no email or phone number."],
-  [/check_ride_intents_note_len/i, `Note is too long — keep it under ${RIDE_WANT_NOTE_MAX_LENGTH} characters.`],
-  [/check_ride_intents_expires_bounded/i, ADVANCE_LIMIT_MESSAGE],
   [/check_expected_fares_fare_range/i, `Fare must be between ₹1 and ₹${EXPECTED_FARE_MAX.toLocaleString("en-IN")}.`],
   [/check_expected_fares_locations_len/i, `Locations must be 1–${FARE_LOCATION_MAX_LENGTH} characters.`],
   [/check_expected_fares_vehicle_type/i, "That vehicle type isn't supported for fares."],

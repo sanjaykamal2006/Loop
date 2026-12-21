@@ -120,11 +120,26 @@ test.describe('Modal viewport anchoring + per-screen URLs', () => {
   test('deep link opens that screen directly; unknown paths 404', async ({ page }) => {
     await mockBackendAndLogin(page);
 
+    // Reloading /create with a cached session used to hydrate the
+    // signed-in app against the server loading shell (React #418).
+    const hydrationErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (/hydrat|#418/i.test(msg.text())) hydrationErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => {
+      if (/hydrat|#418/i.test(err.message)) hydrationErrors.push(err.message);
+    });
+
     await page.goto('/create');
     await expect(page.getByPlaceholder('Where from?')).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(/\/create$/);
+    expect(hydrationErrors).toEqual([]);
 
     await page.goto('/definitely-not-a-screen');
+    await expect(page.getByText('This loop does not exist.')).toBeVisible();
+
+    // The ride-wanted board was removed: its old path is a real 404.
+    await page.goto('/wants');
     await expect(page.getByText('This loop does not exist.')).toBeVisible();
   });
 });

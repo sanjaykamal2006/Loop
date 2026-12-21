@@ -136,6 +136,35 @@ export default function RideDetailsView() {
     viewerPhoneSharing && selectedLoop && viewerPhoneSharing.loopId === selectedLoop.id
       ? viewerPhoneSharing.shared
       : null;
+  const selectedLoopRef = React.useRef(selectedLoop);
+  useEffect(() => {
+    selectedLoopRef.current = selectedLoop;
+  }, [selectedLoop]);
+  // Consent reset reflection: when departure moves earlier the DB turns
+  // everyone's phone sharing off. Drop the cached viewer consent so the
+  // roster placeholders stop claiming sharing is on; the toggle remounts
+  // (keyed by departure below) and re-reads the DB value.
+  const prevDepartureRef = React.useRef<{ loopId: string; departure: string } | null>(null);
+  useEffect(() => {
+    if (!selectedLoop?.id || !selectedLoop.departure_time) return;
+    const prev = prevDepartureRef.current;
+    prevDepartureRef.current = {
+      loopId: selectedLoop.id,
+      departure: selectedLoop.departure_time,
+    };
+    if (
+      prev &&
+      prev.loopId === selectedLoop.id &&
+      new Date(selectedLoop.departure_time).getTime() <
+        new Date(prev.departure).getTime()
+    ) {
+      viewerPhoneSharedRef.current = null;
+      setViewerPhoneSharing(null);
+      toast.info(
+        "Departure moved earlier — phone sharing was reset to off for everyone. Opt in again if you still want to share."
+      );
+    }
+  }, [selectedLoop?.id, selectedLoop?.departure_time]);
 
   // A one-minute heartbeat keeps the "past departure" derivation reactive and
   // pure: Date.now() is read inside a timer callback / initializer, never
@@ -276,12 +305,39 @@ export default function RideDetailsView() {
           fetchLoopMembers(loopId);
         }
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "loops",
+          filter: `id=eq.${loopId}`,
+        },
+        (payload) => {
+          // Host edited/cancelled the ride under an open details screen:
+          // adopt the new row so departure/status (and the phone-consent
+          // reset an earlier departure triggers) show immediately
+          // instead of at the next manual reload.
+          const updated = payload.new as Record<string, unknown> & { id?: string };
+          if (!updated?.id) return;
+          const prev = selectedLoopRef.current;
+          if (prev && prev.id === updated.id) {
+            setSelectedLoop({
+              ...prev,
+              ...updated,
+              creator: prev.creator,
+              member_count: prev.member_count,
+            } as typeof prev);
+          }
+          fetchLoopMembers(loopId);
+        }
+      )
       .subscribe();
 
     return () => {
       supabase.removeChannel(memberSub);
     };
-  }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers]);
+  }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers, setSelectedLoop]);
 
 
   const fetchBannedMembers = useCallback(async (loopId: string) => {
@@ -408,7 +464,7 @@ export default function RideDetailsView() {
     const text = `LOOP — Ride to ${selectedLoop.destination}\nFrom: ${start}\nSchedule: ${formatDepartureFull(selectedLoop.departure_time)}\nSeats Available: ${seatsLeft} of ${totalOfferedSeats}${femaleNote}\n\nJoin this ride:\n${shareUrl}`;
 
     const result = await shareRideInvite({ rideId: selectedLoop.id, text });
-    if (result === "copied") toast.success("Ride link copied — anyone who opens it lands on this ride.");
+    if (result === "copied") toast.success("Ride link copied — signed-in eligible students who open it land on this ride.");
     else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 
@@ -607,7 +663,7 @@ export default function RideDetailsView() {
       {/* Per-ride phone consent: members and host, default off */}
       {(isCreator || isJoined) && !isPast && session?.user?.id && (
         <PhoneShareToggle
-          key={`${selectedLoop.id}:${session.user.id}`}
+          key={`${selectedLoop.id}:${session.user.id}:${selectedLoop.departure_time}`}
           loopId={selectedLoop.id}
           userId={session.user.id}
           hasOwnPhone={Boolean(profile.phone_number)}

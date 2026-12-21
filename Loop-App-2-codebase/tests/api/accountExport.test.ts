@@ -100,10 +100,14 @@ describe("GET /api/account/export", () => {
     expect(body.account.id).toBe("user-1");
     expect(body.profile.display_name).toBe("Me");
     expect(body.scope).toMatch(/your own/i);
+    // Ride Wanted was removed: no ride_wants section in the export.
+    expect(body).not.toHaveProperty("ride_wants");
+    expect(body.scope).not.toMatch(/ride wants/i);
     expect(body.excluded.join(" ")).toMatch(/push-notification/i);
 
     // Every table query was filtered to the verified user id.
-    expect(eqCalls.length).toBeGreaterThanOrEqual(15);
+    // 14 own-data tables (ride_intents removed with Ride Wanted).
+    expect(eqCalls.length).toBeGreaterThanOrEqual(14);
     for (const call of eqCalls) {
       expect(call.value).toBe("user-1");
     }

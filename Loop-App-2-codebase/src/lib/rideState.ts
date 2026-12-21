@@ -125,3 +125,74 @@ export function mergeMessagesById(existing: Message[], incoming: Message[]): Mes
   for (const m of incoming) byId.set(m.id, m);
   return Array.from(byId.values()).sort(compareMessages);
 }
+
+/** Optimistic rows that have no DB row yet; reconciliation never drops them. */
+export function isOptimisticMessageId(id: string): boolean {
+  return id.startsWith("temp-") || id.startsWith("loc-");
+}
+
+export interface FetchedMessageWindow {
+  /** Page size the fetch was limited to; a short page proves completeness. */
+  pageSize: number;
+  /**
+   * When the fetch started (client ms). Rows created after this may have
+   * been inserted while the fetch was in flight, so their absence from the
+   * page is not proof of deletion and they survive.
+   */
+  fetchedAtMs?: number;
+  /**
+   * Keyset cursor for an older-history page: the fetch only covered rows
+   * strictly older than this message. Omit for the latest page.
+   */
+  olderThan?: Pick<Message, "id" | "created_at">;
+}
+
+/**
+ * Merge a fetched page AND reconcile deletions inside the fetched window.
+ *
+ * mergeMessagesById alone is a pure union: a message deleted on the server
+ * (including a location pin) survived every refetch and was re-cached, so
+ * anyone who had loaded it kept seeing it. Here, an already-loaded row that
+ * falls inside the window the fetch actually covered but is absent from the
+ * page was deleted and is dropped:
+ * - latest page, full: window is [oldest fetched row, fetch start]
+ * - latest page, short: the page is the whole history, window is everything
+ * - older page: window is [oldest fetched row, cursor), or everything
+ *   older than the cursor when the page is short
+ * Rows outside the window (older history paged in earlier) and optimistic
+ * temp rows survive; incoming rows win on id clash.
+ */
+export function reconcileFetchedMessages(
+  existing: Message[],
+  incoming: Message[],
+  window: FetchedMessageWindow
+): Message[] {
+  const incomingIds = new Set(incoming.map((m) => m.id));
+  const sortedIncoming = [...incoming].sort(compareMessages);
+  const lowerBound =
+    sortedIncoming.length >= window.pageSize && sortedIncoming.length > 0
+      ? sortedIncoming[0]
+      : null;
+  const survivors = existing.filter((m) => {
+    if (incomingIds.has(m.id) || isOptimisticMessageId(m.id)) return true;
+    if (window.olderThan && compareMessages(m, window.olderThan as Message) >= 0) {
+      return true; // at/after the cursor: this fetch never looked there
+    }
+    if (lowerBound && compareMessages(m, lowerBound) < 0) {
+      return true; // older than the fetched window: deletion unproven
+    }
+    if (window.fetchedAtMs !== undefined) {
+      const createdMs = new Date(m.created_at).getTime();
+      if (!Number.isFinite(createdMs) || createdMs > window.fetchedAtMs) {
+        return true; // may have landed while the fetch was in flight
+      }
+    }
+    return false; // inside the fetched window but absent: deleted
+  });
+  return mergeMessagesById(survivors, incoming);
+}
+
+/** Drop one message by id (realtime DELETE / own delete), order preserved. */
+export function removeMessageById(messages: Message[], messageId: string): Message[] {
+  return messages.filter((m) => m.id !== messageId);
+}

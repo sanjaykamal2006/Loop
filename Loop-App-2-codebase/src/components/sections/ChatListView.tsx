@@ -83,6 +83,8 @@ function getDestinationIcon(dest: string, vehicleType?: string | null) {
 }
 
 interface RecentMsgData {
+  /** Message id, so a realtime DELETE can purge exactly this preview. */
+  id?: string;
   content: string;
   created_at: string;
   user_id?: string;
@@ -172,12 +174,13 @@ export default function ChatListView() {
       const fetchLimit = Math.min(Math.max(loopIds.length * 5, 20), 50);
       const { data, error } = await supabase
         .from("messages")
-        .select("loop_id, content, created_at, user_id, profiles:user_id(display_name)")
+        .select("id, loop_id, content, created_at, user_id, profiles:user_id(display_name)")
         .in("loop_id", loopIds)
         .order("created_at", { ascending: false })
         .limit(fetchLimit);
 
       interface RecentMsgQueryRow {
+        id?: string;
         loop_id: string | null;
         content: string;
         created_at: string | null;
@@ -189,14 +192,14 @@ export default function ChatListView() {
       if (error || !data) {
         const fallback = await supabase
           .from("messages")
-          .select("loop_id, content, created_at, user_id")
+          .select("id, loop_id, content, created_at, user_id")
           .in("loop_id", loopIds)
           .order("created_at", { ascending: false })
           .limit(fetchLimit);
         list = fallback.data as RecentMsgQueryRow[] | null;
       }
 
-      if (list && list.length > 0) {
+      if (list) {
         const missingUserIds = list
           .filter((m) => {
             const prof = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
@@ -227,6 +230,7 @@ export default function ChatListView() {
               : joinedProfiles?.display_name;
             const senderName = joinedName || (m.user_id ? profileNameMap[m.user_id] : "") || "";
             msgMap[m.loop_id] = {
+              id: m.id,
               content: m.content,
               created_at: m.created_at || "",
               user_id: m.user_id || "",
@@ -234,10 +238,18 @@ export default function ChatListView() {
             };
           }
         }
-        setRecentMessages(msgMap);
+        // A short page is the complete recent set: adopt it wholesale so
+        // previews of deleted messages (location pins included) vanish
+        // instead of lingering in state + localStorage. A full page may
+        // be truncated, so loops absent from it keep their old preview.
+        const complete = list.length < fetchLimit;
+        const nextMap = complete
+          ? msgMap
+          : { ...recentMessagesRef.current, ...msgMap };
+        setRecentMessages(nextMap);
         if (typeof window !== "undefined" && recentMessagesCacheKey) {
           try {
-            localStorage.setItem(recentMessagesCacheKey, JSON.stringify(msgMap));
+            localStorage.setItem(recentMessagesCacheKey, JSON.stringify(nextMap));
           } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
         }
       }
@@ -307,11 +319,60 @@ export default function ChatListView() {
               const next = {
                 ...prev,
                 [loopId]: {
+                  id: msg.id,
                   content: msg.content || "",
                   created_at: msg.created_at || "",
                   user_id: msg.user_id || "",
                   sender_name: senderName,
                 },
+              };
+              if (typeof window !== "undefined" && recentMessagesCacheKey) {
+                try {
+                  localStorage.setItem(recentMessagesCacheKey, JSON.stringify(next));
+                } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
+              }
+              return next;
+            });
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "DELETE", schema: "public", table: "messages" },
+          (payload) => {
+            // Deleted preview message must not linger in the list or its
+            // localStorage cache. Purge it if it is the preview we hold,
+            // then force a refetch so the previous message (if any)
+            // becomes the preview.
+            const deletedId = (payload.old as { id?: string } | null)?.id;
+            if (deletedId) {
+              setRecentMessages((prev) => {
+                const entry = Object.entries(prev).find(([, v]) => v.id === deletedId);
+                if (!entry) return prev;
+                const next = { ...prev };
+                delete next[entry[0]];
+                if (typeof window !== "undefined" && recentMessagesCacheKey) {
+                  try {
+                    localStorage.setItem(recentMessagesCacheKey, JSON.stringify(next));
+                  } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
+                }
+                return next;
+              });
+            }
+            void fetchRecentMessagesRef.current(true);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "messages" },
+          (payload) => {
+            const msg = payload.new as Partial<Database['public']['Tables']['messages']['Row']>;
+            if (!msg.id || !msg.loop_id) return;
+            setRecentMessages((prev) => {
+              const cur = prev[msg.loop_id as string];
+              if (!cur || cur.id !== msg.id) return prev;
+              const next = {
+                ...prev,
+                [msg.loop_id as string]: { ...cur, content: msg.content || "" },
               };
               if (typeof window !== "undefined" && recentMessagesCacheKey) {
                 try {

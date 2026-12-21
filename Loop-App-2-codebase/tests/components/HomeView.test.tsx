@@ -11,16 +11,6 @@ vi.mock('@/lib/LoopContext', () => ({
   useLoop: () => mockUseLoop(),
 }));
 
-vi.mock('@/lib/rideWants', () => ({
-  fetchRideWants: vi.fn(() => Promise.resolve({
-    data: [
-      { destination_key: 'vijayawada', depart_date: '2026-10-25', intent_count: 5, has_mine: false },
-      { destination_key: 'guntur', depart_date: '2026-10-26', intent_count: 2, has_mine: false },
-    ],
-    error: null,
-  })),
-}));
-
 const sampleLoops: Loop[] = [
   {
     id: 'loop-1',
@@ -201,32 +191,21 @@ describe('HomeView Component', () => {
     expect(screen.getByText('Vijayawada Junction')).toBeInTheDocument();
   });
 
-  it('navigates to wants view when "I Need a Ride" button is clicked in empty state', () => {
+  it('shows no ride-wanted board entry points (feature removed)', () => {
+    render(<HomeView />);
+    expect(screen.queryByTestId('wants-board-feed-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/demand board/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search loops')).toBeInTheDocument();
+  });
+
+  it('shows no ride-wanted button in the empty state either', () => {
     mockUseLoop.mockReturnValue({
       ...defaultContext,
       activeLoops: [],
     });
-
     render(<HomeView />);
-
-    const wantsBtn = screen.getByTestId('wants-board-empty-btn');
-    expect(wantsBtn).toBeInTheDocument();
-    fireEvent.click(wantsBtn);
-
-    expect(defaultContext.setView).toHaveBeenCalledWith('wants');
-  });
-
-  it('renders search bar prominently at the top and navigates to wants from co-travellers button below', () => {
-    render(<HomeView />);
-
-    const searchInput = screen.getByLabelText('Search loops');
-    expect(searchInput).toBeInTheDocument();
-
-    const feedWantsBtn = screen.getByTestId('wants-board-feed-btn');
-    expect(feedWantsBtn).toBeInTheDocument();
-    fireEvent.click(feedWantsBtn);
-
-    expect(defaultContext.setView).toHaveBeenCalledWith('wants');
+    expect(screen.queryByTestId('wants-board-empty-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText(/I Need a Ride/i)).not.toBeInTheDocument();
   });
 
   it('renders popular campus transit routes in empty state and pre-fills ride creation on click', () => {

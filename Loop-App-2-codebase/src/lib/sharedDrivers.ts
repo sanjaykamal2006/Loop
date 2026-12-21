@@ -31,9 +31,10 @@
  *       driver. Insert-only for students; reviewed via service role.
  *   - delete: the student who added an entry can delete it (direct table
  *       DELETE; RLS policy shared_drivers_delete requires
- *       added_by = auth.uid(), so anyone else's DELETE matches zero rows).
- *       Votes and reports cascade away with the entry. Entries are still
- *       not editable by clients (no UPDATE grant).
+ *       added_by = auth.uid(), so anyone else's DELETE matches zero rows),
+ *       unless the entry is hidden or has reports — then deletion is
+ *       blocked so votes/reports cannot be erased by delete + re-add.
+ *       Entries are still not editable by clients (no UPDATE grant).
  */
 
 import { sanitizeIndianPhoneNumber } from "./utils";
@@ -54,6 +55,8 @@ export interface SharedDriver {
   phone_normalized?: string;
   added_by?: string | null;
   is_mine?: boolean;
+  /** Adder may delete only while no reports and not hidden (DB-enforced). */
+  can_delete?: boolean;
   created_at?: string | null;
   upvotes: number | null;
   downvotes: number | null;

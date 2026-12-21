@@ -2,7 +2,6 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import AppHeader from "@/components/sections/AppHeader";
-import * as rideWantsLib from "@/lib/rideWants";
 
 const mockSetView = vi.fn();
 const mockFetchLoops = vi.fn();
@@ -73,10 +72,6 @@ describe("AppHeader Component", () => {
   });
 
   it("triggers refresh on refresh button click", async () => {
-    vi.spyOn(rideWantsLib, "fetchRideWants").mockResolvedValueOnce({
-      data: [],
-      error: null,
-    });
     mockFetchLoops.mockResolvedValueOnce([]);
     mockFetchUserMemberships.mockResolvedValueOnce([]);
 

@@ -456,7 +456,10 @@ export default function HomeView() {
               ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
               : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
           }`}>
-            {feedLoops.length} {feedLoops.length === 1 ? "loop" : "loops"}
+            {/* "shown", not a total: filters/search only cover rides
+                already loaded (plus the capped server search), so this
+                count must not read as every matching ride. */}
+            {feedLoops.length} shown
           </span>
           {searchActive && (
           <button
@@ -623,7 +626,7 @@ export default function HomeView() {
                 Try another destination, pickup, purpose, or vehicle (cab, auto, bike…). Host names only match rides already loaded.
               </>
             ) : (
-              <>No live rides you can see match the current filters. Rides with no vehicle set don&apos;t appear under a vehicle filter — clear the filters or try another date.</>
+              <>No rides among those loaded match the current filters{hasMoreLoops ? " — load more rides below to keep looking" : ""}. Rides with no vehicle set don&apos;t appear under a vehicle filter — clear the filters or try another date.</>
             )}
           </p>
         </div>
@@ -699,17 +702,6 @@ export default function HomeView() {
                 >
                   + Create Loop
                 </button>
-                <button
-                  data-testid="wants-board-empty-btn"
-                  onClick={() => setView("wants")}
-                  className={`min-h-[44px] px-4 rounded-full ${
-                    isPaper
-                      ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-                      : `border ${border} ${cardBg}`
-                  } font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer flex items-center gap-1.5`}
-                >
-                  I Need a Ride
-                </button>
               </div>
           {/* Popular Campus Routes Quick-Start (No timings, full destination names) */}
           <div className="w-full pt-4 text-left">
@@ -777,22 +769,6 @@ export default function HomeView() {
       {searchBar}
       {filterBar}
       {searchStatusLine}
-
-      {/* Demand / Co-travellers button */}
-      <button
-        data-testid="wants-board-feed-btn"
-        onClick={() => setView("wants")}
-        className={`w-full min-h-[44px] py-2.5 px-3.5 rounded-2xl flex items-center justify-between text-xs font-bold ${
-          isPaper
-            ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[1.5px_1.5px_0px_#2A2420]"
-            : `${cardBg} border ${border} shadow-xs`
-        } active:scale-[0.98] transition-all cursor-pointer`}
-      >
-        <span className={isPaper ? "text-[#2A2420]" : isDark ? "text-zinc-300" : "text-zinc-700"}>Looking for co-travellers?</span>
-        <span className={`text-[11px] font-black uppercase tracking-wider ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
-          View Demand Board →
-        </span>
-      </button>
 
       {searchEmptyState}
       {feedCards}

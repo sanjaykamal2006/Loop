@@ -44,7 +44,13 @@ export default function CreateView() {
   const [hour, setHour] = useState("");
   const [minute, setMinute] = useState("");
   const [ampm, setAmpm] = useState<"AM" | "PM">("PM");
-  const todayStr = getLocalTodayStr();
+  // Set after mount: computing "today" during render differs between
+  // server (UTC) and client (local) around midnight and breaks hydration
+  // of the date input's min attribute on /create.
+  const [todayStr, setTodayStr] = useState("");
+  useEffect(() => {
+    setTodayStr(getLocalTodayStr());
+  }, []);
   const [travelDate, setTravelDate] = useState("");
   const [isReturnTrip, setIsReturnTrip] = useState(false);
   const [createdLoopInfo, setCreatedLoopInfo] = useState<PrimaryLoopDetails | null>(null);
@@ -108,7 +114,7 @@ export default function CreateView() {
       if (createPrefill.destination) setDest(createPrefill.destination);
       if (createPrefill.travelDate) setTravelDate(createPrefill.travelDate);
       if (createPrefill.isReturn) setIsReturnTrip(true);
-      // Co-traveller board hint: map "HH:MM" into the hour/minute/AM-PM pickers
+      // Prefill hint: map "HH:MM" into the hour/minute/AM-PM pickers
       if (createPrefill.departTime) {
         const parts = createPrefill.departTime.split(":").map(Number);
         if (parts.length >= 2 && parts.every((n) => !isNaN(n))) {

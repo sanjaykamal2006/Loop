@@ -28,6 +28,8 @@ let addResult: { data: unknown; error: unknown } = {
   error: null,
 };
 let voteError: unknown = null;
+let voteGate: Promise<void> | null = null;
+let directoryGate: Promise<void> | null = null;
 let reportError: unknown = null;
 
 vi.mock("@/lib/supabase", () => ({
@@ -35,7 +37,10 @@ vi.mock("@/lib/supabase", () => ({
     rpc: vi.fn((fn: string, args?: unknown) => {
       calls.rpc.push({ fn, args });
       if (fn === "get_shared_trusted_drivers") {
-        return Promise.resolve({ data: directoryRows, error: directoryError });
+        const gate = directoryGate;
+        directoryGate = null;
+        const result = { data: directoryRows, error: directoryError };
+        return gate ? gate.then(() => result) : Promise.resolve(result);
       }
       if (fn === "add_shared_trusted_driver") {
         return Promise.resolve(addResult);
@@ -45,7 +50,10 @@ vi.mock("@/lib/supabase", () => ({
     from: vi.fn((table: string) => ({
       upsert: vi.fn((payload: unknown, opts: unknown) => {
         calls.upserts.push({ table, payload, opts });
-        return Promise.resolve({ data: null, error: voteError });
+        const gate = voteGate;
+        voteGate = null;
+        const result = { data: null, error: voteError };
+        return gate ? gate.then(() => result) : Promise.resolve(result);
       }),
       insert: vi.fn((payload: unknown) => {
         calls.inserts.push({ table, payload });
@@ -91,6 +99,8 @@ describe("SharedDriverDirectory", () => {
     addResult = { data: [{ id: "d-new", created: true }], error: null };
     voteError = null;
     reportError = null;
+    voteGate = null;
+    directoryGate = null;
     mockUseLoop.mockReturnValue({
       session: { user: { id: "u1" } },
       theme: {
@@ -219,7 +229,7 @@ describe("SharedDriverDirectory", () => {
 
     fireEvent.click(screen.getByLabelText("Report Raju"));
     expect(
-      screen.getByText(/records your report for review/)
+      screen.getByText(/no review queue or timeline/i)
     ).toBeInTheDocument();
     expect(
       screen.getByText(/not removed automatically/)
@@ -272,7 +282,7 @@ describe("SharedDriverDirectory", () => {
     expect(screen.getByText("Theirs")).toBeInTheDocument();
   });
 
-  it("a zero-row delete (not the adder) is reported as failure, entry stays", async () => {
+  it("a zero-row delete (blocked: hidden/reported) is reported honestly, entry stays", async () => {
     const { toast } = await import("@/components/ui/NativeToast");
     directoryRows = [row({ id: "d-1", driver_name: "Mine", is_mine: true, added_by: "u1" })];
     deleteResult = { data: [], error: null }; // RLS matched nothing
@@ -282,7 +292,7 @@ describe("SharedDriverDirectory", () => {
     fireEvent.click(await screen.findByText("Yes, Delete Mine"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/Only the student who added it/)
+        expect.stringMatching(/hidden or has reports, deletion is blocked/)
       )
     );
     expect(screen.getByText("Mine")).toBeInTheDocument();
@@ -311,5 +321,48 @@ describe("SharedDriverDirectory", () => {
       await screen.findByText(/Couldn't load the shared directory/)
     ).toBeInTheDocument();
     expect(screen.queryByText(/No shared drivers yet/)).not.toBeInTheDocument();
+  });
+
+  it("voting updates in place: no Loading flash, list and scroll container stay mounted", async () => {
+    directoryRows = [row({}), row({ id: "d-2", driver_name: "Kiran", phone_number: "8765432109" })];
+    render(<SharedDriverDirectory />);
+    await screen.findByText("Raju");
+    const listBefore = screen.getByText("Raju").closest("div.flex-1");
+
+    let releaseVote!: () => void;
+    voteGate = new Promise<void>((r) => { releaseVote = r; });
+    let releaseRefresh!: () => void;
+    directoryGate = new Promise<void>((r) => { releaseRefresh = r; });
+
+    fireEvent.click(screen.getByLabelText("Recommend Raju"));
+    // Optimistic flip while the write is still in flight.
+    expect(screen.getByLabelText("Recommend Raju")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Raju")).toBeInTheDocument();
+    expect(screen.queryByText(/Loading shared drivers/)).not.toBeInTheDocument();
+
+    releaseVote();
+    // Silent refresh in flight: still no Loading flash, same list node.
+    await waitFor(() => expect(calls.upserts).toHaveLength(1));
+    expect(screen.getByText("Kiran")).toBeInTheDocument();
+    expect(screen.queryByText(/Loading shared drivers/)).not.toBeInTheDocument();
+    expect(screen.getByText("Raju").closest("div.flex-1")).toBe(listBefore);
+    releaseRefresh();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Recommend Raju")).toHaveAttribute("aria-pressed", "true")
+    );
+  });
+
+  it("a failed vote rolls the optimistic flip back", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    directoryRows = [row({})];
+    voteError = { message: "boom" };
+    render(<SharedDriverDirectory />);
+    await screen.findByText("Raju");
+    fireEvent.click(screen.getByLabelText("Recommend Raju"));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Couldn't save your vote. Please try again.")
+    );
+    expect(screen.getByLabelText("Recommend Raju")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByText(/Your vote is counted/)).not.toBeInTheDocument();
   });
 });

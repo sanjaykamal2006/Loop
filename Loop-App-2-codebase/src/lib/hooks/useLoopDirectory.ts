@@ -47,8 +47,6 @@ interface UseLoopDirectoryOptions {
   setUnreadLoopIds: React.Dispatch<React.SetStateAction<string[]>>;
   /** Adopts the server-side unread set (get_unread_loop_ids RPC) into context. */
   reconcileUnread: () => Promise<void>;
-  /** Applies a pending-action prefill (from the co-traveller board) into CreateView state. */
-  setCreatePrefill?: (p: { startPoint?: string; destination?: string; travelDate?: string; departTime?: string; isReturn?: boolean } | null) => void;
 }
 
 export function useLoopDirectory({
@@ -64,7 +62,6 @@ export function useLoopDirectory({
   setChatSource,
   setUnreadLoopIds,
   reconcileUnread,
-  setCreatePrefill,
 }: UseLoopDirectoryOptions) {
   // Cold-start cache: owner-checked (private per account), timestamped,
   // and filtered so rides that departed/expired/were cancelled since the
@@ -81,7 +78,7 @@ export function useLoopDirectory({
 
   // Gender guard & pending actions
   const [showGenderSelect, setShowGenderSelect] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ type: "create" | "join"; data?: Loop; prefill?: { destination?: string; depart_date?: string; depart_time?: string } } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ type: "create" | "join"; data?: Loop } | null>(null);
 
   const viewRef = useRef(view);
   useEffect(() => {
@@ -407,19 +404,10 @@ export function useLoopDirectory({
       }
       setPendingAction(null);
     } else if (pendingAction?.type === "create" && profile.gender && profile.display_name && profile.reg_no && !showGenderSelect) {
-      // Co-traveller board: adopt the saved prefill before entering CreateView,
-      // otherwise the pre-filled destination/date/time is lost after profile setup.
-      if (pendingAction.prefill) {
-        setCreatePrefill?.({
-          destination: pendingAction.prefill.destination,
-          travelDate: pendingAction.prefill.depart_date,
-          ...(pendingAction.prefill.depart_time ? { departTime: pendingAction.prefill.depart_time } : {}),
-        });
-      }
       setView("create");
       setPendingAction(null);
     }
-  }, [profile.gender, profile.display_name, profile.reg_no, showGenderSelect, pendingAction, joinLoop, setView, setCreatePrefill]);
+  }, [profile.gender, profile.display_name, profile.reg_no, showGenderSelect, pendingAction, joinLoop, setView]);
 
   // Initial data load + Realtime subscriptions
   useEffect(() => {

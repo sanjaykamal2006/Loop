@@ -374,23 +374,14 @@ describe("useLoopDirectory", () => {
     expect(stableSetUnreadLoopIds).not.toHaveBeenCalled();
   });
 
-  it("adopts a Ride Wanted prefill and enters CreateView once profile is complete", async () => {
-    const stableSetCreatePrefill = vi.fn();
+  it("enters CreateView once profile is complete after a pending create", async () => {
     const { result } = renderDirectory({
       profile: { ...profile, reg_no: "22BCE1" } as Profile,
-      setCreatePrefill: stableSetCreatePrefill,
     });
     act(() => {
-      result.current.setPendingAction({
-        type: "create",
-        prefill: { destination: "Vijayawada Railway Station", depart_date: "2026-11-01" },
-      });
+      result.current.setPendingAction({ type: "create" });
     });
     expect(stableSetView).toHaveBeenCalledWith("create");
-    expect(stableSetCreatePrefill).toHaveBeenCalledWith({
-      destination: "Vijayawada Railway Station",
-      travelDate: "2026-11-01",
-    });
   });
 
   it("reconciles unread with the server once memberships resolve", async () => {

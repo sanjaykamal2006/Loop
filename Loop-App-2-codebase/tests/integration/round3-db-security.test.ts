@@ -13,9 +13,9 @@ import postgres from "postgres";
  *   3. status_changed_at is server-forced; co-member profile visibility
  *      ends 7 days after the status change even with a future expires_at,
  *      and cancelled rides / long-expired-then-ended rides confer none.
- *   4. Fare/intent delete+recreate churn hits the append-only daily cap;
- *      already-expired intent inserts are rejected; purge_old_data()
- *      deletes expired intents and fares older than 30 days.
+ *   4. Fare delete+recreate churn hits the append-only daily cap;
+ *      purge_old_data() deletes fares older than 30 days.
+ *      (Ride-wants sections removed with the feature in 20261126.)
  *   5. Phone numbers hidden far from departure (round 5, 20261121,
  *      supersedes the 48h rule: mutual phone_shared consent AND within
  *      2h before departure; get_loop_contacts + profile_contacts RLS).
@@ -290,32 +290,6 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           /posted in the last 24 hours/i
         );
 
-        // --- 4b: intent churn + expired intent insert ---------------------
-        const intentChurner = await makeUser(14);
-        for (let i = 0; i < 20; i++) {
-          await tx`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentChurner}, ${"churn-r3-" + i}, current_date + 1, now() + interval '3 days')
-          `;
-        }
-        await tx`DELETE FROM public.ride_intents WHERE user_id = ${intentChurner}`;
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${intentChurner}, 'churn-r3-again', current_date + 1, now() + interval '3 days')
-          `,
-          /posted in the last 24 hours/i
-        );
-
-        const expiredPoster = await makeUser(15);
-        await expectReject(
-          (sp) => sp`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-            VALUES (${expiredPoster}, 'already-gone-r3', current_date - 3, now() - interval '1 hour')
-          `,
-          /already expired/i
-        );
-
         // --- 5: phone hidden until mutual consent + 2h window ----------
         const phoneHost = await makeUser(16);
         const phoneRider = await makeUser(17);
@@ -360,12 +334,18 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         expect(earlyContacts.length).toBe(0);
         await clearAuth();
 
-        // Move departure inside 2 hours: mutual sharers see each other.
+        // Move departure inside 2 hours. Moving it earlier resets phone
+        // consent (20261125 M1), so both members re-opt-in against the
+        // new time before mutual sharers see each other.
         await tx`
           UPDATE public.loops
           SET departure_time = now() + interval '1 hour',
               expires_at = now() + interval '6 hours'
           WHERE id = ${phoneLoop}
+        `;
+        await tx`
+          UPDATE public.loop_members SET phone_shared = true
+          WHERE loop_id = ${phoneLoop}
         `;
         await impersonate(phoneRider);
         const nearContacts = await tx<{ user_id: string }[]>`
@@ -437,24 +417,8 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
           UPDATE public.profiles SET avatar_url = NULL WHERE id = ${avatarUser}
         `;
 
-        // --- 4c: purge removes expired intents + old fares ----------------
+        // --- 4c: purge removes old fares ----------------------------------
         const purgeUser = await makeUser(23);
-        const [expiredIntent] = await tx<{ id: string }[]>`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${purgeUser}, 'purge-expired-r3', current_date + 1, now() + interval '3 days')
-          RETURNING id
-        `;
-        // Time passes: the intent expires in place.
-        await tx`
-          UPDATE public.ride_intents
-          SET expires_at = now() - interval '1 hour'
-          WHERE id = ${expiredIntent.id}
-        `;
-        const [keptIntent] = await tx<{ id: string }[]>`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, expires_at)
-          VALUES (${purgeUser}, 'purge-keep-r3', current_date + 1, now() + interval '3 days')
-          RETURNING id
-        `;
         // Seed a 31-day-old fare (created_at is server-forced, so the
         // force trigger is disabled to simulate an aged row).
         await tx`ALTER TABLE public.expected_fares DISABLE TRIGGER trg_force_server_timestamp`;
@@ -474,59 +438,11 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
 
         await tx`SELECT public.purge_old_data()`;
 
-        const intentsLeft = await tx<{ id: string }[]>`
-          SELECT id FROM public.ride_intents WHERE user_id = ${purgeUser}
-        `;
-        expect(intentsLeft.map((r) => r.id)).toEqual([keptIntent.id]);
         const faresLeft = await tx<{ id: string }[]>`
           SELECT id FROM public.expected_fares WHERE user_id = ${purgeUser}
         `;
         expect(faresLeft.map((r) => r.id)).toEqual([keptFare.id]);
         expect(oldFare.id).not.toBe(keptFare.id);
-
-        // --- 7: board note + own group beyond LIMIT 20 --------------------
-        const boardCaller = await makeUser(24);
-        await tx`
-          INSERT INTO public.ride_intents (user_id, destination_key, depart_date, note, expires_at)
-          VALUES (${boardCaller}, 'mine-r3', current_date + 2, 'my note r3', now() + interval '4 days')
-        `;
-        // 25 groups of 2 (outranking the caller's solo group), posted by
-        // 5 users x 10 groups each so nobody hits the daily/active caps.
-        const posters: string[] = [];
-        for (let i = 0; i < 5; i++) posters.push(await makeUser(100 + i));
-        for (let g = 1; g <= 25; g++) {
-          const dest = "board-r3-" + String(g).padStart(2, "0");
-          const first = posters[g % 5];
-          const second = posters[(g + 1) % 5];
-          await tx`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, note, expires_at)
-            VALUES (${first}, ${dest}, current_date + 1, ${"first note " + g}, now() + interval '3 days')
-          `;
-          await tx`
-            INSERT INTO public.ride_intents (user_id, destination_key, depart_date, note, expires_at)
-            VALUES (${second}, ${dest}, current_date + 1, ${"second note " + g}, now() + interval '3 days')
-          `;
-        }
-
-        await impersonate(boardCaller);
-        const board = await tx<{
-          destination_key: string;
-          intent_count: number;
-          has_mine: boolean;
-          note: string | null;
-        }[]>`SELECT * FROM public.get_ride_intent_board()`;
-        await clearAuth();
-
-        // 20 capped groups + the caller's own group beyond the limit.
-        expect(board.length).toBe(21);
-        const mine = board.find((r) => r.destination_key === "mine-r3");
-        expect(mine).toBeDefined();
-        expect(mine!.has_mine).toBe(true);
-        expect(mine!.note).toBe("my note r3");
-        // Notes are returned for other groups too (earliest in group).
-        const withNote = board.filter((r) => r.destination_key.startsWith("board-r3-"));
-        expect(withNote.length).toBe(20);
-        expect(withNote.every((r) => (r.note ?? "").startsWith("first note"))).toBe(true);
 
         throw new Error("ROLLBACK_FOR_TEST_ISOLATION");
       })

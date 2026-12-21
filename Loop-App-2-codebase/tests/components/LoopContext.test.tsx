@@ -465,4 +465,54 @@ describe("LoopContext", () => {
     });
     expect(mocks.toastInfo).not.toHaveBeenCalled();
   });
+
+  it("push tap message opens the exact ride while the app is already open", async () => {
+    const swTarget = new EventTarget();
+    Object.defineProperty(navigator, "serviceWorker", {
+      value: swTarget,
+      configurable: true,
+    });
+    try {
+      window.history.replaceState({}, "", "/profile");
+      mockLoopRow({
+        id: RIDE_ID,
+        status: "cancelled",
+        creator_id: "other",
+        departure_time: new Date(Date.now() + 3600_000).toISOString(),
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 6 * 3600_000).toISOString(),
+        is_female_only: false,
+      });
+      render(
+        <LoopProvider session={session}>
+          <Probe />
+        </LoopProvider>
+      );
+      expect(screen.getByTestId("view").textContent).toBe("profile");
+      // Cancel push: lands on the cancelled ride itself, no dead-link bounce.
+      swTarget.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: "LOOP_NOTIFICATION_NAVIGATE",
+            url: `${window.location.origin}/?loop=${RIDE_ID}`,
+          },
+        })
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("view").textContent).toBe("ride-details");
+      });
+      expect(screen.getByTestId("selected").textContent).toBe(RIDE_ID);
+      expect(window.location.pathname).toBe(`/ride/${RIDE_ID}`);
+      // Cross-origin / unknown targets are ignored.
+      swTarget.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: "LOOP_NOTIFICATION_NAVIGATE", url: "https://evil.example/" },
+        })
+      );
+      expect(screen.getByTestId("view").textContent).toBe("ride-details");
+    } finally {
+      // @ts-expect-error test cleanup of the stubbed serviceWorker
+      delete navigator.serviceWorker;
+    }
+  });
 });

@@ -125,7 +125,7 @@ export function PhoneShareToggle({
       <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
         {shared === null && !error
           ? "Loading your sharing setting…"
-          : "Only members who also share can see your number, and only from 2 hours before departure. If you don't share, you won't see other members' numbers either. This applies to this ride only."}
+          : "Only members who also share can see your number, and only from 2 hours before departure. If you don't share, you won't see other members' numbers either. This applies to this ride only. If the host moves departure earlier, sharing resets to off for everyone and you must opt in again."}
       </p>
       {!hasOwnPhone && (
         <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>

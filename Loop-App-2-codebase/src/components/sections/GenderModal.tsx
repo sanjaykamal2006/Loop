@@ -2,21 +2,31 @@
 
 import React, { useState, useEffect } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { Users } from "lucide-react";
+import { Users, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 
 export default function GenderModal() {
-  const { showGenderSelect, setShowGenderSelect, profile, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView } = useLoop();
+  const { showGenderSelect, setShowGenderSelect, profile, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView, view } = useLoop();
   const { border, cardBg, mutedText, isDark, isPaper, modalBackdrop } = theme;
 
   const [name, setName] = useState(profile.display_name || "");
   const [regNo, setRegNo] = useState(profile.reg_no || "");
   const [gender, setGender] = useState<"male" | "female" | "unspecified" | null>((profile.gender as "male" | "female" | "unspecified") || null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // Required onboarding dialog: focus-trapped, but Escape must not dismiss it.
-  const modalRef = useModalA11y(showGenderSelect);
+  // Backing out must always be possible: closing drops the pending
+  // create/join instead of trapping the user in the dialog. They can
+  // browse freely and will be asked again only when they next try to
+  // create or join. From the create screen, backing out returns home
+  // rather than leaving them on a form they cannot submit.
+  const handleClose = () => {
+    if (isSubmitting) return;
+    setShowGenderSelect(false);
+    setPendingAction(null);
+    if (view === "create") setView("home");
+  };
+  const modalRef = useModalA11y(showGenderSelect, handleClose);
 
   useEffect(() => {
     setName(profile.display_name || "");
@@ -64,6 +74,15 @@ export default function GenderModal() {
           isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] shadow-[3px_3px_0px_#2A2420]" : isDark ? "bg-[#121214] border " + border : "bg-[#FFFFFF] border " + border
         } rounded-[32px] p-6 space-y-4 shadow-2xl relative overflow-y-auto scrollbar-hide`}
       >
+        <button
+          type="button"
+          onClick={handleClose}
+          disabled={isSubmitting}
+          aria-label="Close and finish later"
+          className={`absolute top-4 right-4 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform cursor-pointer disabled:opacity-50`}
+        >
+          <X size={16} strokeWidth={2.5} />
+        </button>
         <div className="space-y-1.5 text-center">
           <div className={`w-12 h-12 rounded-[20px] flex items-center justify-center mx-auto mb-1 border shadow-md ${
             isPaper
@@ -75,7 +94,7 @@ export default function GenderModal() {
             <Users size={24} strokeWidth={2.5} />
           </div>
           <h2 className="text-lg font-black tracking-tight uppercase">Complete Profile</h2>
-          <p className={`text-[10px] font-bold ${mutedText} uppercase tracking-[0.2em]`}>Required to continue</p>
+          <p className={`text-[10px] font-bold ${mutedText} uppercase tracking-[0.2em]`}>Required to create or join a ride</p>
           <p className="text-xs opacity-60 text-center max-w-[260px] mx-auto leading-relaxed">
             Gender is self-reported, editable in your profile (locked while you&apos;re in an active female-only ride), and shown to co-riders. It also powers the &apos;Female Only&apos; ride filter. Loop does not verify it.
           </p>
@@ -173,6 +192,14 @@ export default function GenderModal() {
           } rounded-[20px] font-black uppercase tracking-widest text-xs active:scale-[0.98] transition-transform flex items-center justify-center shadow-lg cursor-pointer ${isSubmitting ? 'opacity-50' : ''}`}
         >
           {isSubmitting ? 'Saving...' : 'Save & Continue'}
+        </button>
+        <button
+          type="button"
+          onClick={handleClose}
+          disabled={isSubmitting}
+          className={`w-full min-h-[44px] rounded-[20px] border ${border} ${cardBg} font-black uppercase tracking-widest text-xs active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50`}
+        >
+          Not now
         </button>
       </div>
     </div></ModalPortal>

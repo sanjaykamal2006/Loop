@@ -7,6 +7,8 @@ import {
   isRidePast,
   mapJoinLoopError,
   mergeMessagesById,
+  reconcileFetchedMessages,
+  removeMessageById,
   REMOVED_FROM_RIDE_MESSAGE,
 } from "@/lib/rideState";
 import type { Loop, Message } from "@/lib/types";
@@ -130,5 +132,75 @@ describe("mergeMessagesById", () => {
       [msg("a", "2026-12-21T08:00:00Z")]
     );
     expect(merged.map((m) => m.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("reconcileFetchedMessages (deleted messages disappear)", () => {
+  const fetchedAtMs = Date.parse("2026-12-21T10:00:00Z");
+
+  it("drops a deleted location pin inside a full latest-page window, keeps older history", () => {
+    const loaded = [
+      msg("old-1", "2026-12-21T08:00:00Z"),
+      msg("pin", "2026-12-21T09:00:00Z", "Location shared: https://maps.google.com/maps?q=1,2"),
+      msg("new-1", "2026-12-21T09:05:00Z"),
+    ];
+    // Full page (pageSize 2) covering [09:00, ...]: pin absent = deleted.
+    const page = [msg("new-1", "2026-12-21T09:05:00Z"), msg("new-2", "2026-12-21T09:10:00Z")];
+    // Window lower bound is the oldest fetched row (09:05); pin at 09:00 is
+    // older than the window, so use a page whose oldest row is the pin slot:
+    const page2 = [msg("a", "2026-12-21T08:55:00Z"), msg("new-1", "2026-12-21T09:05:00Z")];
+    expect(
+      reconcileFetchedMessages(loaded, page, { pageSize: 2, fetchedAtMs }).map((m) => m.id)
+    ).toContain("pin"); // outside window: deletion unproven, kept
+    expect(
+      reconcileFetchedMessages(loaded, page2, { pageSize: 2, fetchedAtMs }).map((m) => m.id)
+    ).toEqual(["old-1", "a", "new-1"]); // pin inside window and absent: gone
+  });
+
+  it("short latest page is the whole history: absent rows are deleted", () => {
+    const loaded = [msg("a", "2026-12-21T08:00:00Z"), msg("b", "2026-12-21T08:05:00Z")];
+    const page = [msg("a", "2026-12-21T08:00:00Z")];
+    expect(
+      reconcileFetchedMessages(loaded, page, { pageSize: 25, fetchedAtMs }).map((m) => m.id)
+    ).toEqual(["a"]);
+    expect(
+      reconcileFetchedMessages(loaded, [], { pageSize: 25, fetchedAtMs })
+    ).toEqual([]);
+  });
+
+  it("optimistic rows and rows created during the fetch survive", () => {
+    const loaded = [
+      msg("temp-1", "2026-12-21T09:59:00Z"),
+      msg("loc-2", "2026-12-21T09:59:30Z"),
+      msg("just-landed", "2026-12-21T10:00:01Z"),
+      msg("gone", "2026-12-21T09:00:00Z"),
+    ];
+    const merged = reconcileFetchedMessages(loaded, [], { pageSize: 25, fetchedAtMs });
+    expect(merged.map((m) => m.id)).toEqual(["temp-1", "loc-2", "just-landed"]);
+  });
+
+  it("older-page fetch reconciles only below the cursor", () => {
+    const loaded = [
+      msg("older-gone", "2026-12-21T07:00:00Z"),
+      msg("cursor", "2026-12-21T08:00:00Z"),
+      msg("newer-gone-but-unseen", "2026-12-21T09:00:00Z"),
+    ];
+    const page = [msg("older-kept", "2026-12-21T07:30:00Z")];
+    const merged = reconcileFetchedMessages(loaded, page, {
+      pageSize: 25,
+      fetchedAtMs,
+      olderThan: { id: "cursor", created_at: "2026-12-21T08:00:00Z" },
+    });
+    expect(merged.map((m) => m.id)).toEqual([
+      "older-kept",
+      "cursor",
+      "newer-gone-but-unseen",
+    ]);
+  });
+
+  it("removeMessageById drops exactly one row", () => {
+    const loaded = [msg("a", "2026-12-21T08:00:00Z"), msg("b", "2026-12-21T08:05:00Z")];
+    expect(removeMessageById(loaded, "a").map((m) => m.id)).toEqual(["b"]);
+    expect(removeMessageById(loaded, "nope")).toHaveLength(2);
   });
 });

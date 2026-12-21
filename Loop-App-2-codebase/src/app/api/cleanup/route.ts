@@ -63,10 +63,6 @@ export async function POST(request: NextRequest) {
 
     const supabase = createClient<Database>(supabaseUrl, supabaseServiceKey);
 
-    const intentsPromise = typeof supabase.from === 'function'
-      ? supabase.from('ride_intents').delete().lt('expires_at', new Date().toISOString())
-      : Promise.resolve({ error: null });
-
     // Expiry first, then purge (purge_old_data also expires internally;
     // both are idempotent, matching the pg_cron pair). Without these calls
     // the GitHub Action fallback never expired a ride.
@@ -75,15 +71,13 @@ export async function POST(request: NextRequest) {
       ? { error: null }
       : await supabase.rpc('purge_old_data');
 
-    const [{ error: ridesError }, { error: unconfirmedError }, intentsResult] = await Promise.all([
+    const [{ error: ridesError }, { error: unconfirmedError }] = await Promise.all([
       supabase.rpc('cleanup_old_rides'),
       supabase.rpc('cleanup_unconfirmed_users'),
-      intentsPromise,
     ]);
-    const intentsError = intentsResult?.error ?? null;
 
-    if (expireError || purgeError || ridesError || unconfirmedError || intentsError) {
-      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message, intentsError?.message].filter(Boolean).join(' ');
+    if (expireError || purgeError || ridesError || unconfirmedError) {
+      const errMsg = [expireError?.message, purgeError?.message, ridesError?.message, unconfirmedError?.message].filter(Boolean).join(' ');
       logger.error('Cleanup error:', errMsg);
       return NextResponse.json({
         success: false,
@@ -93,7 +87,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Expired rides ended, old data purged, unconfirmed users and expired ride wants cleaned up successfully',
+      message: 'Expired rides ended, old data purged and unconfirmed users cleaned up successfully',
       timestamp: new Date().toISOString(),
     });
   } catch (error: unknown) {

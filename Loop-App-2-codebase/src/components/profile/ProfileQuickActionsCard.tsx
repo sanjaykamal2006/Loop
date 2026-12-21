@@ -135,7 +135,7 @@ export default function ProfileQuickActionsCard({
               <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
                 JSON of your own data: profile, phone, emergency contacts, rides
                 you hosted, memberships of rides you joined, messages you
-                sent, ride wants, driver entries/votes and fare entries.
+                sent, driver entries/votes and fare entries.
                 Other people&apos;s data, reactions and push-notification
                 keys are not included; the file lists exactly what is in
                 and out.
@@ -146,9 +146,10 @@ export default function ProfileQuickActionsCard({
         </button>
       )}
 
-      {/* Notifications: join alerts (push, to the host) + chat messages
-          (local, while the app is open) share this one toggle, so the
-          label must cover both. */}
+      {/* Notifications: all three pushes (join alert to the host,
+          cancel alert to members, generic chat ping) plus the local
+          in-app chat alert share this one toggle, so the label must
+          cover all of them. */}
       <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -163,7 +164,7 @@ export default function ProfileQuickActionsCard({
               Notifications
             </span>
             <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              Join alerts + generic chat alerts while the app is open (no message text)
+              Best-effort pushes: someone joins your ride, the host cancels, and generic chat pings (no message text)
             </span>
           </span>
         </div>
@@ -188,7 +189,7 @@ export default function ProfileQuickActionsCard({
             type="button"
             role="switch"
             aria-checked={notifEnabled}
-            aria-label="Enable notifications: join alerts and chat messages while the app is open"
+            aria-label="Enable notifications: join alerts, ride-cancel alerts and generic chat pings"
             aria-busy={notifBusy}
             disabled={notifBusy}
             onClick={onToggleNotifications}

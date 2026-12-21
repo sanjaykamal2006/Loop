@@ -225,7 +225,7 @@ export default function ProfileView() {
     await sendLocalNotification(
       "LOOP local test notification",
       {
-        body: "Local test only (sent by this device, not a push). With notifications on, join alerts go to the ride host, and chat messages alert you while the app is open.",
+        body: "Local test only (sent by this device, not a push). With notifications on, Loop sends best-effort pushes when someone joins your ride, when a host cancels, and generic chat pings with no message text.",
       },
       session?.user?.id
     );

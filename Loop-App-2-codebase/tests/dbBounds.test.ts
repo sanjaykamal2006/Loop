@@ -5,7 +5,6 @@ import {
   isDepartureBeyondAdvanceLimit,
   mapDbConstraintError,
   validateExpectedFare,
-  validateRideWantDestination,
 } from "@/lib/dbBounds";
 
 describe("advance-date bound (today + 60)", () => {
@@ -25,21 +24,6 @@ describe("advance-date bound (today + 60)", () => {
     const now = Date.UTC(2026, 11, 21);
     expect(isDepartureBeyondAdvanceLimit(new Date(now + 60 * 86400000), now)).toBe(false);
     expect(isDepartureBeyondAdvanceLimit(new Date(now + 61 * 86400000), now)).toBe(true);
-  });
-});
-
-describe("validateRideWantDestination mirrors check_ride_intents_destination_key", () => {
-  it("accepts ordinary destinations", () => {
-    expect(validateRideWantDestination("Vijayawada Railway Station")).toBeNull();
-    expect(validateRideWantDestination("Gate 2")).toBeNull();
-  });
-
-  it("rejects empty, over-long, @ and phone-like destinations", () => {
-    expect(validateRideWantDestination("  ")).toMatch(/required/i);
-    expect(validateRideWantDestination("x".repeat(81))).toMatch(/too long/i);
-    expect(validateRideWantDestination("mail me at a@b.com")).toMatch(/@/);
-    expect(validateRideWantDestination("call 9876543210")).toMatch(/phone/i);
-    expect(validateRideWantDestination("1234567")).toMatch(/phone/i);
   });
 });
 
@@ -80,9 +64,6 @@ describe("mapDbConstraintError", () => {
       )
     ).toMatch(/within the next 60 days/);
     expect(
-      mapDbConstraintError({ message: "Too many active ride wants (max 20). Remove an old one first." }, fallback)
-    ).toMatch(/max 20/);
-    expect(
       mapDbConstraintError(
         { message: "Too many expected-fare entries (max 20). Delete an old one first." },
         fallback
@@ -93,12 +74,6 @@ describe("mapDbConstraintError", () => {
     expect(
       mapDbConstraintError(
         { message: "Too many expected-fare entries posted in the last 24 hours (edits count too). Please try again later." },
-        fallback
-      )
-    ).toMatch(/posted or edited in the last 24 hours/);
-    expect(
-      mapDbConstraintError(
-        { message: "Too many ride wants posted in the last 24 hours (edits count too). Please try again later." },
         fallback
       )
     ).toMatch(/posted or edited in the last 24 hours/);
@@ -117,12 +92,6 @@ describe("mapDbConstraintError", () => {
   });
 
   it("maps known constraint names", () => {
-    expect(
-      mapDbConstraintError(
-        { message: 'new row violates check constraint "check_ride_intents_destination_key"' },
-        fallback
-      )
-    ).toMatch(/destination/i);
     expect(
       mapDbConstraintError(
         { message: 'violates check constraint "check_expected_fares_fare_range"' },
