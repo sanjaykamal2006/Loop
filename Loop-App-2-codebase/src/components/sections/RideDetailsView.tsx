@@ -13,6 +13,7 @@ import { triggerHaptic } from "@/lib/haptics";
 import { formatDepartureFull } from "@/lib/dateFormatter";
 import { LRUCache } from "@/lib/cache";
 import { buildRideInviteUrl, shareRideInvite } from "@/lib/rideLink";
+import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import { PassengerList } from "@/components/ride/PassengerList";
 import { PhoneShareToggle } from "@/components/ride/PhoneShareToggle";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
@@ -563,24 +564,25 @@ export default function RideDetailsView() {
     }
   };
 
-  const handleShareLoop = async () => {
-    triggerHaptic(12);
-    if (!selectedLoop) return;
+  const rideShareText = () => {
+    if (!selectedLoop) return "";
     const shareUrl = buildRideInviteUrl(
       typeof window !== "undefined" ? window.location.origin : "https://loop-app.runs-on.dev",
       selectedLoop.id
     );
-
     const seatsLeft = Math.max(0, selectedLoop.participants_limit - (loopMembers.length || 1));
     const totalOfferedSeats = selectedLoop.is_driver_offering
       ? Math.max(1, selectedLoop.participants_limit - 1)
       : selectedLoop.participants_limit;
     const femaleNote = selectedLoop.is_female_only ? "\nPreference: Female passengers only" : "";
     const start = selectedLoop.start_point || "VIT-AP Campus";
+    return `LOOP — Ride to ${selectedLoop.destination}\nFrom: ${start}\nSchedule: ${formatDepartureFull(selectedLoop.departure_time)}\nSeats Available: ${seatsLeft} of ${totalOfferedSeats}${femaleNote}\n\nJoin this ride:\n${shareUrl}`;
+  };
 
-    const text = `LOOP — Ride to ${selectedLoop.destination}\nFrom: ${start}\nSchedule: ${formatDepartureFull(selectedLoop.departure_time)}\nSeats Available: ${seatsLeft} of ${totalOfferedSeats}${femaleNote}\n\nJoin this ride:\n${shareUrl}`;
-
-    const result = await shareRideInvite({ rideId: selectedLoop.id, text });
+  const handleShareLoop = async () => {
+    triggerHaptic(12);
+    if (!selectedLoop) return;
+    const result = await shareRideInvite({ rideId: selectedLoop.id, text: rideShareText() });
     if (result === "copied") toast.success("Ride link copied — signed-in eligible Loop members who open it land on this ride.");
     else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
@@ -915,6 +917,7 @@ export default function RideDetailsView() {
         onJoin={() => joinLoop(selectedLoop)}
         onEnterChat={enterChat}
         onShareLoop={handleShareLoop}
+        whatsappShareUrl={buildWhatsAppShareUrl(rideShareText())}
         onOpenEditModal={() => setIsEditModalOpen(true)}
         onPlanReturnRide={() => {
           triggerHaptic(10);

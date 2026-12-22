@@ -52,3 +52,13 @@ export function openWhatsApp(options: WhatsAppOptions): void {
     window.open(url, "_blank", "noopener,noreferrer");
   }
 }
+
+/**
+ * WhatsApp share link with no recipient chosen yet: wa.me opens
+ * WhatsApp's contact picker with the text ready. Used for ride
+ * invites — the text carries route, time and the invite link only,
+ * never phone numbers or other personal data.
+ */
+export function buildWhatsAppShareUrl(text: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}

@@ -47,6 +47,7 @@ const defaultContext = {
   profile: { display_name: 'Sanjay Kamal S', reg_no: '24MIC7130', gender: 'male', theme: 'dark' },
   isProfileLoaded: true,
   setView: vi.fn(),
+  setSelectedLoop: vi.fn(),
   registerCreatedLoop: vi.fn(),
   fetchLoops: vi.fn(),
   fetchUserMemberships: vi.fn(),
@@ -336,4 +337,23 @@ describe('CreateView Component', () => {
     expect(defaultContext.setView).toHaveBeenCalledWith('home');
   });
 
+
+  it('no return-ride popup after create: lands straight in the new ride', async () => {
+    const future = new Date(Date.now() + 7 * 24 * 3600000);
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      createPrefill: { destination: 'Vijayawada', travelDate: future.toISOString().slice(0, 10), departTime: '10:00' },
+    });
+    render(<CreateView />);
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+
+    await waitFor(() => expect(defaultContext.setView).toHaveBeenCalledWith('ride-details'));
+    expect(defaultContext.setSelectedLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'loop-123' })
+    );
+    // The old post-create return-trip popup must not appear.
+    expect(screen.queryByRole('dialog', { name: /plan return trip/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/set up your return ride in one tap/i)).not.toBeInTheDocument();
+  });
 });

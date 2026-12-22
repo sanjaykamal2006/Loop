@@ -5,6 +5,7 @@ import {
   History,
   ShieldCheck,
   Bell,
+  BookOpen,
   ChevronRight,
   Download,
   UserX,
@@ -14,6 +15,9 @@ import type { AppTheme } from "@/lib/types";
 import type { BlockedPerson } from "@/lib/trust";
 import FastAvatar from "@/components/ui/FastAvatar";
 import ExpectedFaresModal from "@/components/sections/ExpectedFaresModal";
+import GuideModal from "@/components/sections/GuideModal";
+import ModalPortal from "@/components/ui/ModalPortal";
+import { useModalA11y } from "@/lib/hooks/useModalA11y";
 
 interface ProfileQuickActionsCardProps {
   onNavigate: (view: "past-loops" | "trusted-vehicles") => void;
@@ -63,6 +67,11 @@ export default function ProfileQuickActionsCard({
   isPaper = false,
 }: ProfileQuickActionsCardProps) {
   const [showFares, setShowFares] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [showExportConfirm, setShowExportConfirm] = useState(false);
+  const exportConfirmRef = useModalA11y(showExportConfirm, () =>
+    setShowExportConfirm(false)
+  );
 
   const labelClass = `text-[13px] font-bold truncate ${
     isPaper ? "text-[#2A2420]" : isDark ? "text-white" : "text-zinc-900"
@@ -92,6 +101,25 @@ export default function ProfileQuickActionsCard({
             : "divide-black/5"
         }`}
       >
+        {/* User guide: every feature in simple words */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setShowGuide(true);
+          }}
+          aria-label="Open the user guide: how Loop works"
+          className={rowClass}
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span className={iconClass(accentChip)}>
+              <BookOpen size={16} strokeWidth={2.5} aria-hidden="true" />
+            </span>
+            <span className={labelClass}>How Loop works</span>
+          </span>
+          <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
+        </button>
+
         {/* My Rides */}
         <button type="button" onClick={() => onNavigate("past-loops")} className={rowClass}>
           <span className="flex items-center gap-3 min-w-0">
@@ -286,7 +314,7 @@ export default function ProfileQuickActionsCard({
         {onExportData && (
           <button
             type="button"
-            onClick={onExportData}
+            onClick={() => setShowExportConfirm(true)}
             disabled={exportBusy}
             aria-busy={exportBusy}
             aria-label="Download my data: JSON of your own data — profile, phone, emergency contacts, rides you hosted, memberships, messages you sent, driver and fare entries, route alerts, reports you filed, people you blocked, warnings and waiting-list entries. Other people's data, reactions and push-notification keys are not included."
@@ -305,6 +333,57 @@ export default function ProfileQuickActionsCard({
         )}
       </section>
       <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
+      <GuideModal isOpen={showGuide} onClose={() => setShowGuide(false)} />
+      {showExportConfirm && onExportData && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4 animate-fade-in">
+            <div
+              ref={exportConfirmRef}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="export-confirm-title"
+              aria-describedby="export-confirm-desc"
+              className={`w-full max-w-sm ${cardBg} border ${border} rounded-[28px] p-5 space-y-4 shadow-2xl`}
+            >
+              <h2
+                id="export-confirm-title"
+                className="text-sm font-black uppercase tracking-wider"
+              >
+                Download your data?
+              </h2>
+              <p
+                id="export-confirm-desc"
+                className={`text-xs font-medium leading-relaxed ${mutedText}`}
+              >
+                A JSON file with your own Loop data will download to this
+                device. It can include your phone number and emergency
+                contacts, so keep the file private.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setShowExportConfirm(false)}
+                  className={`min-h-[44px] rounded-[20px] border ${border} text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={exportBusy}
+                  onClick={() => {
+                    setShowExportConfirm(false);
+                    void onExportData();
+                  }}
+                  className="min-h-[44px] rounded-[20px] bg-[#FFC554] text-black text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                >
+                  Download
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </>
   );
 }

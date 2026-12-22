@@ -110,15 +110,14 @@ describe("RouteAlertsPanel", () => {
     });
   });
 
-  it("copy discloses alias matching, privacy and best-effort caps", async () => {
+  it("description is one short line; long disclosure is gone (detail lives in the guide)", async () => {
     await expandPanel();
-    expect(screen.getByText(/aliases like BZA and PNBS/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/host is not told who, or how many/i)
+      screen.getByText(
+        /Private: get a best-effort push if a ride matching your route and date appears\./i
+      )
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/at most one push per host/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/best-effort, never guaranteed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/aliases like BZA and PNBS/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/at most one push per host/i)).not.toBeInTheDocument();
   });
 });

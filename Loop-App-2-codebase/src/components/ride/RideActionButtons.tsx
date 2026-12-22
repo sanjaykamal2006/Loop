@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ArrowLeft, Share2, Edit3, Repeat, ShieldAlert, Trash2, LogOut as LeaveIcon, MessageSquare } from "lucide-react";
+import { ArrowLeft, Share2, Edit3, Repeat, ShieldAlert, Trash2, LogOut as LeaveIcon, MessageSquare, MessageCircle } from "lucide-react";
 import type { Loop, ThemeClasses } from "@/lib/types";
 import { chatReadOnlyMessage } from "@/lib/rideState";
 
@@ -18,6 +18,8 @@ interface RideActionButtonsProps {
   onJoin: () => void;
   onEnterChat: () => void;
   onShareLoop: () => void;
+  /** wa.me invite link (route + time + invite URL, no phone numbers). */
+  whatsappShareUrl?: string;
   onOpenEditModal: () => void;
   onPlanReturnRide: () => void;
   onTriggerSos: () => void;
@@ -44,6 +46,7 @@ export function RideActionButtons({
   onJoin,
   onEnterChat,
   onShareLoop,
+  whatsappShareUrl,
   onOpenEditModal,
   onPlanReturnRide,
   onTriggerSos,
@@ -113,19 +116,40 @@ export function RideActionButtons({
         {isJoining ? "Joining..." : isJoined ? "Open Chat" : isFullForViewer ? "Ride Full — See Waiting List Below" : "Join Loop"}
       </button>
 
-      {/* Share invite link to this exact ride */}
-      <button
-        type="button"
-        onClick={onShareLoop}
-        className={`w-full py-3 ${
-          isPaper
-            ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
-            : "bg-[#25D366]/15 hover:bg-[#25D366]/25 border border-[#25D366]/40 text-[#25D366]"
-        } font-black text-[10px] uppercase tracking-[0.2em] rounded-[20px] active:scale-[0.98] flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer`}
-      >
-        <Share2 size={13} strokeWidth={2.5} />
-        Share Ride Link
-      </button>
+      {/* Share invite link to this exact ride: generic share sheet
+          plus a direct WhatsApp button (contact picker, text ready). */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={onShareLoop}
+          className={`min-h-[44px] py-3 px-2 ${
+            isPaper
+              ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+              : `${cardBg} border ${border}`
+          } font-black text-[10px] uppercase tracking-wider rounded-[20px] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer`}
+        >
+          <Share2 size={13} strokeWidth={2.5} aria-hidden="true" />
+          Share Ride Link
+        </button>
+        {whatsappShareUrl ? (
+          <a
+            href={whatsappShareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Share this ride on WhatsApp"
+            className={`min-h-[44px] py-3 px-2 ${
+              isPaper
+                ? "bg-[#25D366] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+                : "bg-[#25D366] hover:bg-[#1fb857] text-black"
+            } font-black text-[10px] uppercase tracking-wider rounded-[20px] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer`}
+          >
+            <MessageCircle size={13} strokeWidth={2.5} aria-hidden="true" />
+            WhatsApp
+          </a>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+      </div>
 
       {/* Edit Ride Details (Host only) */}
       {isCreator && (

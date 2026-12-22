@@ -270,22 +270,15 @@ export default function RouteAlertsPanel() {
       {expanded && (
         <div className="px-4 pb-4 space-y-3">
           <p className={`text-xs leading-relaxed ${isPaper ? "" : mutedText}`}>
-            No ride for your route yet? Save it privately (up to{" "}
-            {MAX_ACTIVE_ROUTE_ALERTS} active) and we&apos;ll send a best-effort
-            push if a matching ride is created, or edited to match, for that
-            date. Pick a common place where you can — aliases like BZA and
-            PNBS are understood — because free-text matching is by wording: a
-            differently-worded ride may be missed, and a vague word alone
-            (like &quot;station&quot;) won&apos;t match a specific place. Only
-            you can see your alerts — they are not posted anywhere, and the
-            host is not told who, or how many, were alerted. At most one push
-            per host for the same travel date in 24 hours, and if very many
-            alerts match one ride only the earliest-set ones are pushed, so
-            delivery is best-effort, never guaranteed. Each alert expires
-            after its date.
-            {!notificationsOn &&
-              " Notifications look off on this device: turn them on in Profile or the push can't reach you."}
+            Private: get a best-effort push if a ride matching your route
+            and date appears.
           </p>
+          {!notificationsOn && (
+            <p className="text-xs font-semibold">
+              Notifications look off — turn them on in Profile so the push
+              can reach you.
+            </p>
+          )}
 
           {loadFailed ? (
             <p className="text-xs font-semibold">
