@@ -44,8 +44,9 @@ interface ProfileQuickActionsCardProps {
 }
 
 /**
- * One compact settings card: nav rows (My Rides / Trusted Drivers /
- * Expected Fares), Notifications, Blocked people and Download my data.
+ * One compact settings card: How Loop works and Download my data
+ * first (owner order), then nav rows (My Rides / Trusted Drivers /
+ * Expected Fares), Notifications and Blocked people.
  * Single-line rows only — no description clutter; the honest detail
  * lives in aria-labels/titles and in the export file itself.
  */
@@ -130,6 +131,30 @@ export default function ProfileQuickActionsCard({
           </span>
           <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
         </button>
+
+        {/* Download my data: server-verified JSON export of own rows
+            only. Scope detail is in the aria-label and the file lists
+            exactly what is in and out. */}
+        {onExportData && (
+          <button
+            type="button"
+            onClick={() => setShowExportConfirm(true)}
+            disabled={exportBusy}
+            aria-busy={exportBusy}
+            aria-label="Download my data: JSON of your own data — profile, phone, emergency contacts, rides you hosted, memberships, messages you sent, driver and fare entries, route alerts, reports you filed, people you blocked, warnings and waiting-list entries. Other people's data, reactions and push-notification keys are not included."
+            className={`${rowClass} disabled:opacity-60 disabled:cursor-wait`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className={iconClass(chip.download)}>
+                <Download size={16} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+              <span className={labelClass}>
+                {exportBusy ? "Preparing download…" : "Download my data"}
+              </span>
+            </span>
+            <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         {/* My Rides */}
         <button type="button" onClick={() => onNavigate("past-loops")} className={rowClass}>
@@ -319,29 +344,6 @@ export default function ProfileQuickActionsCard({
           </div>
         )}
 
-        {/* Download my data: server-verified JSON export of own rows
-            only. Scope detail is in the aria-label and the file lists
-            exactly what is in and out. */}
-        {onExportData && (
-          <button
-            type="button"
-            onClick={() => setShowExportConfirm(true)}
-            disabled={exportBusy}
-            aria-busy={exportBusy}
-            aria-label="Download my data: JSON of your own data — profile, phone, emergency contacts, rides you hosted, memberships, messages you sent, driver and fare entries, route alerts, reports you filed, people you blocked, warnings and waiting-list entries. Other people's data, reactions and push-notification keys are not included."
-            className={`${rowClass} disabled:opacity-60 disabled:cursor-wait`}
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <span className={iconClass(chip.download)}>
-                <Download size={16} strokeWidth={2.5} aria-hidden="true" />
-              </span>
-              <span className={labelClass}>
-                {exportBusy ? "Preparing download…" : "Download my data"}
-              </span>
-            </span>
-            <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
-          </button>
-        )}
       </section>
       <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
       <GuideModal isOpen={showGuide} onClose={() => setShowGuide(false)} />
