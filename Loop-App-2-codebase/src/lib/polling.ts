@@ -22,16 +22,29 @@
  *    jitter window instead of one synchronized spike.
  *
  * The callback receives why it ran: "initial" (runImmediately),
- * "poll" (timer), or "visible" (returned to foreground). Callers with
+ * "poll" (timer), "visible" (returned to foreground), or "focus"
+ * (window regained focus while already visible — the desktop
+ * alt-tab case visibilitychange never fires for). Focus refreshes
+ * are throttled to at most one per FOCUS_REFRESH_MIN_GAP_MS per
+ * poller so rapid alt-tabbing cannot stampede the database, and
+ * they restart the cadence like a return-to-tab does. Callers with
  * a live channel (chat realtime) can skip "poll" ticks while connected
- * and still refresh on "visible", when the socket may have missed
- * events while backgrounded.
+ * and still refresh on "visible"/"focus", when the socket may have
+ * missed events while backgrounded.
+ *
+ * Since chat-only realtime (2026-12-22) this poller is the ONLY
+ * update path outside an open chat room, so the focus refresh is
+ * what keeps a desktop/PWA window feeling instant when the student
+ * clicks back into it.
  */
+
+/** Minimum gap between a poller run and a focus-triggered refresh. */
+export const FOCUS_REFRESH_MIN_GAP_MS = 10_000;
 
 /** Default spread added on top of a poll interval. */
 export const POLL_JITTER_MS = 30_000;
 
-export type PollReason = "initial" | "poll" | "visible";
+export type PollReason = "initial" | "poll" | "visible" | "focus";
 
 export interface VisibilityPollOptions {
   /** Minimum delay between polls. Actual delay adds jitter on top. */
@@ -44,6 +57,9 @@ export interface VisibilityPollOptions {
   /** Run the callback when the page becomes visible again.
    *  Default true. */
   refreshOnVisible?: boolean;
+  /** Run the callback when the window regains focus while visible
+   *  (throttled, see FOCUS_REFRESH_MIN_GAP_MS). Default true. */
+  refreshOnFocus?: boolean;
   /** Injectable for tests; defaults to Math.random. */
   random?: () => number;
 }
@@ -76,6 +92,7 @@ export function startVisibilityPolling(
     jitterMs = POLL_JITTER_MS,
     runImmediately = false,
     refreshOnVisible = true,
+    refreshOnFocus = true,
     random = Math.random,
   } = options;
 
@@ -83,9 +100,13 @@ export function startVisibilityPolling(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let wasVisible = pageIsVisible();
   let pendingInitial = runImmediately;
+  // Seeded at start: the caller just fetched on mount, so a focus
+  // event in the first seconds must not refetch the same data.
+  let lastRunAt = Date.now();
 
   const run = (reason: PollReason) => {
     if (stopped) return;
+    lastRunAt = Date.now();
     try {
       const result = callback(reason);
       if (result && typeof result.catch === "function") {
@@ -134,8 +155,19 @@ export function startVisibilityPolling(
     schedule();
   };
 
+  const onFocus = () => {
+    if (stopped || !refreshOnFocus || !pageIsVisible()) return;
+    if (Date.now() - lastRunAt < FOCUS_REFRESH_MIN_GAP_MS) return;
+    run("focus");
+    // Restart the cadence from the refresh, same as visibility return.
+    schedule();
+  };
+
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibilityChange);
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", onFocus);
   }
 
   if (wasVisible) {
@@ -153,6 +185,9 @@ export function startVisibilityPolling(
     clearTimer();
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", onVisibilityChange);
+    }
+    if (typeof window !== "undefined") {
+      window.removeEventListener("focus", onFocus);
     }
   };
 }

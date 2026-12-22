@@ -2,7 +2,8 @@ import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import ChatListView from "@/components/sections/ChatListView";
+import ChatListView, { CHAT_LIST_POLL_MS, CHAT_LIST_POLL_JITTER_MS } from "@/components/sections/ChatListView";
+import { supabase } from "@/lib/supabase";
 
 const mockUseLoop = vi.fn();
 
@@ -170,6 +171,40 @@ describe("ChatListView", () => {
     const input = screen.getByPlaceholderText("Search conversations...");
     fireEvent.change(input, { target: { value: "nonexistent-place-xyz" } });
     expect(screen.getByText("No chats found")).toBeInTheDocument();
+  });
+
+  it("never opens a realtime channel (chat-only realtime)", async () => {
+    render(<ChatListView />);
+    expect(await screen.findByText(/leaving from the main gate now/i)).toBeInTheDocument();
+    expect(supabase.channel).not.toHaveBeenCalled();
+    expect(CHAT_LIST_POLL_MS + CHAT_LIST_POLL_JITTER_MS).toBe(30_000);
+  });
+
+  it("polls previews: a new message shows within one 25-30s tick", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<ChatListView />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(/leaving from the main gate now/i)).toBeInTheDocument();
+
+      listData = [
+        {
+          loop_id: "loop-1",
+          content: "Reached the gate, come fast",
+          created_at: nowIso(0),
+          user_id: "rider-2",
+        },
+        ...listRows,
+      ];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.getByText(/reached the gate, come fast/i)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("returns home from the empty state via Explore Campus Rides", () => {

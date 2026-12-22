@@ -187,9 +187,9 @@ export function useLoopMemberships({
 
         const previousJoined = userJoinedLoopsRef.current;
         const isAlreadyMember = previousJoined.includes(loop.id);
-        // No optimistic member_count change: the realtime loop_members
-        // event and the refetch below own the count. Doing both
-        // double-counted the user's own join.
+        // No optimistic member_count change: the refetch below (and
+        // the feed poll) own the count. Doing both double-counted
+        // the user's own join.
         const updatedLoop = loop;
 
         const nextJoined = Array.from(new Set([...previousJoined, loop.id]));
@@ -325,8 +325,8 @@ export function useLoopMemberships({
 
   const leaveLoop = useCallback(
     async (loopId: string) => {
-      // Server first, then local state: no optimistic count decrement (the
-      // realtime DELETE + refetch own the count; both together
+      // Server first, then local state: no optimistic count decrement
+      // (the refetch below owns the count; both together
       // double-counted) and no "Left loop" toast before the delete lands.
       const { error } = await supabase
         .from("loop_members")

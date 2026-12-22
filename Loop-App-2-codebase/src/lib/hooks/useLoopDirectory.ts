@@ -6,7 +6,7 @@ import { logger } from "@/lib/logger";
 import type { Session } from "@supabase/supabase-js";
 import type { View, Loop, Profile } from "@/lib/types";
 import { preloadAvatars } from "@/lib/imageOptimization";
-import { registerServiceWorker, sendLocalNotification } from "@/lib/notifications";
+import { registerServiceWorker } from "@/lib/notifications";
 import { readOwnedCacheWithMeta, writeOwnedCache } from "@/lib/storage";
 import type { Database } from "@/lib/database.types";
 import { useLoopMemberships } from "./useLoopMemberships";
@@ -30,21 +30,41 @@ import {
 } from "@/lib/loopFeed";
 import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
 import { startVisibilityPolling } from "@/lib/polling";
-import { createCoalescedRefetch } from "@/lib/coalescedRefetch";
 
 /**
- * Directory safety-net poll cadence. Realtime already delivers ride /
- * membership / message changes live, so this only reconciles drift:
- * each tick is ~6 queries (feed + 2 enrichment RPCs, 2 membership
- * queries, unread RPC), and the old 45s cadence cost 8 queries/min for
- * every idle user. 2min + jitter, paused while hidden, cuts that to
- * ~2.7/min; returning to the tab still force-refreshes immediately
- * via the visibility handler in the effect below.
+ * Chat-only realtime (2026-12-22, ₹0 free plan): this hook used to
+ * hold the `global-app-realtime` channel for every signed-in view —
+ * one Supabase socket per online student, against the free plan's
+ * 200-connection / 100-msg-per-sec walls. The socket now exists only
+ * inside an open chat room (useChatRoom); everything here polls,
+ * visibility-aware and jittered, paused while hidden, refreshed
+ * instantly on return-to-tab / window focus / own actions.
+ *
+ * Tiered so the fast cadence only pays for what the student is
+ * looking at:
+ *  - Feed on Home: 25s + 0–5s jitter. Another student's new ride
+ *    appears within 30s worst case, ~14s average. Each tick is the
+ *    feed select + member-count RPC (+ display-profile RPC roughly
+ *    every third tick; 60s cache) ≈ 2.4 queries.
+ *  - Feed off Home (chat list / details / profile / …): 2min + 30s
+ *    jitter — those screens poll their own data faster, and
+ *    entering Home refreshes the feed immediately if it is stale.
+ *    In an open chat room the feed does not poll at all.
+ *  - Unread badge: one RPC every 25s + 0–5s jitter, so a message in
+ *    another ride badges (and locally alerts) within 30s; push is
+ *    the instant path.
+ *  - Memberships: 2min + 30s jitter. Own join/leave/create update
+ *    local state and force-refetch immediately; this tier only
+ *    reconciles other-device changes and host removals.
  */
-export const DIRECTORY_POLL_MS = 120_000;
+export const DIRECTORY_POLL_MS = 25_000;
+export const DIRECTORY_POLL_JITTER_MS = 5_000;
+export const DIRECTORY_SLOW_POLL_MS = 120_000;
+export const UNREAD_POLL_MS = 25_000;
+export const UNREAD_POLL_JITTER_MS = 5_000;
+export const MEMBERSHIPS_POLL_MS = 120_000;
 
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
-type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 type LoopQueryResult = LoopRow & {
   // Creator display fields + seat count are merged in by
   // enrichLoopsWithDisplay (display-only RPCs, 20261119) — feed queries no
@@ -62,11 +82,14 @@ interface UseLoopDirectoryOptions {
   setView: (v: View) => void;
   selectedLoop: Loop | null;
   setSelectedLoop: (l: Loop | null) => void;
-  setSelectedLoopState: React.Dispatch<React.SetStateAction<Loop | null>>;
   setChatSource: (s: "ride-details" | "chat-list") => void;
-  setUnreadLoopIds: React.Dispatch<React.SetStateAction<string[]>>;
-  /** Adopts the server-side unread set (get_unread_loop_ids RPC) into context. */
-  reconcileUnread: () => Promise<void>;
+  /**
+   * Adopts the server-side unread set (get_unread_loop_ids RPC) into
+   * context. `notifyNew` (poll ticks only) also raises the generic
+   * local alert for rides that newly became unread — the polling
+   * replacement for the old realtime message handler.
+   */
+  reconcileUnread: (opts?: { notifyNew?: boolean }) => Promise<void>;
 }
 
 export function useLoopDirectory({
@@ -78,9 +101,7 @@ export function useLoopDirectory({
   setView,
   selectedLoop,
   setSelectedLoop,
-  setSelectedLoopState,
   setChatSource,
-  setUnreadLoopIds,
   reconcileUnread,
 }: UseLoopDirectoryOptions) {
   // Cold-start cache: owner-checked (private per account), timestamped,
@@ -104,11 +125,6 @@ export function useLoopDirectory({
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
-
-  const selectedLoopRef = useRef(selectedLoop);
-  useEffect(() => {
-    selectedLoopRef.current = selectedLoop;
-  }, [selectedLoop]);
 
   const activeLoopsRef = useRef(activeLoops);
   const cacheWritePrimedRef = useRef(false);
@@ -141,7 +157,7 @@ export function useLoopDirectory({
   const [loopsFetchFailed, setLoopsFetchFailed] = useState(false);
   // People the caller blocked (20261129). The DB already hides their
   // rides from feed/search selects; this list additionally filters
-  // rides cached before the block and realtime inserts. Joined rides
+  // rides cached before the block. Joined rides
   // are fetched separately and stay visible in Chats.
   const blockedIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -189,13 +205,6 @@ export function useLoopDirectory({
     },
     [session.user.id, profileRef]
   );
-  // Latest formatter for the realtime flush, without making the
-  // subscription effect re-run when its identity changes.
-  const formatLoopRowsRef = useRef(formatLoopRows);
-  useEffect(() => {
-    formatLoopRowsRef.current = formatLoopRows;
-  }, [formatLoopRows]);
-
   const fetchLoopsPage = useCallback(
     async (offset: number, limit: number): Promise<{ loops: Loop[]; returned: number } | null> => {
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
@@ -382,16 +391,23 @@ export function useLoopDirectory({
 
   // Fetch joined rides by id (active statuses only, last 7 days) so the
   // chat list does not depend on the home feed's page/departure window.
-  // Cancelled/ended rides stay in My Rides, not Chats.
+  // Cancelled/ended rides stay in My Rides, not Chats. Refreshed on
+  // membership change, on the slow feed poll, and on entering Chats
+  // (throttled): without that, a ride cancelled/edited by the host
+  // would linger in the chat list with its stale status forever —
+  // the old global channel masked this for feed-page rides only.
   const joinedIdsKey = userJoinedLoops.join(",");
-  useEffect(() => {
-    const ids = joinedIdsKey ? joinedIdsKey.split(",") : [];
-    if (ids.length === 0) {
-      setJoinedLoopsData([]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
+  const lastJoinedFetchAtRef = useRef(0);
+  const fetchJoinedLoops = useCallback(
+    async (force = false) => {
+      const ids = joinedIdsKey ? joinedIdsKey.split(",") : [];
+      if (ids.length === 0) {
+        setJoinedLoopsData([]);
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - lastJoinedFetchAtRef.current < 30_000) return;
+      lastJoinedFetchAtRef.current = now;
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
@@ -401,9 +417,8 @@ export function useLoopDirectory({
         .gte("expires_at", sevenDaysAgo)
         .order("departure_time", { ascending: true })
         .order("id", { ascending: true });
-      if (cancelled || error || !data) return;
+      if (error || !data) return;
       const enriched = await enrichLoopsWithDisplay(data as unknown as LoopQueryResult[]);
-      if (cancelled) return;
       const formatted = enriched.map(
         (l) =>
           ({
@@ -419,11 +434,16 @@ export function useLoopDirectory({
           } as Loop)
       );
       setJoinedLoopsData(formatted);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [joinedIdsKey]);
+    },
+    [joinedIdsKey]
+  );
+  const fetchJoinedLoopsRef = useRef(fetchJoinedLoops);
+  useEffect(() => {
+    fetchJoinedLoopsRef.current = fetchJoinedLoops;
+  }, [fetchJoinedLoops]);
+  useEffect(() => {
+    void fetchJoinedLoops(true);
+  }, [fetchJoinedLoops]);
 
   const chatLoops = mergeChatLoops(activeLoops, joinedLoopsData, userJoinedLoops);
 
@@ -481,7 +501,8 @@ export function useLoopDirectory({
     }
   }, [profile, session.user.email, showGenderSelect, pendingAction, joinLoop, setView]);
 
-  // Initial data load + Realtime subscriptions
+  // Initial data load + polling (chat-only realtime: no channel is
+  // opened here, on any view — see the cadence constants above).
   useEffect(() => {
     registerServiceWorker();
     fetchProfile();
@@ -490,334 +511,87 @@ export function useLoopDirectory({
       reconcileUnread();
     });
 
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-    let hideTimer: NodeJS.Timeout | null = null;
-
-    // Realtime INSERT herd control: a new ride used to make EVERY
-    // online client immediately run select-by-id + 2 enrichment RPCs
-    // (3 queries x all users, same instant). The INSERT payload
-    // already carries the full RLS-filtered row, so no select is
-    // needed; only creator display + member count need the RPCs.
-    // Pending rows are collected and enriched in ONE batched,
-    // jitter-delayed flush per burst (2 RPCs total, however many
-    // rides landed). Hidden tabs drop the flush — the
-    // visibilitychange refresh below covers them on return.
-    const pendingInserts = new Map<string, LoopQueryResult>();
-    const flushPendingInserts = async () => {
-      const rows = Array.from(pendingInserts.values());
-      pendingInserts.clear();
-      // A visibility/poll refresh may have beaten the flush; rows
-      // already on screen with creator display need no enrichment.
-      const fresh = rows.filter((row) => {
-        if (
-          row.status &&
-          !["open", "started", "active", "in_progress"].includes(row.status)
-        ) {
-          return false;
-        }
-        const existing = activeLoopsRef.current.find((l) => l.id === row.id);
-        return !existing?.creator;
-      });
-      if (fresh.length === 0) return;
-      // formatLoopRows re-applies blocked/female-only/expiry filters
-      // and batches both enrichment RPCs across the whole burst.
-      const formatted = await formatLoopRowsRef.current(fresh);
-      if (formatted.length === 0) return;
-      setActiveLoops((prev) => {
-        const byId = new Map(prev.map((l) => [l.id, l]));
-        for (const loop of formatted) byId.set(loop.id, loop);
-        return Array.from(byId.values()).sort(
-          (a, b) =>
-            new Date(a.departure_time || "").getTime() -
-            new Date(b.departure_time || "").getTime()
-        );
-      });
-    };
-    const insertFlush = createCoalescedRefetch(flushPendingInserts, {
-      delayMs: 800,
-      jitterMs: 1200,
-      maxWaitMs: 4000,
-      // Dropped while hidden: forget the queued rows too, or a ride
-      // cancelled while the channel was torn down could resurrect
-      // on a later flush. The visibility refresh re-fetches truth.
-      onHiddenDrop: () => pendingInserts.clear(),
-    });
-
-    const subscribeChannel = () => {
-      if (channel) return;
-      channel = supabase
-        .channel("global-app-realtime")
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "loops" },
-          async (payload) => {
-            const newLoopId = payload.new?.id;
-            if (!newLoopId) return;
-
-            if (payload.new.creator_id === session.user.id) {
-              setUserLoops((prev) => Array.from(new Set([...prev, newLoopId])));
-            }
-
-            if (
-              payload.new.creator_id &&
-              payload.new.creator_id !== session.user.id &&
-              blockedIdsRef.current.has(payload.new.creator_id)
-            ) {
-              return;
-            }
-
-            const userGender = profileRef.current.gender;
-            if (
-              payload.new.is_female_only &&
-              userGender !== "female" &&
-              payload.new.creator_id !== session.user.id
-            ) {
-              return;
-            }
-
-            // Queue the payload row for the batched enrichment flush
-            // (see pendingInserts above) instead of querying now.
-            // A row missing its departure time cannot be rendered or
-            // sorted; the next poll/visibility refresh picks it up.
-            if (!payload.new.departure_time) return;
-            // Keep only the feed columns, same as a feed select —
-            // never spread the raw payload row into state/cache.
-            const row = payload.new as LoopRow;
-            pendingInserts.set(newLoopId, {
-              id: row.id,
-              creator_id: row.creator_id,
-              destination: row.destination,
-              start_point: row.start_point,
-              departure_time: row.departure_time,
-              participants_limit: row.participants_limit,
-              is_female_only: row.is_female_only,
-              purpose: row.purpose,
-              expires_at: row.expires_at,
-              created_at: row.created_at,
-              status: row.status,
-              total_fare: row.total_fare,
-              is_driver_offering: row.is_driver_offering,
-              vehicle_type: row.vehicle_type,
-            } as LoopQueryResult);
-            insertFlush.schedule();
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "loops" },
-          (payload) => {
-            const updated = payload.new as Partial<LoopRow>;
-            if (!updated?.id) return;
-
-            const inactiveStatuses = ["cancelled", "completed", "ended", "expired"];
-            // A ride still waiting for its enrichment flush must not
-            // resurrect after being cancelled/edited in the window.
-            if (pendingInserts.has(updated.id)) {
-              if (updated.status && inactiveStatuses.includes(updated.status)) {
-                pendingInserts.delete(updated.id);
-              } else {
-                pendingInserts.set(updated.id, {
-                  ...pendingInserts.get(updated.id)!,
-                  ...updated,
-                } as LoopQueryResult);
-              }
-            }
-            if (updated.status && inactiveStatuses.includes(updated.status)) {
-              setActiveLoops((prev) => prev.filter((l) => l.id !== updated.id));
-              setSelectedLoopState((prev) => {
-                if (!prev) return null;
-                if (prev.id === updated.id) {
-                  return { ...prev, ...updated, creator_id: updated.creator_id || prev.creator_id } as Loop;
-                }
-                return prev;
-              });
-            } else {
-              setActiveLoops((prev) =>
-                prev.map((l) =>
-                  l.id === updated.id
-                    ? ({ ...l, ...updated, creator_id: updated.creator_id || l.creator_id, creator: l.creator, member_count: l.member_count } as Loop)
-                    : l
-                )
-              );
-              setSelectedLoopState((prev) => {
-                if (prev && prev.id === updated.id) {
-                  return { ...prev, ...updated, creator_id: updated.creator_id || prev.creator_id, creator: prev.creator, member_count: prev.member_count } as Loop;
-                }
-                return prev;
-              });
-            }
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "DELETE", schema: "public", table: "loops" },
-          (payload) => {
-            const deletedId = payload.old?.id;
-            if (!deletedId) return;
-            pendingInserts.delete(deletedId);
-            setActiveLoops((prev) => prev.filter((l) => l.id !== deletedId));
-            setUserLoops((prev) => prev.filter((id) => id !== deletedId));
-            setUserJoinedLoops((prev) => prev.filter((id) => id !== deletedId));
-            setSelectedLoopState((prev) => (prev?.id === deletedId ? null : prev));
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "loop_members" },
-          (payload) => {
-            const newMember = payload.new as { loop_id?: string; user_id?: string };
-            if (!newMember?.loop_id) return;
-
-            if (newMember.user_id === session.user.id) {
-              // Own join/create: local state + refetch own the count.
-              // Incrementing here as well double-counted it.
-              setUserJoinedLoops((prev) =>
-                Array.from(new Set([...prev, newMember.loop_id!]))
-              );
-              return;
-            }
-
-            setActiveLoops((prev) =>
-              prev.map((l) =>
-                l.id === newMember.loop_id
-                  ? { ...l, member_count: (l.member_count || 0) + 1 }
-                  : l
-              )
-            );
-            setSelectedLoopState((prev) => {
-              if (prev && prev.id === newMember.loop_id) {
-                return { ...prev, member_count: (prev.member_count || 0) + 1 };
-              }
-              return prev;
-            });
-
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "DELETE", schema: "public", table: "loop_members" },
-          (payload) => {
-            const oldMember = payload.old as { loop_id?: string; user_id?: string };
-            if (!oldMember?.loop_id) return;
-
-            if (oldMember.user_id === session.user.id) {
-              // Own leave (or being removed): membership state updates
-              // here; the count is corrected by refetch, not decremented
-              // twice.
-              setUserJoinedLoops((prev) => prev.filter((id) => id !== oldMember.loop_id));
-              return;
-            }
-
-            setActiveLoops((prev) =>
-              prev.map((l) =>
-                l.id === oldMember.loop_id
-                  ? { ...l, member_count: Math.max(0, (l.member_count || 1) - 1) }
-                  : l
-              )
-            );
-            setSelectedLoopState((prev) => {
-              if (prev && prev.id === oldMember.loop_id) {
-                return { ...prev, member_count: Math.max(0, (prev.member_count || 1) - 1) };
-              }
-              return prev;
-            });
-
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "messages" },
-          async (payload) => {
-            const newMsg = payload.new as MessageRow;
-            if (!newMsg || !newMsg.loop_id || newMsg.user_id === session.user.id) return;
-
-            const loopId = newMsg.loop_id;
-            const isUserInLoop =
-              userJoinedLoopsRef.current.includes(loopId) ||
-              userLoopsRef.current.includes(loopId);
-
-            if (!isUserInLoop) return;
-
-            const isCurrentlyInThisChat =
-              viewRef.current === "chat" && selectedLoopRef.current?.id === loopId;
-
-            if (!isCurrentlyInThisChat) {
-              setUnreadLoopIds((prev) => Array.from(new Set([...prev, loopId])));
-
-              // Lock-screen safe: no message content and no sender name in
-              // the local notification — anyone holding the phone could
-              // read them. Generic text only; details live in the app.
-              sendLocalNotification(
-                "New message in your ride chat",
-                {
-                  body: "Open LOOP to read it.",
-                  tag: `loop-msg-${loopId}`,
-                },
-                session.user.id
-              );
-            }
-          }
-        )
-        .subscribe();
-    };
-
-    subscribeChannel();
-
+    // Return-to-tab force-refreshes everything at once. The pollers
+    // below keep refreshOnVisible=false so they only pause/resume
+    // their cadence here instead of double-fetching; their focus
+    // refresh stays on for the desktop alt-tab case.
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        hideTimer = setTimeout(() => {
-          if (channel) {
-            supabase.removeChannel(channel);
-            channel = null;
-          }
-        }, 30000);
-      } else {
-        if (hideTimer) {
-          clearTimeout(hideTimer);
-          hideTimer = null;
-        }
-        subscribeChannel();
-        fetchLoops(true);
-        fetchUserMemberships(true);
-        reconcileUnread();
-      }
+      if (document.hidden) return;
+      fetchLoops(true);
+      fetchUserMemberships(true);
+      reconcileUnread();
     };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    // refreshOnVisible stays false: handleVisibilityChange above
-    // already force-refreshes (and resubscribes realtime) on return,
-    // so the poller only needs to pause while hidden and resume its
-    // jittered cadence afterwards.
-    const stopPolling = startVisibilityPolling(
+    const stopFeedPolling = startVisibilityPolling(
       () => {
-        fetchLoops();
-        fetchUserMemberships();
-        reconcileUnread();
+        // Fast tier is Home-only; other screens poll their own data.
+        if (viewRef.current === "home") fetchLoops();
       },
-      { intervalMs: DIRECTORY_POLL_MS, refreshOnVisible: false }
+      {
+        intervalMs: DIRECTORY_POLL_MS,
+        jitterMs: DIRECTORY_POLL_JITTER_MS,
+        refreshOnVisible: false,
+      }
+    );
+    const stopSlowFeedPolling = startVisibilityPolling(
+      () => {
+        const current = viewRef.current;
+        // Home has the fast tier; an open chat room has realtime and
+        // needs no feed at all (entering Home refreshes it below).
+        if (current !== "home" && current !== "chat") {
+          fetchLoops();
+          void fetchJoinedLoopsRef.current();
+        }
+      },
+      { intervalMs: DIRECTORY_SLOW_POLL_MS, refreshOnVisible: false }
+    );
+    const stopUnreadPolling = startVisibilityPolling(
+      (reason) => {
+        // Poll ticks may raise the generic local alert for a newly
+        // unread ride; focus/visibility refreshes must not — the
+        // student is already looking at the app (and push already
+        // covered the time away).
+        reconcileUnread({ notifyNew: reason === "poll" });
+      },
+      {
+        intervalMs: UNREAD_POLL_MS,
+        jitterMs: UNREAD_POLL_JITTER_MS,
+        refreshOnVisible: false,
+      }
+    );
+    const stopMembershipsPolling = startVisibilityPolling(
+      () => {
+        fetchUserMemberships();
+      },
+      { intervalMs: MEMBERSHIPS_POLL_MS, refreshOnVisible: false }
     );
 
     return () => {
-      if (channel) supabase.removeChannel(channel);
-      if (hideTimer) clearTimeout(hideTimer);
-      insertFlush.cancel();
-      stopPolling();
+      stopFeedPolling();
+      stopSlowFeedPolling();
+      stopUnreadPolling();
+      stopMembershipsPolling();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [
-    session.user.id,
-    profileRef,
-    fetchProfile,
-    fetchLoops,
-    fetchUserMemberships,
-    setSelectedLoopState,
-    setUnreadLoopIds,
-    setUserLoops,
-    setUserJoinedLoops,
-    userJoinedLoopsRef,
-    userLoopsRef,
-  ]);
+  }, [session.user.id, fetchProfile, fetchLoops, fetchUserMemberships, reconcileUnread]);
+
+  // Entering a feed-backed screen refreshes immediately when the
+  // last fetch is stale (fetchLoops' own 15s throttle makes tab
+  // hopping cheap). This is what makes leaving a chat room — where
+  // the feed deliberately does not poll — land on a fresh board
+  // instead of waiting out the next poll tick.
+  useEffect(() => {
+    if (view === "home" || view === "chat-list" || view === "ride-details") {
+      fetchLoops();
+    }
+    if (view === "home" || view === "chat-list") {
+      reconcileUnread();
+    }
+    if (view === "chat-list") {
+      void fetchJoinedLoopsRef.current();
+    }
+  }, [view, fetchLoops, reconcileUnread]);
 
   return {
     activeLoops,

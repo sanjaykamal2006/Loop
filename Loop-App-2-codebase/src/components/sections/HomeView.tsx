@@ -453,7 +453,9 @@ export default function HomeView() {
   };
 
   // Stale-data indicator: re-check age on a slow tick so a feed that stops
-  // refreshing (offline, realtime down) is labelled instead of shown as live.
+  // refreshing (offline, polls failing) is labelled instead of shown as
+  // live. Home polls every 25–30s, so >75s without a successful fetch
+  // means at least two missed polls.
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 30000);
@@ -463,7 +465,7 @@ export default function HomeView() {
   const isStale =
     Boolean(loopsFetchFailed) ||
     neverFetched ||
-    (lastLoopsFetchAt != null && nowMs - lastLoopsFetchAt > 3 * 60 * 1000);
+    (lastLoopsFetchAt != null && nowMs - lastLoopsFetchAt > 75 * 1000);
   const staleBannerText =
     neverFetched && !loopsFetchFailed
       ? "Showing saved rides — checking for updates…"

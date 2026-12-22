@@ -2,7 +2,8 @@ import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import RideDetailsView from '@/components/sections/RideDetailsView';
+import RideDetailsView, { RIDE_DETAILS_POLL_MS, RIDE_DETAILS_POLL_JITTER_MS } from '@/components/sections/RideDetailsView';
+import { supabase } from '@/lib/supabase';
 import type { Loop } from '@/lib/types';
 
 const mockUseLoop = vi.fn();
@@ -25,6 +26,7 @@ const db = vi.hoisted(() => ({
   banned: [] as unknown[],
   deleteRows: [{ user_id: 'passenger-1' }] as unknown[],
   fareRows: [{ id: 'loop-100' }] as unknown[],
+  loopRow: null as unknown,
 }));
 
 vi.mock('@/components/ui/NativeToast', () => ({
@@ -35,12 +37,19 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     from: vi.fn((table: string) => ({
       select: vi.fn(() => ({
-        eq: vi.fn(() =>
-          Promise.resolve({
+        eq: vi.fn(() => {
+          const result = {
             data: table === 'loop_bans' ? db.banned : db.members,
             error: null,
-          })
-        ),
+          };
+          return {
+            ...result,
+            maybeSingle: vi.fn(() =>
+              Promise.resolve({ data: db.loopRow, error: null })
+            ),
+            then: (resolve: any) => Promise.resolve(result).then(resolve),
+          };
+        }),
       })),
       delete: vi.fn(() => ({
         match: vi.fn(() => ({
@@ -145,6 +154,7 @@ describe('RideDetailsView Component', () => {
     db.banned = [];
     db.deleteRows = [{ user_id: 'passenger-1' }];
     db.fareRows = [{ id: 'loop-100' }];
+    db.loopRow = { ...mockLoop };
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
@@ -363,4 +373,56 @@ describe('RideDetailsView Component', () => {
     expect(defaultContext.deleteLoop).not.toHaveBeenCalled();
   });
 
+  it('never opens a realtime channel (chat-only realtime)', async () => {
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+    expect(supabase.channel).not.toHaveBeenCalled();
+    expect(RIDE_DETAILS_POLL_MS + RIDE_DETAILS_POLL_JITTER_MS).toBe(30_000);
+  });
+
+  it('polls roster + ride row: new member and host cancel appear in one tick', async () => {
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        render(<RideDetailsView />);
+      });
+      expect(screen.queryByText('New Joiner')).not.toBeInTheDocument();
+
+      db.members = [
+        ...db.members,
+        {
+          user_id: 'passenger-2',
+          profiles: { display_name: 'New Joiner', reg_no: '24BCI0003', gender: 'female' },
+        },
+      ];
+      db.loopRow = { ...mockLoop, status: 'cancelled' };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.getByText('New Joiner')).toBeInTheDocument();
+      expect(defaultContext.setSelectedLoop).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'loop-100', status: 'cancelled' })
+      );
+    } finally {
+      db.members = db.members.slice(0, 2);
+      vi.useRealTimers();
+    }
+  });
+
+  it('poll clears the selection when the ride row is gone (deleted)', async () => {
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        render(<RideDetailsView />);
+      });
+      db.loopRow = null;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(defaultContext.setSelectedLoop).toHaveBeenCalledWith(null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

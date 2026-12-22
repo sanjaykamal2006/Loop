@@ -18,13 +18,18 @@ import { formatOfferCountdown, offerSecondsLeft } from "@/lib/waitlist";
 import { startVisibilityPolling } from "@/lib/polling";
 
 /**
- * How often the banner re-checks for time-sensitive offers. Each load
- * is 3 queries, so the old 30s cadence cost 6 queries/min/user even
- * backgrounded. 2min + jitter (paused while hidden, refreshed on
- * return) still surfaces a 15-minute waitlist offer with ~13 minutes
- * to spare; push remains the fast path.
+ * Banner re-check cadences (chat-only realtime), split by urgency:
+ *  - Notifications (waitlist offers/expiry, report outcomes): one
+ *    query every 20s + 0–10s jitter, so a 15-minute held seat
+ *    surfaces in-app within 30s worst case; push is the fast path.
+ *  - Trust status + warnings: two queries every 2min + 30s jitter —
+ *    warning points are not minute-urgent.
+ * Both pause while hidden and refresh instantly on return-to-tab /
+ * window focus. Mounting (Home/Profile) loads everything at once.
  */
-export const TRUST_BANNER_POLL_MS = 120_000;
+export const TRUST_BANNER_POLL_MS = 20_000;
+export const TRUST_BANNER_POLL_JITTER_MS = 10_000;
+export const TRUST_BANNER_SLOW_POLL_MS = 120_000;
 
 const NOTIFICATION_COPY: Record<string, string> = {
   warning: "Loop issued you a warning. 3 warning points trigger a warning; repeated warnings may lead to a ban by the owner.",
@@ -52,14 +57,8 @@ export default function TrustBanner() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const seenNotificationIdsRef = useRef<Set<string> | null>(null);
 
-  const load = useCallback(async () => {
-    const [s, w, n] = await Promise.all([
-      fetchMyTrustStatus(),
-      fetchMyWarnings(),
-      fetchMyNotifications(10),
-    ]);
-    setStatus(s);
-    setWarnings(w.filter((x) => !x.acknowledged_at));
+  const loadNotifications = useCallback(async () => {
+    const n = await fetchMyNotifications(10);
     const unread = n.filter((x) => !x.read_at);
     setNotifications(unread);
     // Kick the push outbox on first load and whenever a notification we
@@ -70,20 +69,31 @@ export default function TrustBanner() {
     if (hasNew) void dispatchNotificationPushes(session?.access_token);
   }, [session?.access_token]);
 
+  const loadTrust = useCallback(async () => {
+    const [s, w] = await Promise.all([fetchMyTrustStatus(), fetchMyWarnings()]);
+    setStatus(s);
+    setWarnings(w.filter((x) => !x.acknowledged_at));
+  }, []);
+
   // Poll + refetch on return to the tab: a 15-minute waitlist offer must
   // surface in-app even if the student never leaves Home (previously the
   // banner loaded once and offers expired unseen — FRESH4 major 3).
-  // Visibility-aware: zero queries while backgrounded, immediate
-  // refresh on return (the old focus listener is gone — on desktop the
-  // page stays "visible" while unfocused, so the poll already covers
-  // it, and on mobile returning fires visibilitychange).
   useEffect(
     () =>
-      startVisibilityPolling(() => load(), {
+      startVisibilityPolling(() => loadNotifications(), {
         intervalMs: TRUST_BANNER_POLL_MS,
+        jitterMs: TRUST_BANNER_POLL_JITTER_MS,
         runImmediately: true,
       }),
-    [load]
+    [loadNotifications]
+  );
+  useEffect(
+    () =>
+      startVisibilityPolling(() => loadTrust(), {
+        intervalMs: TRUST_BANNER_SLOW_POLL_MS,
+        runImmediately: true,
+      }),
+    [loadTrust]
   );
 
   const liveOffer = notifications.find(

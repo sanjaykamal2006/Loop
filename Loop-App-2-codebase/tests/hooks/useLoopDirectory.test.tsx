@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   channel: vi.fn(),
   removeChannel: vi.fn(),
   registerServiceWorker: vi.fn(),
-  sendLocalNotification: vi.fn(),
   preloadAvatars: vi.fn(),
 }));
 
@@ -23,7 +22,6 @@ vi.mock("@/lib/supabase", () => ({
 }));
 vi.mock("@/lib/notifications", () => ({
   registerServiceWorker: mocks.registerServiceWorker,
-  sendLocalNotification: mocks.sendLocalNotification,
 }));
 vi.mock("@/lib/imageOptimization", () => ({ preloadAvatars: mocks.preloadAvatars }));
 const membership = vi.hoisted(() => {
@@ -77,14 +75,18 @@ vi.mock("@/lib/hooks/useLoopMemberships", () => ({
   }),
 }));
 
-import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
+import {
+  useLoopDirectory,
+  DIRECTORY_POLL_MS,
+  DIRECTORY_POLL_JITTER_MS,
+  UNREAD_POLL_MS,
+} from "@/lib/hooks/useLoopDirectory";
 
 const session = { user: { id: "user-1", email: "a@b.c" } } as unknown as Session;
 const profile = { display_name: "Test", theme: "dark", gender: "male" } as Profile;
 
 let loopsResponse: { data: unknown[]; error: unknown };
 let profilesResponse: { data: unknown; error: unknown };
-let channelHandlers: ((payload: any) => void)[];
 
 let lastQuery: any = null;
 function makeQuery() {
@@ -123,9 +125,7 @@ const stableProfileRef = { current: profile };
 const stableFetchProfile = vi.fn(async () => {});
 const stableSetView = vi.fn();
 const stableSetSelectedLoop = vi.fn();
-const stableSetSelectedLoopState = vi.fn();
 const stableSetChatSource = vi.fn();
-const stableSetUnreadLoopIds = vi.fn();
 const stableReconcileUnread = vi.fn(async () => {});
 
 function renderDirectory(overrides: Record<string, unknown> = {}) {
@@ -139,9 +139,7 @@ function renderDirectory(overrides: Record<string, unknown> = {}) {
       setView: stableSetView,
       selectedLoop: null,
       setSelectedLoop: stableSetSelectedLoop,
-      setSelectedLoopState: stableSetSelectedLoopState,
       setChatSource: stableSetChatSource,
-      setUnreadLoopIds: stableSetUnreadLoopIds,
       reconcileUnread: stableReconcileUnread,
       ...overrides,
     })
@@ -154,7 +152,6 @@ describe("useLoopDirectory", () => {
     localStorage.clear();
     loopsResponse = { data: [], error: null };
     profilesResponse = { data: null, error: null };
-    channelHandlers = [];
     membership.userLoops = [];
     membership.joined = [];
     mocks.from.mockImplementation(makeQuery);
@@ -185,14 +182,6 @@ describe("useLoopDirectory", () => {
       }
       return { data: null, error: { message: `unexpected rpc ${name}` } };
     });
-    const channel: any = {
-      on: vi.fn((_event: string, _filter: unknown, handler: (payload: any) => void) => {
-        channelHandlers.push(handler);
-        return channel;
-      }),
-      subscribe: vi.fn(() => channel),
-    };
-    mocks.channel.mockReturnValue(channel);
   });
 
   it("fetches, filters, formats, and caches active loops", async () => {
@@ -261,117 +250,6 @@ describe("useLoopDirectory", () => {
       await result.current.fetchLoops(true);
     });
     expect(mocks.from.mock.calls.length).toBe(callsBefore + 1);
-  });
-
-  it("removes cancelled loops from the realtime UPDATE stream", async () => {
-    loopsResponse = {
-      data: [makeLoop({ id: "future" }), makeLoop({ id: "second" })],
-      error: null,
-    };
-    const { result } = renderDirectory();
-
-    await waitFor(() => expect(result.current.activeLoops).toHaveLength(2));
-
-    const updateHandler = channelHandlers[1];
-    act(() => {
-      updateHandler({ new: { id: "future", status: "cancelled" } });
-    });
-
-    expect(result.current.activeLoops.map((loop) => loop.id)).toEqual(["second"]);
-  });
-
-  it("badges unread when a message lands in one of my rides while elsewhere", async () => {
-    membership.joined = ["loop-x"];
-    membership.joinedRef.current = ["loop-x"];
-    profilesResponse = { data: { display_name: "Asha" }, error: null };
-
-    const { result } = renderDirectory();
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-
-    const messagesHandler = channelHandlers[5]; // messages INSERT handler (last registered)
-    await act(async () => {
-      await messagesHandler({
-        new: {
-          id: "m-1",
-          loop_id: "loop-x",
-          user_id: "sender-9",
-          content: "bus leaves in 5",
-          created_at: new Date().toISOString(),
-        },
-      });
-    });
-
-    expect(stableSetUnreadLoopIds).toHaveBeenCalledTimes(1);
-    const updater = stableSetUnreadLoopIds.mock.calls.at(-1)![0] as (prev: string[]) => string[];
-    expect(typeof updater).toBe("function");
-    expect(updater(["existing"])).toEqual(["existing", "loop-x"]);
-    // Lock-screen safe: generic text only — no sender name, no message body.
-    expect(mocks.sendLocalNotification).toHaveBeenCalledWith(
-      "New message in your ride chat",
-      expect.objectContaining({ body: "Open LOOP to read it.", tag: "loop-msg-loop-x" }),
-      "user-1"
-    );
-    const notifArgs = JSON.stringify(mocks.sendLocalNotification.mock.calls);
-    expect(notifArgs).not.toContain("Asha");
-    expect(notifArgs).not.toContain("bus leaves in 5");
-  });
-
-  it("does not badge the chat the user is currently viewing", async () => {
-    membership.joined = ["loop-x"];
-    membership.joinedRef.current = ["loop-x"];
-
-    renderDirectory({
-      view: "chat",
-      selectedLoop: makeLoop({ id: "loop-x" }) as any,
-    });
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-
-    const messagesHandler = channelHandlers[5];
-    await act(async () => {
-      await messagesHandler({
-        new: {
-          id: "m-2",
-          loop_id: "loop-x",
-          user_id: "sender-9",
-          content: "hi",
-          created_at: new Date().toISOString(),
-        },
-      });
-    });
-
-    expect(stableSetUnreadLoopIds).not.toHaveBeenCalled();
-    expect(mocks.sendLocalNotification).not.toHaveBeenCalled();
-  });
-
-  it("ignores own messages and messages for rides the user is not in", async () => {
-    membership.joined = ["loop-mine"];
-    membership.joinedRef.current = ["loop-mine"];
-    renderDirectory();
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-
-    const messagesHandler = channelHandlers[5];
-    await act(async () => {
-      await messagesHandler({
-        new: {
-          id: "m-3",
-          loop_id: "loop-mine",
-          user_id: "user-1",
-          content: "my own message",
-          created_at: new Date().toISOString(),
-        },
-      });
-      await messagesHandler({
-        new: {
-          id: "m-4",
-          loop_id: "not-a-member",
-          user_id: "someone-else",
-          content: "stray event",
-          created_at: new Date().toISOString(),
-        },
-      });
-    });
-
-    expect(stableSetUnreadLoopIds).not.toHaveBeenCalled();
   });
 
   it("enters CreateView once profile is complete after a pending create", async () => {
@@ -457,101 +335,133 @@ describe("useLoopDirectory", () => {
     expect(result.current.lastLoopsFetchAt).toBeNull();
   });
 
-  it("coalesces a burst of realtime ride INSERTs into one batched enrichment", async () => {
-    const { result } = renderDirectory();
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-    mocks.from.mockClear();
-    mocks.rpc.mockClear();
+  // --- Chat-only realtime: no channel here, tiered polling instead ---
 
-    const insertHandler = channelHandlers[0];
-    act(() => {
-      for (const id of ["burst-1", "burst-2", "burst-3"]) {
-        insertHandler({ new: makeLoop({ id, creator_id: `host-${id}` }) });
-      }
-      // Duplicate event for the same ride dedupes by id.
-      insertHandler({ new: makeLoop({ id: "burst-1", creator_id: "host-burst-1" }) });
-    });
-
-    // Nothing queries immediately: no select-by-id, no per-ride RPCs.
-    expect(mocks.from).not.toHaveBeenCalled();
-    expect(mocks.rpc).not.toHaveBeenCalled();
-    expect(result.current.activeLoops).toHaveLength(0);
-
-    // One delayed flush enriches the whole burst: exactly the two
-    // display RPCs, once each, however many rides landed.
-    await waitFor(
-      () => expect(result.current.activeLoops).toHaveLength(3),
-      { timeout: 4000 }
-    );
-    expect(mocks.from).not.toHaveBeenCalled();
-    const rpcNames = mocks.rpc.mock.calls.map((c: unknown[]) => c[0]);
-    expect(rpcNames.sort()).toEqual([
-      "get_display_profiles",
-      "get_loop_member_counts",
-    ]);
-    const countsCall = mocks.rpc.mock.calls.find(
-      (c: unknown[]) => c[0] === "get_loop_member_counts"
-    )!;
-    expect(
-      (countsCall[1] as { p_loop_ids: string[] }).p_loop_ids.sort()
-    ).toEqual(["burst-1", "burst-2", "burst-3"]);
-    expect(result.current.activeLoops[0].creator?.display_name).toBe("Host");
+  it("never opens a realtime channel, on any view", async () => {
+    for (const view of ["home", "chat-list", "ride-details", "profile", "chat"] as const) {
+      const { unmount } = renderDirectory({ view });
+      await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+      unmount();
+    }
+    expect(mocks.channel).not.toHaveBeenCalled();
+    expect(mocks.removeChannel).not.toHaveBeenCalled();
   });
 
-  it("a ride cancelled while its INSERT flush is pending never appears", async () => {
-    const { result } = renderDirectory();
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-    mocks.rpc.mockClear();
-
-    act(() => {
-      channelHandlers[0]({ new: makeLoop({ id: "doomed", creator_id: "host-x" }) });
-      channelHandlers[1]({ new: { id: "doomed", status: "cancelled" } });
-    });
-
-    // Past the max flush delay (800ms + 1200ms jitter).
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 2300));
-    });
-    expect(result.current.activeLoops.map((l) => l.id)).not.toContain("doomed");
-    expect(mocks.rpc).not.toHaveBeenCalled();
+  it("poll cadences keep worst-case delay at 30s", () => {
+    expect(DIRECTORY_POLL_MS + DIRECTORY_POLL_JITTER_MS).toBe(30_000);
+    expect(UNREAD_POLL_MS).toBe(25_000);
   });
 
-  it("drops the INSERT flush while hidden and refreshes on return", async () => {
-    const { result } = renderDirectory();
-    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
-    mocks.from.mockClear();
-    mocks.rpc.mockClear();
+  it("home feed polls at 25-30s and picks up new/cancelled rides", async () => {
+    vi.useFakeTimers();
+    try {
+      loopsResponse = { data: [makeLoop({ id: "first" })], error: null };
+      const { result } = renderDirectory();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["first"]);
 
+      // Another student creates a ride; "first" is cancelled. The
+      // next feed poll (25s + up to 5s jitter) reconciles both.
+      loopsResponse = { data: [makeLoop({ id: "second" })], error: null };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["second"]);
+      // Unread poll ticked too, with the local-alert flag on.
+      expect(stableReconcileUnread).toHaveBeenCalledWith({ notifyNew: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("feed does not fast-poll inside a chat room; entering Home refreshes", async () => {
+    vi.useFakeTimers();
+    try {
+      loopsResponse = { data: [makeLoop({ id: "first" })], error: null };
+      const { result, rerender } = renderHook(
+        ({ view }: { view: string }) =>
+          useLoopDirectory({
+            session,
+            profile,
+            profileRef: stableProfileRef,
+            fetchProfile: stableFetchProfile,
+            view: view as never,
+            setView: stableSetView,
+            selectedLoop: null,
+            setSelectedLoop: stableSetSelectedLoop,
+            setChatSource: stableSetChatSource,
+            reconcileUnread: stableReconcileUnread,
+          }),
+        { initialProps: { view: "chat" } }
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const callsAfterMount = mocks.from.mock.calls.length;
+      loopsResponse = { data: [makeLoop({ id: "second" })], error: null };
+      // A minute inside the chat: no feed queries at all.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(mocks.from.mock.calls.length).toBe(callsAfterMount);
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["first"]);
+
+      // Leaving the chat for Home refreshes immediately (stale > 15s).
+      await act(async () => {
+        rerender({ view: "home" });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["second"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("hidden tab polls nothing; returning force-refreshes feed + unread", async () => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
     Object.defineProperty(document, "hidden", {
       configurable: true,
-      get: () => true,
+      get: () => visibility === "hidden",
     });
     try {
-      act(() => {
-        channelHandlers[0]({
-          new: makeLoop({ id: "hidden-ride", creator_id: "host-y" }),
-        });
-      });
+      loopsResponse = { data: [makeLoop({ id: "first" })], error: null };
+      const { result } = renderDirectory();
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 2300));
+        await vi.advanceTimersByTimeAsync(0);
       });
-      // No queries for a screen nobody is looking at.
-      expect(mocks.rpc).not.toHaveBeenCalled();
-      expect(result.current.activeLoops).toHaveLength(0);
-    } finally {
-      delete (document as unknown as Record<string, unknown>).hidden;
-    }
+      expect(result.current.activeLoops).toHaveLength(1);
 
-    // Returning to the tab force-refreshes the feed, ride included.
-    loopsResponse = {
-      data: [makeLoop({ id: "hidden-ride", creator_id: "host-y" })],
-      error: null,
-    };
-    act(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await waitFor(() =>
-      expect(result.current.activeLoops.map((l) => l.id)).toContain("hidden-ride")
-    );
+      visibility = "hidden";
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      const callsBeforeHide = mocks.from.mock.calls.length;
+      loopsResponse = { data: [makeLoop({ id: "second" })], error: null };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300_000);
+      });
+      expect(mocks.from.mock.calls.length).toBe(callsBeforeHide);
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["first"]);
+
+      visibility = "visible";
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.activeLoops.map((l) => l.id)).toEqual(["second"]);
+      // Return refresh must not raise the local message alert.
+      expect(stableReconcileUnread).toHaveBeenLastCalledWith();
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      delete (document as unknown as Record<string, unknown>).hidden;
+      vi.useRealTimers();
+    }
   });
 });

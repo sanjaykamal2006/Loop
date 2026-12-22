@@ -1,9 +1,10 @@
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import TrustBanner from "@/components/sections/TrustBanner";
-import BottomNav from "@/components/sections/BottomNav";
+import TrustBanner, { TRUST_BANNER_POLL_MS, TRUST_BANNER_POLL_JITTER_MS } from "@/components/sections/TrustBanner";
+import { fetchMyNotifications, fetchMyTrustStatus } from "@/lib/trust";
+import BottomNav, { WAITLIST_BADGE_POLL_MS, WAITLIST_BADGE_POLL_JITTER_MS } from "@/components/sections/BottomNav";
 import HomeView from "@/components/sections/HomeView";
 
 const mockUseLoop = vi.fn();
@@ -227,5 +228,69 @@ describe("HomeView empty search (FRESH4 major 9)", () => {
         expect.objectContaining({ date: expect.any(String) })
       )
     );
+  });
+});
+
+describe("chat-only realtime poll cadences", () => {
+  it("waitlist badge and banner notifications surface within 30s worst case", () => {
+    expect(WAITLIST_BADGE_POLL_MS + WAITLIST_BADGE_POLL_JITTER_MS).toBe(30_000);
+    expect(TRUST_BANNER_POLL_MS + TRUST_BANNER_POLL_JITTER_MS).toBe(30_000);
+  });
+
+  it("TrustBanner polls notifications fast, trust status slow", async () => {
+    vi.useFakeTimers();
+    try {
+      mockUseLoop.mockReturnValue({
+        session,
+        theme,
+        setView: vi.fn(),
+        setSelectedLoop: vi.fn(),
+        activeLoops: [],
+      });
+      render(<TrustBanner />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const notifAtMount = vi.mocked(fetchMyNotifications).mock.calls.length;
+      const trustAtMount = vi.mocked(fetchMyTrustStatus).mock.calls.length;
+      expect(notifAtMount).toBe(1);
+      expect(trustAtMount).toBe(1);
+
+      // 30s: at least one more notifications check (20-30s cadence),
+      // no extra trust-status query (2min cadence).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(vi.mocked(fetchMyNotifications).mock.calls.length).toBeGreaterThan(notifAtMount);
+      expect(vi.mocked(fetchMyTrustStatus).mock.calls.length).toBe(trustAtMount);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("BottomNav badge does not poll inside chat / ride-details", async () => {
+    vi.useFakeTimers();
+    try {
+      const { supabase } = await import("@/lib/supabase");
+      mockUseLoop.mockReturnValue({
+        view: "chat",
+        setView: vi.fn(),
+        theme,
+        session,
+        profileLoadFailed: false,
+        fetchProfile: vi.fn(async () => {}),
+        setShowGenderSelect: vi.fn(),
+        setPendingAction: vi.fn(),
+        unreadLoopIds: [],
+        profile: { display_name: "Sanjay", reg_no: "24MIC7130", gender: "male" },
+      });
+      render(<BottomNav />);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(supabase.from).not.toHaveBeenCalledWith("ride_waitlist");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

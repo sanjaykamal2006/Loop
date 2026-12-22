@@ -166,6 +166,62 @@ describe("startVisibilityPolling", () => {
     expect(cb).not.toHaveBeenCalled();
   });
 
+  it("refreshes on window focus while visible, throttled", () => {
+    const reasons: PollReason[] = [];
+    const stop = startVisibilityPolling((r) => { reasons.push(r); }, {
+      intervalMs: 25_000,
+      jitterMs: 0,
+    });
+
+    // Focus right after mount: caller just fetched, no refetch.
+    window.dispatchEvent(new Event("focus"));
+    expect(reasons).toEqual([]);
+
+    // Alt-tab back after a while: instant refresh, cadence restarts.
+    vi.advanceTimersByTime(15_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(reasons).toEqual(["focus"]);
+
+    // Rapid alt-tabbing inside the throttle gap: no stampede.
+    vi.advanceTimersByTime(3_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(reasons).toEqual(["focus"]);
+
+    // Next poll lands a full interval after the focus refresh.
+    vi.advanceTimersByTime(21_999);
+    expect(reasons).toEqual(["focus"]);
+    vi.advanceTimersByTime(1);
+    expect(reasons).toEqual(["focus", "poll"]);
+
+    stop();
+    vi.advanceTimersByTime(60_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(reasons).toEqual(["focus", "poll"]);
+  });
+
+  it("focus while hidden does nothing; refreshOnFocus=false opts out", () => {
+    const cb = vi.fn();
+    const stop = startVisibilityPolling(cb, { intervalMs: 25_000, jitterMs: 0 });
+    setVisibility("hidden");
+    vi.advanceTimersByTime(60_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(cb).not.toHaveBeenCalled();
+    stop();
+    setVisibility("visible");
+
+    const cb2 = vi.fn();
+    const stop2 = startVisibilityPolling(cb2, {
+      intervalMs: 25_000,
+      jitterMs: 0,
+      refreshOnFocus: false,
+    });
+    vi.advanceTimersByTime(60_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(cb2).toHaveBeenCalledTimes(2); // polls only
+    expect(cb2).not.toHaveBeenCalledWith("focus");
+    stop2();
+  });
+
   it("a throwing or rejecting callback never breaks the schedule", async () => {
     let calls = 0;
     const stop = startVisibilityPolling(

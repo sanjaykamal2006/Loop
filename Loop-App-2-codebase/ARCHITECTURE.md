@@ -9,7 +9,7 @@ LOOP is a ride-coordination web application for VIT-AP institutional-email accou
 - **Framework**: Next.js 16 (App Router, Turbopack)
 - **Runtime**: React 19, TypeScript 5
 - **Styling**: Tailwind CSS 4, Lucide React
-- **Backend & Realtime**: Supabase (PostgreSQL 17, Auth, Realtime, Storage). Feed/chat updates use Realtime subscriptions with polling fallbacks and on-device caches — not instant or guaranteed-live; cached data can be stale until a refresh lands
+- **Backend & Realtime**: Supabase (PostgreSQL 17, Auth, Realtime, Storage). Realtime is chat-only: the socket exists only while an open chat room is mounted (one connection per such tab, disconnected on leaving the chat), because the free plan caps concurrent realtime connections at 200. Every other screen (home board, chat list, ride details, badges, notifications) polls visibility-aware with jitter (mostly 25–30s, paused while hidden, instant refresh on return-to-tab/window focus/own actions/pull-to-refresh) plus on-device caches — other people's changes there can take up to ~30s to appear; cached data can be stale until a refresh lands
 - **Rate Limiting**: Fixed-window limiter — shared PostgreSQL counters (`rate_limits` table + `check_rate_limit()` RPC) with per-instance memory fallback
 - **Hosting & Edge**: Vercel
 - **Testing**: Vitest, React Testing Library, JSDOM, Playwright + axe (e2e)

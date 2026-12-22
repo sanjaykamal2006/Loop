@@ -420,8 +420,15 @@ export function useChatRoom({
   }, [fetchMessages, fetchMembers]);
 
   // Realtime WebSocket subscription for instant message & member
-  // updates. The fallback poll below only queries while this channel
-  // is not subscribed (see CHAT_FALLBACK_POLL_MS).
+  // updates — the ONLY realtime channel in the app (chat-only
+  // realtime: every other screen polls, so the free plan's
+  // 200-connection wall only counts students actually inside a chat
+  // room, per tab). The fallback poll below only queries while this
+  // channel is not subscribed (see CHAT_FALLBACK_POLL_MS). Cleanup
+  // removes the channel AND disconnects the socket (see below), so
+  // leaving the chat frees the connection immediately instead of
+  // lingering ~50s on supabase-js's empty-channel grace period;
+  // entering the next chat reconnects on subscribe.
   useEffect(() => {
     if (!selectedLoop?.id) return;
     const loopId = selectedLoop.id;
@@ -555,7 +562,33 @@ export function useChatRoom({
       messageReconcile.cancel();
       memberRefresh.cancel();
       stopPolling();
-      supabase.removeChannel(channel);
+      // Free the socket now, not after supabase-js's ~50s
+      // empty-channel grace (also disabled via
+      // disconnectOnEmptyChannelsAfterMs in lib/supabase). Explicit
+      // disconnect covers the path the config cannot: if the
+      // unsubscribe ack times out (socket already down), removeChannel
+      // never tears the channel down, so race it against a short
+      // timer and disconnect anyway — that also stops the client's
+      // reconnect loop from resurrecting a socket nobody is using.
+      // Guarded on no channels remaining, so switching straight to
+      // another chat (new channel already subscribed by the time
+      // this resolves) never disconnects the new room. A stale
+      // channel left in the list by a timed-out unsubscribe is
+      // returned again on re-entry to the same ride and re-subscribes
+      // (pre-existing supabase-js behaviour; handlers are idempotent
+      // and reconciles coalesce).
+      void Promise.race([
+        supabase.removeChannel(channel),
+        new Promise((resolve) => setTimeout(resolve, 2_000)),
+      ])
+        .catch(() => undefined)
+        .then(() => {
+          if (supabase.getChannels().length === 0) {
+            return supabase.realtime.disconnect();
+          }
+          return undefined;
+        })
+        .catch(() => undefined);
     };
   }, [selectedLoop?.id]);
 
