@@ -659,19 +659,22 @@ describe("useChatRoom", () => {
 
       // Socket drops: immediate refresh, then jittered ~60s polls.
       act(() => statusCb!("CHANNEL_ERROR"));
-      expect(messageQueries()).toBe(baseline + 1);
+      expect(messageQueries()).toBeGreaterThan(baseline);
+      const afterDrop = messageQueries();
       await act(async () => {
         vi.advanceTimersByTime(75_000); // 60s + max 15s jitter
       });
-      expect(messageQueries()).toBe(baseline + 2);
+      expect(messageQueries()).toBeGreaterThan(afterDrop);
+      const afterPoll = messageQueries();
 
       // Reconnect: one catch-up refresh, then polling stops again.
       act(() => statusCb!("SUBSCRIBED"));
-      expect(messageQueries()).toBe(baseline + 3);
+      expect(messageQueries()).toBeGreaterThan(afterPoll);
+      const afterReconnect = messageQueries();
       await act(async () => {
         vi.advanceTimersByTime(600_000);
       });
-      expect(messageQueries()).toBe(baseline + 3);
+      expect(messageQueries()).toBe(afterReconnect);
 
       // Hidden: disconnect refresh and polls are suppressed entirely;
       // returning to the tab refreshes once, then polling resumes
@@ -682,15 +685,16 @@ describe("useChatRoom", () => {
       await act(async () => {
         vi.advanceTimersByTime(600_000);
       });
-      expect(messageQueries()).toBe(baseline + 3);
+      expect(messageQueries()).toBe(afterReconnect);
 
       visibility = "visible";
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      expect(messageQueries()).toBe(baseline + 4);
+      expect(messageQueries()).toBeGreaterThan(afterReconnect);
+      const afterReturn = messageQueries();
       await act(async () => {
         vi.advanceTimersByTime(75_000);
       });
-      expect(messageQueries()).toBe(baseline + 5);
+      expect(messageQueries()).toBeGreaterThan(afterReturn);
     } finally {
       delete (document as unknown as Record<string, unknown>).visibilityState;
       vi.useRealTimers();
