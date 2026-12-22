@@ -114,6 +114,23 @@ describe("PhoneShareToggle", () => {
     expect(screen.queryByText(/this applies to this ride only/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/opt in again/i)).not.toBeInTheDocument();
     expect(onSharingChange).toHaveBeenCalledWith(false);
+    // Normal switch proportions (52x32 track), clearly off: grey
+    // track, muted knob on the left — not a stretched pill.
+    const track = screen.getByTestId("phone-share-track");
+    expect(track.className).toContain("w-[52px]");
+    expect(track.className).toContain("h-8");
+    expect(track.className).toContain("bg-zinc-800");
+    expect(track.firstElementChild?.className).toContain("translate-x-0");
+  });
+
+  it("on state is a yellow track with the knob on the right", async () => {
+    db.shared = true;
+    renderToggle();
+    const toggle = await screen.findByRole("switch", { name: /share my number/i });
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+    const track = screen.getByTestId("phone-share-track");
+    expect(track.className).toContain("bg-[#FFC554]");
+    expect(track.firstElementChild?.className).toContain("translate-x-5");
   });
 
   it("stays disabled until the DB value loads (no guessed state)", async () => {

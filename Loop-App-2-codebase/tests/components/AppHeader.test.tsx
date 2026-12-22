@@ -91,6 +91,15 @@ describe("AppHeader Component", () => {
     expect(screen.queryByText("Install App")).not.toBeInTheDocument();
   });
 
+  it("create header: back arrow, New Loop title, small SOS, and no X button", () => {
+    defaultContext.view = "create";
+    render(<AppHeader />);
+    expect(screen.getByRole("button", { name: /go back/i })).toBeInTheDocument();
+    expect(screen.getByText("New Loop")).toBeInTheDocument();
+    expect(screen.getByTestId("header-sos-btn")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /cancel creation/i })).not.toBeInTheDocument();
+  });
+
   it("SOS icon is in the header on profile and past-loops too, not floating", () => {
     defaultContext.view = "profile";
     const { unmount } = render(<AppHeader />);

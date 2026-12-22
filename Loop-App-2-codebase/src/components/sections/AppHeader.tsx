@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { BellRing, ChevronLeft, Plus, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
+import { BellRing, ChevronLeft, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import ThemeSlider from "@/components/ui/ThemeSlider";
 import ModalPortal from "@/components/ui/ModalPortal";
@@ -211,11 +211,10 @@ export default function AppHeader() {
             </h1>
           </div>
           {view === "create" && (
+            // Back arrow + "New Loop" + small SOS only — no X button
+            // (owner reference). Cancel lives at the bottom of the form.
             <div className="flex items-center gap-1.5 shrink-0">
               {sosButton}
-            <button onClick={() => setView("home")} aria-label="Cancel creation" className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center active:scale-90 ${isDark ? "bg-white/5 text-white" : "bg-black/5 text-black"}`}>
-              <Plus size={20} className="rotate-45" />
-            </button>
             </div>
           )}
           {view === "chat" && (

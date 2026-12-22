@@ -84,7 +84,7 @@ export default function ScheduleSelectorCard({
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
           : `border ${border} shadow-sm`
-      } rounded-[22px] overflow-hidden grid grid-cols-2 ${dateError || timeError ? "ring-2 ring-red-500/70" : ""} ${
+      } rounded-[24px] overflow-hidden grid grid-cols-2 ${dateError || timeError ? "ring-2 ring-red-500/70" : ""} ${
         isPaper
           ? "divide-x-2 divide-[#2A2420]"
           : isDark

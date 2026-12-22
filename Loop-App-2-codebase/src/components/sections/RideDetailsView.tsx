@@ -657,36 +657,63 @@ export default function RideDetailsView() {
         </div>
       )}
 
-      {/* Route Card: from place and destination, both clear */}
-      <div className={`p-4 ${cardBg} ${
+      {/* Route Card: from place and destination, both clear.
+          Pin at BOTH ends (green from, red to) with a dotted
+          connector between them, balanced rows in one rounded card. */}
+      <div className={`relative p-4 ${cardBg} ${
         isPaper ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]" : `border ${border}`
-      } rounded-[28px] flex items-start gap-4`}>
-        <div className={`w-9 h-9 rounded-xl ${
-          isPaper
-            ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]"
-            : isDark
-            ? "bg-[#FFC554]/10 text-[#FFC554]"
-            : "bg-[#881337]/10 text-[#881337]"
-        } flex items-center justify-center shrink-0 mt-0.5`}>
-          <MapPin size={18} strokeWidth={2.5} />
-        </div>
-        <div className="flex-1 min-w-0 space-y-2.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>From</p>
-              <h3 className="font-black text-base uppercase tracking-tight break-words">{selectedLoop.start_point || "VIT-AP Campus"}</h3>
-            </div>
-            {selectedLoop.purpose === "return" && isCreator && (
-              <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-400 border border-indigo-500/35 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1">
-                <Repeat size={10} strokeWidth={2.5} />
-                <span>Return Ride</span>
-              </span>
-            )}
+      } rounded-[28px]`}>
+        <span
+          aria-hidden="true"
+          className={`absolute bottom-[46px] left-[31px] top-[46px] border-l-2 border-dotted ${
+            isPaper ? "border-[#2A2420]/40" : isDark ? "border-zinc-600" : "border-stone-400"
+          }`}
+        />
+        <div className="relative flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+              isPaper
+                ? "border border-[#2A2420] bg-emerald-100 text-emerald-700"
+                : isDark
+                  ? "bg-emerald-400/15 text-emerald-400"
+                  : "bg-emerald-100 text-emerald-700"
+            }`}
+          >
+            <MapPin size={16} strokeWidth={2.5} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className={`text-[10px] font-black uppercase tracking-[0.14em] ${mutedText}`}>From</p>
+            <h3 className="break-words text-base font-black uppercase leading-snug tracking-tight">
+              {selectedLoop.start_point || "VIT-AP Campus"}
+            </h3>
           </div>
-          <div aria-hidden="true" className={`text-sm font-black leading-none ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>↓</div>
-          <div className="min-w-0">
-            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>To</p>
-            <h3 className="font-black text-base uppercase tracking-tight break-words">{selectedLoop.destination}</h3>
+          {selectedLoop.purpose === "return" && isCreator && (
+            <span className="flex shrink-0 items-center gap-1 rounded-full border border-indigo-500/35 bg-indigo-500/20 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-indigo-400">
+              <Repeat size={10} strokeWidth={2.5} />
+              <span>Return Ride</span>
+            </span>
+          )}
+        </div>
+
+        <div className="relative mt-4 flex items-center gap-3.5">
+          <span
+            aria-hidden="true"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+              isPaper
+                ? "border border-[#2A2420] bg-red-100 text-red-600"
+                : isDark
+                  ? "bg-red-500/15 text-red-400"
+                  : "bg-red-100 text-red-600"
+            }`}
+          >
+            <MapPin size={16} strokeWidth={2.5} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className={`text-[10px] font-black uppercase tracking-[0.14em] ${mutedText}`}>To</p>
+            <h3 className="break-words text-base font-black uppercase leading-snug tracking-tight">
+              {selectedLoop.destination}
+            </h3>
           </div>
         </div>
       </div>

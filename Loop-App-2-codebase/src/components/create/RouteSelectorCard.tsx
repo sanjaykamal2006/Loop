@@ -1,25 +1,22 @@
 "use client";
 
 import React, { useRef } from "react";
-import { Flag, ArrowUpDown } from "lucide-react";
-import { AutoRickshawIcon } from "@/components/ui/VehicleIcons";
+import { ArrowUpDown, ChevronDown, Star } from "lucide-react";
 import { formatLocation } from "@/lib/locationFormatter";
 import { COMMON_PLACES, isCommonPlaceLabel, normalizePlaceText } from "@/lib/places";
 
 const OTHER_PLACE = "__other__";
 
 /**
- * Common-place picker + free-text field for one route endpoint.
- * Picking a place stores its canonical label; "Other" (or just
- * typing) keeps the endpoint as free text, exactly as rides created
- * before the fixed list. The text input stays visible either way so
- * a picked place can still be refined (e.g. a gate or landmark).
- *
- * Layout (mobile misclick fix): the picker and the free-text input
- * used to be two borderless lines stacked ~2px apart, so a tap meant
- * for one often hit the other. Each is now its own boxed 44px-tall
- * control with a clear gap between them, and the label sits beside
- * the picker so the pair stays compact enough for one screen.
+ * One route endpoint in the reference layout: coloured dot, small
+ * label, borderless free-text input ("Where from?" / "Where to?"),
+ * and a yellow "★ Common" pill on the right. The pill is the
+ * common-place picker: a native <select> stretched invisibly over
+ * the pill, so tapping it opens the platform dropdown with the
+ * common places plus "Other — type your own". Picking a place stores
+ * its canonical label in the same text field, which stays editable
+ * either way (e.g. to add a gate or landmark). Typing free text
+ * works exactly as before.
  */
 function PlaceField({
   label,
@@ -64,38 +61,78 @@ function PlaceField({
     if (picked) onChange(picked);
   };
 
-  const labelClass = `w-[92px] shrink-0 text-[10px] sm:text-[11px] uppercase font-bold tracking-wide leading-tight ${
-    isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-600"
-  }`;
-  const fieldSurface = isPaper
-    ? "bg-[#FAF8F5] text-[#2A2420] placeholder:text-[#8E887F] border-[#2A2420]/30"
-    : isDark
-      ? "bg-white/5 text-white placeholder:text-zinc-400 border-white/10"
-      : "bg-black/[0.04] text-zinc-900 placeholder:text-stone-500 border-black/10";
-  const focusBorder = isPaper
-    ? "focus:border-[#2A2420]"
-    : isDark
-      ? "focus:border-[#FFC554]"
-      : "focus:border-[#881337]";
-
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <span className={labelClass}>
-          <span className="flex items-center gap-1">
-            {isDestination ? (
-              <Flag size={11} strokeWidth={2.6} aria-hidden="true" className="shrink-0" />
-            ) : (
-              <AutoRickshawIcon size={14} strokeWidth={1.8} />
-            )}
-            <span>{label}</span>
-          </span>
+    <div className="flex items-center gap-3">
+      {/* Green start dot / red destination dot, with a soft halo. */}
+      <span
+        aria-hidden="true"
+        className={`relative z-10 flex w-5 shrink-0 items-center justify-center self-start pt-[30px]`}
+      >
+        <span
+          className={`block h-3 w-3 rounded-full ring-4 ${
+            isDestination
+              ? "bg-red-500 ring-red-500/20"
+              : "bg-emerald-400 ring-emerald-400/20"
+          }`}
+        />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <span
+          className={`block text-[10px] font-black uppercase tracking-[0.14em] ${
+            isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-500"
+          }`}
+        >
+          {label}
+        </span>
+        <input
+          ref={inputRef}
+          aria-label={inputLabel}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={() => onChange(formatLocation(value))}
+          placeholder={placeholder}
+          className={`h-11 min-h-[44px] w-full min-w-0 bg-transparent text-base font-bold outline-none ${
+            isPaper
+              ? "text-[#2A2420] placeholder:text-[#8E887F]"
+              : isDark
+                ? "text-white placeholder:text-zinc-400"
+                : "text-zinc-900 placeholder:text-stone-500"
+          } ${error ? "text-red-500 placeholder:text-red-400" : ""}`}
+        />
+        {error && (
+          <p id={errorId} role="alert" className="pb-1 text-[11px] font-bold text-red-500">
+            {error}
+          </p>
+        )}
+      </div>
+
+      {/* Yellow Common pill = common-place dropdown. The select is
+          the real control (44px tall, labelled); the pill face under
+          it is decoration. Right margin leaves room for the swap
+          button sitting on the divider between the two rows. */}
+      <div
+        className={`relative mr-9 h-11 min-h-[44px] w-[104px] shrink-0 rounded-2xl ${
+          isPaper
+            ? "border border-[#2A2420] bg-[#FFC554] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+            : "bg-[#FFC554] text-black shadow-sm"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1 text-[13px] font-black"
+        >
+          <Star size={14} strokeWidth={2.6} fill="currentColor" />
+          Common
+          <ChevronDown size={14} strokeWidth={2.8} />
         </span>
         <select
           aria-label={`${label} common places`}
           value={pickerValue}
           onChange={(e) => handlePick(e.target.value)}
-          className={`flex-1 min-w-0 h-11 min-h-[44px] rounded-xl border px-3 outline-none text-sm font-bold cursor-pointer ${fieldSurface} ${focusBorder} ${
+          className={`absolute inset-0 h-11 min-h-[44px] w-full cursor-pointer rounded-2xl opacity-0 outline-none ${
             isDark && !isPaper ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
           }`}
         >
@@ -105,27 +142,9 @@ function PlaceField({
               {place.label}
             </option>
           ))}
-          <option value={OTHER_PLACE}>Other — type your own below</option>
+          <option value={OTHER_PLACE}>Other — type your own</option>
         </select>
       </div>
-      <input
-        ref={inputRef}
-        aria-label={inputLabel}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? errorId : undefined}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => onChange(formatLocation(value))}
-        placeholder={placeholder}
-        className={`w-full h-11 min-h-[44px] rounded-xl border px-3 outline-none text-base font-bold ${fieldSurface} ${focusBorder} ${
-          error ? "border-red-500 ring-1 ring-red-500/60" : ""
-        }`}
-      />
-      {error && (
-        <p id={errorId} role="alert" className="text-[11px] font-bold text-red-500">
-          {error}
-        </p>
-      )}
     </div>
   );
 }
@@ -163,9 +182,16 @@ export default function RouteSelectorCard({
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
           : `border ${border} shadow-sm`
-      } rounded-[24px] p-3 sm:p-4 space-y-2 ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
+      } rounded-[26px] px-4 py-3.5 ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
     >
-      {/* Starting Point: common-place picker, then free text below it */}
+      {/* Dotted connector between the green and red dots. */}
+      <span
+        aria-hidden="true"
+        className={`absolute bottom-[43px] left-[25px] top-[56px] border-l-2 border-dotted ${
+          isPaper ? "border-[#2A2420]/40" : isDark ? "border-zinc-600" : "border-stone-400"
+        }`}
+      />
+
       <div data-create-field="start">
         <PlaceField
           label="Starting Point"
@@ -180,38 +206,35 @@ export default function RouteSelectorCard({
         />
       </div>
 
-      {/* Divider with swap button. The button is a full 44px target
-          sitting in its own row between the two endpoints — it no
-          longer overlaps either field, so it can't steal taps meant
-          for the picker or the input (and vice versa). */}
-      <div className="relative h-9" aria-hidden={false}>
+      {/* Divider; the swap button sits on it at the right, clear of
+          both Common pills and both inputs. */}
+      <div className="relative my-1 h-6">
         <div
           aria-hidden="true"
-          className={`absolute left-0 right-14 top-1/2 border-t ${
+          className={`absolute left-8 right-12 top-1/2 border-t ${
             isPaper
-              ? "border-[#2A2420]/30"
+              ? "border-[#2A2420]/25"
               : isDark
                 ? "border-white/[0.08]"
-                : "border-black/15"
+                : "border-black/10"
           }`}
         />
         <button
           type="button"
           onClick={onSwap}
           aria-label="Swap starting point and destination"
-          className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center active:scale-90 transition-all shadow-sm cursor-pointer ${
+          className={`absolute right-0 top-1/2 z-10 flex h-11 min-h-[44px] w-11 min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full shadow-sm transition-all active:scale-90 ${
             isPaper
-              ? "bg-[#FAF8F5] border border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+              ? "border border-[#2A2420] bg-[#FAF8F5] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
               : isDark
-                ? "bg-[#1c1c1e] border border-white/15 text-[#FFC554] hover:border-[#FFC554]/50"
-                : "bg-white border border-black/10 text-[#881337] hover:border-[#881337]/50"
-          }`}
+                ? "border border-white/15 bg-[#1c1c1e] text-[#FFC554] hover:border-[#FFC554]/50"
+                : "border border-black/10 bg-white text-amber-600 hover:border-amber-500/60"
+          } cursor-pointer`}
         >
           <ArrowUpDown size={16} strokeWidth={2.4} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Destination */}
       <div data-create-field="dest">
         <PlaceField
           label="Destination"
