@@ -97,7 +97,31 @@ describe("useSosLocation", () => {
     act(() => geo.fail());
     await waitFor(() => expect(result.current.isLocating).toBe(false));
     expect(result.current.location).toBeNull();
-    expect(result.current.locError).toBe("Could not retrieve GPS pin. Sharing ride details.");
+    // fail() defaults to PERMISSION_DENIED: blocked-location copy.
+    expect(result.current.permissionDenied).toBe(true);
+    expect(result.current.locError).toMatch(/Location is blocked for Loop/);
+  });
+
+  it("retry after a denial calls getCurrentPosition again and can succeed", async () => {
+    const geo = stubGeolocation();
+    const { result } = renderHook(() => useSosLocation());
+    expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+
+    act(() => geo.fail(1));
+    await waitFor(() => expect(result.current.permissionDenied).toBe(true));
+    expect(result.current.location).toBeNull();
+
+    // User allowed location in site settings, then taps Try again:
+    // a fresh getCurrentPosition call, not a cached denial.
+    act(() => result.current.retry());
+    await waitFor(() => expect(geo.getCurrentPosition).toHaveBeenCalledTimes(2));
+    expect(result.current.permissionDenied).toBe(false);
+    expect(result.current.isLocating).toBe(true);
+
+    act(() => geo.succeed({ latitude: 16.5, longitude: 80.6, accuracy: 9 }));
+    await waitFor(() => expect(result.current.isLocating).toBe(false));
+    expect(result.current.location).toEqual({ lat: 16.5, lng: 80.6, accuracy: 9 });
+    expect(result.current.locError).toBeNull();
   });
 
   it("reports GPS as unavailable when the browser has no geolocation", () => {

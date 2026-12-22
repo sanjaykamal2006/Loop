@@ -21,6 +21,7 @@ import {
   removeMessageById,
 } from "@/lib/rideState";
 import { shareRideInvite } from "@/lib/rideLink";
+import { isGeolocationPermissionDenied } from "@/lib/geolocation";
 import { startVisibilityPolling } from "@/lib/polling";
 import { createCoalescedRefetch } from "@/lib/coalescedRefetch";
 
@@ -85,6 +86,10 @@ export function useChatRoom({
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
+  // True after a PERMISSION_DENIED share attempt: ChatView shows the
+  // blocked-location help banner with steps + Retry. Cleared at the
+  // start of every new attempt so a press always re-asks fresh.
+  const [locationDenied, setLocationDenied] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -854,6 +859,11 @@ export function useChatRoom({
       toast.error("Geolocation is not supported by your browser");
       return;
     }
+    // Every press is a fresh ask: never let a previous denial (or the
+    // banner it raised) block re-asking. If the user fixed the site
+    // setting, this call succeeds; if not, it denies again and the
+    // banner comes back.
+    setLocationDenied(false);
     setIsSharingLocation(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -916,9 +926,18 @@ export function useChatRoom({
       },
       (err) => {
         setIsSharingLocation(false);
-        toast.error("Failed to get location: " + err.message);
+        if (isGeolocationPermissionDenied(err)) {
+          // Not a raw "User denied Geolocation" toast: the banner
+          // explains the browser blocked it, how to allow it in site
+          // settings, and offers Retry (which calls this again).
+          setLocationDenied(true);
+        } else {
+          toast.error(
+            "Couldn't get your location. Check GPS is on and try again."
+          );
+        }
       },
-      { timeout: 10000, enableHighAccuracy: true }
+      { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
     );
   };
 
@@ -977,6 +996,8 @@ export function useChatRoom({
     hasMoreMessages,
     isLoadingMore,
     isSharingLocation,
+    locationDenied,
+    dismissLocationDenied: () => setLocationDenied(false),
     searchQuery,
     setSearchQuery,
     matchingMsgIds,

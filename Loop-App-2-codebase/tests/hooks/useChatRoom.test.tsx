@@ -337,10 +337,11 @@ describe("useChatRoom", () => {
     expect(result.current.isSharingLocation).toBe(false);
   });
 
-  it("surfaces a geolocation failure as a toast", async () => {
+  it("surfaces a non-denied geolocation failure as a friendly toast", async () => {
     const { toast } = await import("@/components/ui/NativeToast");
     (navigator as any).geolocation = {
-      getCurrentPosition: (_ok: unknown, fail: (e: { message: string }) => void) => fail({ message: "location denied" }),
+      getCurrentPosition: (_ok: unknown, fail: (e: { code: number; message: string }) => void) =>
+        fail({ code: 2, message: "Position unavailable" }),
     };
 
     const { result } = renderRoom();
@@ -350,8 +351,57 @@ describe("useChatRoom", () => {
       await result.current.handleShareLocation();
     });
 
-    expect(toast.error).toHaveBeenCalledWith("Failed to get location: location denied");
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't get your location. Check GPS is on and try again."
+    );
+    expect(result.current.locationDenied).toBe(false);
     expect(result.current.messages).toHaveLength(2);
+  });
+
+  it("denied location raises the help banner state, and Retry re-asks and shares", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    insertSingleResponse = {
+      data: { id: "db-loc2", loop_id: "loop-1", user_id: "u1", content: "Location shared: https://maps.google.com/maps?q=16.5,80.6", created_at: "2026-10-20T09:05:00Z", reactions: {} },
+      error: null,
+    };
+    let calls = 0;
+    (navigator as any).geolocation = {
+      getCurrentPosition: (
+        ok: (p: { coords: { latitude: number; longitude: number } }) => void,
+        fail: (e: { code: number; message: string }) => void
+      ) => {
+        calls += 1;
+        // First press: browser has location blocked for the site.
+        // Retry (after the user allows it in settings): succeeds.
+        if (calls === 1) fail({ code: 1, message: "User denied Geolocation" });
+        else ok({ coords: { latitude: 16.5, longitude: 80.6 } });
+      },
+    };
+
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.handleShareLocation();
+    });
+
+    // No raw browser error toast; banner state instead.
+    expect(result.current.locationDenied).toBe(true);
+    expect(result.current.isSharingLocation).toBe(false);
+    expect(toast.error).not.toHaveBeenCalledWith(
+      expect.stringContaining("User denied")
+    );
+    expect(result.current.messages).toHaveLength(2);
+
+    // Pressing again (banner Retry / share icon) re-asks fresh.
+    await act(async () => {
+      await result.current.handleShareLocation();
+    });
+
+    expect(calls).toBe(2);
+    expect(result.current.locationDenied).toBe(false);
+    expect(result.current.messages.map((m) => m.id)).toEqual(["init-1", "init-0", "db-loc2"]);
+    expect(result.current.isSharingLocation).toBe(false);
   });
 
   it("toasts an explanation when geolocation is unsupported", async () => {

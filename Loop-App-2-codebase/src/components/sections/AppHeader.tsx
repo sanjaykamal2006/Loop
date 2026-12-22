@@ -154,7 +154,7 @@ export default function AppHeader() {
               onClick={() => window.dispatchEvent(new CustomEvent(ROUTE_ALERTS_TOGGLE_EVENT))}
               className={iconBtnClass}
             >
-              <BellRing size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+              <BellRing size={15} className={isDark && !isPaper ? "text-violet-400" : "text-violet-700"} />
             </button>
             {sosButton}
             <button
@@ -162,7 +162,7 @@ export default function AppHeader() {
               aria-label="Refresh rides"
               className={iconBtnClass}
             >
-              <RotateCw size={15} className={isRefreshing ? `animate-spin ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}` : "opacity-80"} />
+              <RotateCw size={15} className={`${isDark && !isPaper ? "text-teal-400" : "text-teal-700"} ${isRefreshing ? "animate-spin" : ""}`} />
             </button>
             {!isInstalled && (
               <button
@@ -354,7 +354,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors`}
                   >
-                    <History size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                    <History size={15} className={isDark && !isPaper ? "text-purple-400" : "text-purple-700"} />
                     <span>My Rides</span>
                   </button>
 
@@ -376,7 +376,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors`}
                   >
-                    <Languages size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                    <Languages size={15} className={isDark && !isPaper ? "text-sky-400" : "text-sky-700"} />
                     <span>Telugu Auto Phrases</span>
                   </button>
 
@@ -387,7 +387,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <Code2 size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                    <Code2 size={15} className={isDark && !isPaper ? "text-indigo-400" : "text-indigo-700"} />
                     <span>About Creator</span>
                   </button>
 
@@ -398,7 +398,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <Coffee size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                    <Coffee size={15} className={isDark && !isPaper ? "text-orange-400" : "text-orange-700"} />
                     <span>Buy Creator a Coffee</span>
                   </button>
 
@@ -409,7 +409,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <ShieldCheck size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                    <ShieldCheck size={15} className={isDark && !isPaper ? "text-blue-400" : "text-blue-700"} />
                     <span>Terms & Privacy Policy</span>
                   </button>
                 </div>

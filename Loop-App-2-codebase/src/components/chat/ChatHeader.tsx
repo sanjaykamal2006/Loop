@@ -132,11 +132,9 @@ export function ChatHeader({
               disabled={isSharingLocation}
               aria-label="Share location"
               title="Share location"
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
-                isDark
-                  ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/30 hover:bg-[#FFC554]/25"
-                  : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25 hover:bg-[#FFC554]/20"
-              } flex items-center justify-center active:scale-95 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]`}
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-rose-500/15 ${
+                isDark && !isPaper ? "text-rose-400" : "text-rose-700"
+              } border border-rose-500/30 hover:bg-rose-500/25 flex items-center justify-center active:scale-95 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500`}
             >
               <MapPin size={16} strokeWidth={2.5} aria-hidden="true" className={isSharingLocation ? "animate-pulse" : ""} />
             </button>
@@ -157,10 +155,8 @@ export function ChatHeader({
               onClick={onViewRideDetails}
               aria-label="View ride details"
               title="View ride details"
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full active:scale-90 transition-all shrink-0 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
-                isDark
-                  ? "bg-white/10 hover:bg-white/15 border border-white/10 text-white"
-                  : "bg-black/5 hover:bg-black/10 border border-black/10 text-black"
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full active:scale-90 transition-all shrink-0 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 ${
+                isDark && !isPaper ? "text-sky-400" : "text-sky-700"
               }`}
             >
               <svg

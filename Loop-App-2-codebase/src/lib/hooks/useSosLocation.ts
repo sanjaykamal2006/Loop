@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { logger } from "@/lib/logger";
+import { isGeolocationPermissionDenied } from "@/lib/geolocation";
 
 export interface SosLocation {
   lat: number;
@@ -13,6 +14,12 @@ export interface UseSosLocation {
   location: SosLocation | null;
   isLocating: boolean;
   locError: string | null;
+  /** True when the browser blocked location (PERMISSION_DENIED): it
+   *  will not prompt again until the site setting is changed. */
+  permissionDenied: boolean;
+  /** Re-ask for a fresh fix. Every call hits getCurrentPosition
+   *  again — a previous denial never blocks retrying. */
+  retry: () => void;
 }
 
 /**
@@ -27,6 +34,10 @@ export function useSosLocation(isOpen = true): UseSosLocation {
   const [location, setLocation] = useState<SosLocation | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  // Bumping this re-runs the fetch effect: Retry is a brand-new
+  // getCurrentPosition call, never a cached denial.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -34,6 +45,7 @@ export function useSosLocation(isOpen = true): UseSosLocation {
     // Clean-slate guarantee: never leak coordinates from a previous session.
     setLocation(null);
     setLocError(null);
+    setPermissionDenied(false);
 
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setLocError("GPS not supported on this device");
@@ -52,12 +64,25 @@ export function useSosLocation(isOpen = true): UseSosLocation {
       },
       (err) => {
         logger.warn("SOS Geolocation error:", err);
-        setLocError("Could not retrieve GPS pin. Sharing ride details.");
+        if (isGeolocationPermissionDenied(err)) {
+          setPermissionDenied(true);
+          setLocError(
+            "Location is blocked for Loop in your browser settings. Allow Location for this site, then tap Try again — or send the SOS without a GPS pin."
+          );
+        } else {
+          setLocError("Could not retrieve GPS pin. Sharing ride details.");
+        }
         setIsLocating(false);
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
-  }, [isOpen]);
+  }, [isOpen, attempt]);
 
-  return { location, isLocating, locError };
+  return {
+    location,
+    isLocating,
+    locError,
+    permissionDenied,
+    retry: () => setAttempt((a) => a + 1),
+  };
 }

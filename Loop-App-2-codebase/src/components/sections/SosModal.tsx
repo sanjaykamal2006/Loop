@@ -20,6 +20,7 @@ import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import { useSosLocation } from "@/lib/hooks/useSosLocation";
+import { LOCATION_BLOCKED_STEPS } from "@/lib/geolocation";
 import { openWhatsApp } from "@/lib/whatsapp";
 import { fetchLoopRoster } from "@/lib/loopDisplay";
 import type { Loop } from "@/lib/types";
@@ -168,7 +169,8 @@ export default function SosModal() {
 
   // GPS state is owned by useSosLocation: a fresh fix every SOS open,
   // never a leak from a previous session. */
-  const { location, isLocating, locError } = useSosLocation(showSosModal);
+  const { location, isLocating, locError, permissionDenied, retry: retryLocation } =
+    useSosLocation(showSosModal);
 
   // Active targeted emergency contact
   const currentContact = emergencyContacts[selectedContactIdx] || emergencyContacts[0] || null;
@@ -401,6 +403,34 @@ export default function SosModal() {
             </span>
           )}
         </div>
+
+        {/* Blocked location: the browser won't prompt again until the
+            site setting changes. Say so, give the steps, and let
+            Retry re-ask immediately. SOS still works without a pin. */}
+        {permissionDenied && !location && (
+          <div
+            role="alert"
+            className={`p-3 rounded-xl border border-red-500/25 bg-red-500/10 text-[11px] font-medium leading-relaxed ${isDark ? "text-red-200" : "text-red-800"}`}
+          >
+            <p className="font-black">Location is blocked for Loop</p>
+            <ol className="mt-1.5 space-y-1">
+              {LOCATION_BLOCKED_STEPS.map((step, i) => (
+                <li key={step} className="flex gap-1.5">
+                  <span aria-hidden="true" className="shrink-0 font-black">{i + 1}.</span>
+                  <span>{step.replace("tap Retry", "tap Try again below")}</span>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={retryLocation}
+              disabled={isLocating}
+              className="mt-2.5 min-h-[44px] px-4 rounded-full bg-[#FFC554] text-black text-xs font-black active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]"
+            >
+              {isLocating ? "Asking again…" : "Try location again"}
+            </button>
+          </div>
+        )}
 
         {/* Current GPS Coordinates Detail & 1-Tap Copy */}
         {location && (
