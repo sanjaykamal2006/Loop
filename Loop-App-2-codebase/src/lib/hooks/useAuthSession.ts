@@ -15,6 +15,14 @@ import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 import { validateProfileNameBio } from "@/lib/profilePii";
 
+
+// Sensitive fields never persist in localStorage (CodeQL clear-text storage):
+// phone/gender/reg-no live only in memory after fetch.
+function cacheableProfile(profile: Profile): Profile {
+  const { phone_number: _p, gender: _g, reg_no: _r, ...rest } = profile as Profile & Record<string, unknown>;
+  return rest as Profile;
+}
+
 interface UseAuthSessionOptions {
   session: Session;
 }
@@ -28,7 +36,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed.avatar_url) preloadAvatars([parsed.avatar_url]);
-          return parsed;
+          return cacheableProfile(parsed);
         }
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
     }
@@ -140,7 +148,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       };
       setProfile(newProf);
       try {
-        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(newProf));
+        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(newProf)));
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
       setProfileLoadFailed(false);
       setIsProfileLoaded(true);
@@ -199,7 +207,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         preloadAvatars([newProf.avatar_url]);
       }
       try {
-        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(newProf));
+        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(newProf)));
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
       setProfileLoadFailed(false);
     }
@@ -240,7 +248,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       setProfile(nextProfile);
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(nextProfile));
+          localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(nextProfile)));
         } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
       }
 
@@ -299,7 +307,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         setProfile(prevProfile);
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(prevProfile));
+            localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(prevProfile)));
           } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
         }
         const dbMessage = (dbError as { message?: string })?.message || "";
