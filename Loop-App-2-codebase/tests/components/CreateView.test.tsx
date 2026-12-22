@@ -79,7 +79,7 @@ describe('CreateView Component', () => {
     expect(screen.getByPlaceholderText('Where from?')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Where to?')).toBeInTheDocument();
     for (let n = 2; n <= 10; n++) {
-      expect(screen.getByRole('button', { name: String(n) })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `${n} seats including you` })).toBeInTheDocument();
     }
   });
 
@@ -188,10 +188,45 @@ describe('CreateView Component', () => {
     expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('joining it failed'));
   });
 
-  it('seats label says including you', () => {
+  it('seats label says including you, once only (no duplicate total text)', () => {
     render(<CreateView />);
     expect(screen.getByText(/seats \(including you\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/people total, including you/i)).toBeInTheDocument();
+    expect(screen.queryByText(/people total, including you/i)).not.toBeInTheDocument();
+    // Default 4 selected, yellow pill.
+    expect(screen.getByRole('button', { name: '4 seats including you' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '4 seats including you' }).className).toContain('bg-[#FFC554]');
+  });
+
+  it('reference layout: two yellow Common pills, swap exchanges fields, common pick fills input', () => {
+    render(<CreateView />);
+    expect(screen.getAllByText('Common')).toHaveLength(2);
+    // Picking a common place fills the free-text field (still editable).
+    const startPicker = screen.getByLabelText(/starting point common places/i);
+    const firstPlace = (startPicker.querySelectorAll('option')[1] as HTMLOptionElement).value;
+    fireEvent.change(startPicker, { target: { value: firstPlace } });
+    expect(screen.getByPlaceholderText('Where from?')).toHaveValue(firstPlace);
+    fireEvent.change(screen.getByPlaceholderText('Where to?'), { target: { value: 'Railway Station' } });
+    fireEvent.click(screen.getByRole('button', { name: /swap starting point and destination/i }));
+    expect(screen.getByPlaceholderText('Where from?')).toHaveValue('Railway Station');
+    expect(screen.getByPlaceholderText('Where to?')).toHaveValue(firstPlace);
+  });
+
+  it('toggles look clearly off by default and on when switched (not reference-style)', () => {
+    render(<CreateView />);
+    const offering = screen.getByRole('switch', { name: /offering a ride/i });
+    const female = screen.getByRole('switch', { name: /female only/i });
+    for (const toggle of [offering, female]) {
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      // Off: grey/dark track, knob on the left.
+      expect(toggle.className).toContain('bg-zinc-800');
+      expect(toggle.className).not.toContain('bg-[#FFC554]');
+      expect(toggle.firstElementChild?.className).toContain('translate-x-0');
+    }
+    fireEvent.click(offering);
+    expect(offering).toHaveAttribute('aria-checked', 'true');
+    // On: yellow track, knob on the right.
+    expect(offering.className).toContain('bg-[#FFC554]');
+    expect(offering.firstElementChild?.className).toContain('translate-x-5');
   });
 
   it('validation highlights every missing field in place', () => {

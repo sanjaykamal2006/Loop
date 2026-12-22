@@ -523,13 +523,11 @@ export default function CreateView() {
       <button
         onClick={createLoop}
         disabled={isCreatingLoop}
-        className={`flex-1 min-w-0 h-12 ${
+        className={`flex-1 min-w-0 h-[52px] min-h-[52px] ${
           isPaper
             ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] hover:brightness-105"
-            : isDark
-            ? "bg-[#FFC554] hover:bg-[#FFC554]/90 text-black shadow-lg shadow-[#FFC554]/15"
-            : "bg-[#881337] hover:bg-[#700f2b] text-white shadow-lg shadow-[#881337]/20"
-        } font-black rounded-[22px] text-xs sm:text-[13px] uppercase tracking-[0.2em] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer`}
+            : "bg-[#FFC554] hover:bg-[#FFC554]/90 text-black shadow-lg shadow-[#FFC554]/15"
+        } font-black rounded-full text-xs sm:text-[13px] uppercase tracking-[0.2em] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer`}
       >
         {isCreatingLoop
           ? "Creating..."
@@ -544,7 +542,13 @@ export default function CreateView() {
         type="button"
         onClick={handleCancelDraft}
         disabled={isCreatingLoop}
-        className={`w-24 shrink-0 h-12 min-h-[44px] rounded-[22px] border ${border} ${cardBg} text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer ${isDark ? "text-zinc-300" : "text-stone-700"}`}
+        className={`w-[104px] shrink-0 h-[52px] min-h-[52px] rounded-full text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer ${
+          isPaper
+            ? "bg-[#2A2420] text-[#FAF8F5] border-2 border-[#2A2420] shadow-[2px_2px_0px_rgba(42,36,32,0.35)]"
+            : isDark
+              ? "bg-zinc-800 text-zinc-100 border border-white/10"
+              : "bg-zinc-900 text-white border border-zinc-900"
+        }`}
       >
         Cancel
       </button>

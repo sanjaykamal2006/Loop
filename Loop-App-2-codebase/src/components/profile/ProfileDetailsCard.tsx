@@ -67,13 +67,14 @@ export default function ProfileDetailsCard({
           : "divide-black/[0.06]"
       }`}
     >
-      {/* Phone on one line, like Bio: icon + number + small Remove.
+      {/* Phone on one line, like Bio: icon + "Phone" + number + small Remove.
           The number is used for WhatsApp and voice calls when shared
           with co-riders; that stays in the title/sr text, not a second
           visible line. Truncates instead of wrapping at 390px. */}
       <div className="flex items-center gap-2 py-1.5 min-h-[48px] min-w-0">
         <Phone size={14} aria-hidden="true" className={`shrink-0 ${mutedText}`} />
-        <span className="sr-only">Phone number, used for WhatsApp and calls when shared:</span>
+        <span className={`shrink-0 text-[13px] font-semibold ${mutedText}`}>Phone</span>
+        <span className="sr-only">number, used for WhatsApp and calls when shared:</span>
         {profile.phone_number ? (
           <>
             <span

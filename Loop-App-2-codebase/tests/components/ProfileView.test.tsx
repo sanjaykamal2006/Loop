@@ -312,6 +312,9 @@ describe('ProfileView Component', () => {
 
   it('phone is one truncating line with a small Remove, like bio', () => {
     render(<ProfileView />);
+    // The word "Phone" sits beside the icon (not icon-only).
+    const phoneWord = screen.getByText('Phone');
+    expect(phoneWord.className).not.toContain('sr-only');
     const number = screen.getByText('+91 98765 43210');
     expect(number.className).toContain('truncate');
     expect(screen.getByRole('button', { name: /remove phone number/i })).toBeInTheDocument();
