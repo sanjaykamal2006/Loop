@@ -80,10 +80,21 @@ export default function ProfileQuickActionsCard({
     "w-full min-h-[48px] px-4 py-2 flex items-center justify-between gap-3 hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer";
   const iconClass = (tint: string) =>
     `w-8 h-8 rounded-lg ${tint} flex items-center justify-center shrink-0`;
-  // One accent language: every row icon sits on the yellow tint with
-  // yellow (dark) / dark-amber (light, paper) glyphs. Blocked people
-  // keeps semantic red.
-  const accentChip = `bg-[#FFC554]/15 ${isDark && !isPaper ? "text-[#FFC554]" : "text-[#8A5A00]"}`;
+  // Each feature keeps its own apt icon colour (owner feedback: the
+  // one-accent flattening went too far). Dark theme uses the bright
+  // -400 shade; light/paper use -700/-800 so glyphs stay readable on
+  // the pale tint (axe contrast). Yellow stays for primary buttons
+  // and selected states, not every icon.
+  const dark = isDark && !isPaper;
+  const chip = {
+    guide: `bg-fuchsia-500/15 ${dark ? "text-fuchsia-400" : "text-fuchsia-700"}`,
+    myRides: `bg-purple-500/15 ${dark ? "text-purple-400" : "text-purple-700"}`,
+    drivers: `bg-blue-500/15 ${dark ? "text-blue-400" : "text-blue-700"}`,
+    fares: `bg-amber-500/15 ${dark ? "text-amber-400" : "text-amber-800"}`,
+    notifications: `bg-emerald-500/15 ${dark ? "text-emerald-400" : "text-emerald-800"}`,
+    blocked: `bg-rose-500/15 ${dark ? "text-rose-400" : "text-rose-700"}`,
+    download: `bg-teal-500/15 ${dark ? "text-teal-400" : "text-teal-700"}`,
+  };
 
   return (
     <>
@@ -112,7 +123,7 @@ export default function ProfileQuickActionsCard({
           className={rowClass}
         >
           <span className="flex items-center gap-3 min-w-0">
-            <span className={iconClass(accentChip)}>
+            <span className={iconClass(chip.guide)}>
               <BookOpen size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className={labelClass}>How Loop works</span>
@@ -123,7 +134,7 @@ export default function ProfileQuickActionsCard({
         {/* My Rides */}
         <button type="button" onClick={() => onNavigate("past-loops")} className={rowClass}>
           <span className="flex items-center gap-3 min-w-0">
-            <span className={iconClass(accentChip)}>
+            <span className={iconClass(chip.myRides)}>
               <History size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className={labelClass}>My Rides</span>
@@ -141,7 +152,7 @@ export default function ProfileQuickActionsCard({
           className={rowClass}
         >
           <span className="flex items-center gap-3 min-w-0">
-            <span className={iconClass(accentChip)}>
+            <span className={iconClass(chip.drivers)}>
               <ShieldCheck size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className={labelClass}>Trusted Drivers</span>
@@ -162,7 +173,7 @@ export default function ProfileQuickActionsCard({
           <span className="flex items-center gap-3 min-w-0">
             <span
               aria-hidden="true"
-              className={iconClass(`${accentChip} text-sm font-black`)}
+              className={iconClass(`${chip.fares} text-sm font-black`)}
             >
               ₹
             </span>
@@ -180,7 +191,7 @@ export default function ProfileQuickActionsCard({
             <span
               className={iconClass(
                 notifEnabled
-                  ? accentChip
+                  ? chip.notifications
                   : "bg-white/10 text-zinc-400"
               )}
             >
@@ -257,7 +268,7 @@ export default function ProfileQuickActionsCard({
             title="Blocking is secret: they aren't notified and Loop gives them no way to confirm it."
           >
             <span className="flex items-center gap-3 min-w-0">
-              <span className={iconClass("bg-red-500/15 text-red-600")}>
+              <span className={iconClass(chip.blocked)}>
                 <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>Blocked people</span>
@@ -273,7 +284,7 @@ export default function ProfileQuickActionsCard({
         ) : (
           <div className="px-4 py-2">
             <div className="flex items-center gap-3 min-h-[36px]">
-              <span className={iconClass("bg-red-500/15 text-red-600")}>
+              <span className={iconClass(chip.blocked)}>
                 <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>Blocked people</span>
@@ -321,7 +332,7 @@ export default function ProfileQuickActionsCard({
             className={`${rowClass} disabled:opacity-60 disabled:cursor-wait`}
           >
             <span className="flex items-center gap-3 min-w-0">
-              <span className={iconClass(accentChip)}>
+              <span className={iconClass(chip.download)}>
                 <Download size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>

@@ -291,13 +291,11 @@ export function MessageList({ room }: MessageListProps) {
                       {/* Main Content: Accent Circle + Title + Subtitle */}
                       <div className="flex items-center gap-2.5">
                         <div
-                          className={`w-10 h-10 rounded-full ${
-                            isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"
-                          } flex items-center justify-center shrink-0 shadow-sm`}
+                          className="w-10 h-10 rounded-full bg-rose-500 flex items-center justify-center shrink-0 shadow-sm"
                         >
                           <Navigation
                             size={18}
-                            className={isDark ? "fill-zinc-950 text-zinc-950" : "fill-white text-white"}
+                            className="fill-white text-white"
                           />
                         </div>
                         <div className="min-w-0 flex-1">

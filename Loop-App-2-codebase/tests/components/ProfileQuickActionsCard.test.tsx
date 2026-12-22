@@ -68,6 +68,20 @@ describe("ProfileQuickActionsCard (settings)", () => {
     expect(
       screen.getByRole("dialog", { name: /how loop works/i })
     ).toBeInTheDocument();
-    expect(screen.getByText("Every feature, in simple words")).toBeInTheDocument();
+    expect(screen.getByText(/Split rides, save money/i)).toBeInTheDocument();
+  });
+  it("each feature row keeps its own icon colour (not one accent)", () => {
+    renderCard();
+    const html = document.body.innerHTML;
+    for (const cls of [
+      "text-fuchsia-400", // guide
+      "text-purple-400", // my rides
+      "text-blue-400", // trusted drivers
+      "text-amber-400", // expected fares
+      "text-rose-400", // blocked people
+      "text-teal-400", // download
+    ]) {
+      expect(html).toContain(cls);
+    }
   });
 });

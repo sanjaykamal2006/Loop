@@ -56,6 +56,27 @@ describe("GuideModal", () => {
     expect(all).toMatch(/best-effort, never guaranteed/i);
   });
 
+  it("opens with a motivating hero and a 3-step Start here, not a bland list", () => {
+    render(<GuideModal isOpen onClose={vi.fn()} />);
+    expect(screen.getByText(/Don't pay for the whole auto/i)).toBeInTheDocument();
+    expect(screen.getByText(/split the fare instead of paying alone/i)).toBeInTheDocument();
+    expect(screen.getByText(/6 AM airport run/i)).toBeInTheDocument();
+    expect(screen.getByText("Start here")).toBeInTheDocument();
+    expect(screen.getByText("Find or create a ride")).toBeInTheDocument();
+    expect(screen.getByText("Join & chat")).toBeInTheDocument();
+    expect(screen.getByText("Ride & split")).toBeInTheDocument();
+    // Every section carries a one-line hook teaser.
+    for (const section of GUIDE_SECTIONS) {
+      expect(section.hook.length).toBeGreaterThan(10);
+      expect(screen.getByText(section.hook)).toBeInTheDocument();
+    }
+    // Searching hides the hero so results stay scannable.
+    fireEvent.change(screen.getByLabelText("Search the guide"), {
+      target: { value: "fares" },
+    });
+    expect(screen.queryByText(/Don't pay for the whole auto/i)).not.toBeInTheDocument();
+  });
+
   it("accordion opens a section and search filters sections", () => {
     render(<GuideModal isOpen onClose={vi.fn()} />);
     // First section open by default.

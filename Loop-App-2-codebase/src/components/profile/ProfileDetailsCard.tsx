@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { Phone, Lock } from "lucide-react";
+import React, { useState } from "react";
+import { Info, Lock } from "lucide-react";
 import type { Profile } from "@/lib/types";
 import { formatGroupedPhone } from "@/lib/nameInitials";
 
@@ -37,6 +37,7 @@ export default function ProfileDetailsCard({
   // that already chose it keep it until they pick Male/Female themselves.
   // Nothing here forces a change or rewrites the stored value.
   const isLegacyUnspecified = profile.gender === "unspecified";
+  const [genderInfoOpen, setGenderInfoOpen] = useState(false);
 
   const genderButtonClass = (selected: boolean) =>
     `min-h-[36px] px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer disabled:cursor-not-allowed ${
@@ -67,12 +68,12 @@ export default function ProfileDetailsCard({
           : "divide-black/[0.06]"
       }`}
     >
-      {/* Phone on one line, like Bio: icon + "Phone" + number + small Remove.
+      {/* Phone on one line, like Bio: "Phone" + number + small Remove
+          (no phone icon — the word says it).
           The number is used for WhatsApp and voice calls when shared
           with co-riders; that stays in the title/sr text, not a second
           visible line. Truncates instead of wrapping at 390px. */}
       <div className="flex items-center gap-2 py-1.5 min-h-[48px] min-w-0">
-        <Phone size={14} aria-hidden="true" className={`shrink-0 ${mutedText}`} />
         <span className={`shrink-0 text-[13px] font-semibold ${mutedText}`}>Phone</span>
         <span className="sr-only">number, used for WhatsApp and calls when shared:</span>
         {profile.phone_number ? (
@@ -139,7 +140,24 @@ export default function ProfileDetailsCard({
           untouched unless the user picks one. */}
       <div className="py-2.5">
         <div className="flex items-center justify-between gap-3 min-w-0">
-          <span className={`text-[13px] font-semibold ${mutedText} shrink-0`}>Gender</span>
+          <span className="flex items-center shrink-0">
+            <span className={`text-[13px] font-semibold ${mutedText}`}>Gender</span>
+            <button
+              type="button"
+              onClick={() => setGenderInfoOpen((v) => !v)}
+              aria-expanded={genderInfoOpen}
+              aria-label="About gender: self-reported, not verified"
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center rounded-full cursor-pointer active:scale-90 transition-transform focus-visible:outline-2 focus-visible:outline-[#FFC554] ${
+                genderInfoOpen
+                  ? isDark && !isPaper
+                    ? "text-[#FFC554]"
+                    : "text-[#8A5A00]"
+                  : mutedText
+              }`}
+            >
+              <Info size={15} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          </span>
           <div
             aria-disabled={genderLocked || undefined}
             className={`flex items-center p-0.5 rounded-full shrink-0 ${genderLocked ? "opacity-60" : ""} ${
@@ -172,6 +190,14 @@ export default function ProfileDetailsCard({
             </button>
           </div>
         </div>
+        {genderInfoOpen && (
+          <p className={`mt-1.5 text-[11px] font-medium leading-relaxed ${mutedText}`}>
+            Gender is self-reported by you and not verified by Loop.
+            <span className="sr-only">
+              {" "}Co-riders see it only in the last 2 days before a ride.
+            </span>
+          </p>
+        )}
         {genderLocked ? (
           <p className={`mt-1.5 flex items-start gap-1.5 text-[11px] font-semibold ${mutedText}`}>
             <Lock size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -180,17 +206,12 @@ export default function ProfileDetailsCard({
               when that ride ends or you leave it.
             </span>
           </p>
-        ) : (
+        ) : isLegacyUnspecified ? (
           <p className={`mt-1.5 text-[11px] font-medium ${mutedText}`}>
-            {isLegacyUnspecified
-              ? "Currently: prefer not to say. Pick Male or Female to change it, or leave it as is. "
-              : ""}
-            <span className="font-bold">Self-reported</span>
-            <span className="sr-only">
-              , not verified, shown to co-riders only in the last 2 days before a ride
-            </span>
+            Currently: prefer not to say. Pick Male or Female to change it,
+            or leave it as is.
           </p>
-        )}
+        ) : null}
       </div>
     </div>
   );

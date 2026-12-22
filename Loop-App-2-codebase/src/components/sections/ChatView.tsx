@@ -10,6 +10,7 @@ import { MessageList } from "@/components/chat/MessageList";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { MessageActionModal } from "@/components/chat/MessageActionModal";
 import { useChatRoom } from "@/components/chat/useChatRoom";
+import { LocationDeniedBanner } from "@/components/chat/LocationDeniedBanner";
 import { REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
 
 export default function ChatView() {
@@ -153,6 +154,20 @@ export default function ChatView() {
         setSearchQuery={setSearchQuery}
         matchingCount={matchingMsgIds.size}
       />
+
+      {room.locationDenied && (
+        <LocationDeniedBanner
+          isDark={isDark}
+          isPaper={isPaper}
+          border={border}
+          cardBg={cardBg}
+          mutedText={mutedText}
+          text={text}
+          isRetrying={isSharingLocation}
+          onRetry={handleShareLocation}
+          onDismiss={room.dismissLocationDenied}
+        />
+      )}
 
       {room.chatReadOnly && (
         <div

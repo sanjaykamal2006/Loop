@@ -568,7 +568,7 @@ export default function HomeView() {
       {isPaper ? (
         <HandDrawnSearch size={16} color="#2A2420" className="shrink-0" />
       ) : (
-        <Search size={16} className={isDark ? "text-[#FFC554] shrink-0" : "text-[#8A5A00] shrink-0"} />
+        <Search size={16} className={`${isDark && !isPaper ? "text-sky-400" : "text-sky-700"} shrink-0`} />
       )}
       <input
         value={searchQuery}
