@@ -25,7 +25,6 @@ const db = vi.hoisted(() => ({
   ] as unknown[],
   banned: [] as unknown[],
   deleteRows: [{ user_id: 'passenger-1' }] as unknown[],
-  fareRows: [{ id: 'loop-100' }] as unknown[],
   loopRow: null as unknown,
 }));
 
@@ -58,7 +57,7 @@ vi.mock('@/lib/supabase', () => ({
       })),
       update: vi.fn(() => ({
         eq: vi.fn(() => ({
-          select: vi.fn(() => Promise.resolve({ data: db.fareRows, error: null })),
+          select: vi.fn(() => Promise.resolve({ data: [], error: null })),
         })),
       })),
     })),
@@ -153,7 +152,6 @@ describe('RideDetailsView Component', () => {
     vi.clearAllMocks();
     db.banned = [];
     db.deleteRows = [{ user_id: 'passenger-1' }];
-    db.fareRows = [{ id: 'loop-100' }];
     db.loopRow = { ...mockLoop };
     mockUseLoop.mockReturnValue(defaultContext);
   });
@@ -163,8 +161,12 @@ describe('RideDetailsView Component', () => {
       render(<RideDetailsView />);
     });
 
+    // From place and destination both clear.
+    expect(screen.getByText('From')).toBeInTheDocument();
+    expect(screen.getByText('Main Block')).toBeInTheDocument();
+    expect(screen.getByText('To')).toBeInTheDocument();
     expect(screen.getByText('Vijayawada Railway Station')).toBeInTheDocument();
-    expect(screen.getByText('Fare Splitter')).toBeInTheDocument();
+    expect(screen.queryByText('Fare Splitter')).not.toBeInTheDocument();
   });
 
   it('renders chat and host actions when current user is loop creator', async () => {
@@ -247,7 +249,7 @@ describe('RideDetailsView Component', () => {
     expect(defaultContext.setView).toHaveBeenCalledWith('create');
   });
 
-  it('started ride is in progress, not completed: chat/cancel/fare stay available', async () => {
+  it('started ride is in progress, not completed: chat/cancel stay available', async () => {
     const started = {
       ...mockLoop,
       departure_time: new Date(Date.now() - 3600000).toISOString(),
@@ -262,7 +264,7 @@ describe('RideDetailsView Component', () => {
     expect(screen.queryByText('Ride Completed')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /open chat/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel ride/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /set fare/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /set fare/i })).not.toBeInTheDocument();
   });
 
   it('cancelled ride offers read-only chat entry to members', async () => {
@@ -316,21 +318,7 @@ describe('RideDetailsView Component', () => {
     );
   });
 
-  it('fare save that updates 0 rows reports failure', async () => {
-    const { toast } = await import('@/components/ui/NativeToast');
-    db.fareRows = [];
-    await act(async () => {
-      render(<RideDetailsView />);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /set fare/i }));
-    fireEvent.change(screen.getByLabelText(/total fare/i), { target: { value: '300' } });
-    fireEvent.click(screen.getByRole('button', { name: /save fare/i }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update fare'));
-    expect(toast.success).not.toHaveBeenCalledWith('Fare updated');
-  });
-
-  it('shows pickup, host, purpose, vehicle and fare; terms button is honestly labelled', async () => {
+  it('shows from/to and host/seats, no purpose/vehicle/fare; terms button is honestly labelled', async () => {
     mockUseLoop.mockReturnValue({
       ...defaultContext,
       selectedLoop: {
@@ -341,12 +329,18 @@ describe('RideDetailsView Component', () => {
       },
     });
     await act(async () => { render(<RideDetailsView />); });
-    expect(screen.getByText('Pickup point')).toBeInTheDocument();
+    expect(screen.getByText('From')).toBeInTheDocument();
     expect(screen.getByText('Main Block')).toBeInTheDocument();
-    expect(screen.getByText('Purpose')).toBeInTheDocument();
-    expect(screen.getByText('Train')).toBeInTheDocument();
-    expect(screen.getByText('Car / Cab')).toBeInTheDocument();
-    expect(screen.getByText('₹300 total')).toBeInTheDocument();
+    expect(screen.getByText('To')).toBeInTheDocument();
+    expect(screen.getByText('Vijayawada Railway Station')).toBeInTheDocument();
+    expect(screen.getAllByText('Host').length).toBeGreaterThan(0);
+    expect(screen.getByText('Seats')).toBeInTheDocument();
+    expect(screen.queryByText('Purpose')).not.toBeInTheDocument();
+    expect(screen.queryByText('Train')).not.toBeInTheDocument();
+    expect(screen.queryByText('Car / Cab')).not.toBeInTheDocument();
+    expect(screen.queryByText('₹300 total')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fare Splitter')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /set fare|edit fare/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /terms & privacy/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /safety policy/i })).not.toBeInTheDocument();
   });

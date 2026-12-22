@@ -216,19 +216,6 @@ describe("HomeView empty search (FRESH4 major 9)", () => {
     );
     expect(homeContext.setView).toHaveBeenCalledWith("create");
   });
-
-  it("date filter searches server-side with the filters", async () => {
-    const searchLoops = vi.fn(async () => ({ loops: [], status: "ok" as const }));
-    mockUseLoop.mockReturnValue({ ...homeContext, searchLoops });
-    render(<HomeView />);
-    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
-    await waitFor(() =>
-      expect(searchLoops).toHaveBeenCalledWith(
-        "",
-        expect.objectContaining({ date: expect.any(String) })
-      )
-    );
-  });
 });
 
 describe("chat-only realtime poll cadences", () => {

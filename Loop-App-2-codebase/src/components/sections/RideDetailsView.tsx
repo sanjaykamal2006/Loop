@@ -13,7 +13,6 @@ import { triggerHaptic } from "@/lib/haptics";
 import { formatDepartureFull } from "@/lib/dateFormatter";
 import { LRUCache } from "@/lib/cache";
 import { buildRideInviteUrl, shareRideInvite } from "@/lib/rideLink";
-import { FareSplitterCard } from "@/components/ride/FareSplitterCard";
 import { PassengerList } from "@/components/ride/PassengerList";
 import { PhoneShareToggle } from "@/components/ride/PhoneShareToggle";
 import { RideActionButtons } from "@/components/ride/RideActionButtons";
@@ -28,7 +27,7 @@ import {
 } from "@/lib/waitlist";
 import { dispatchNotificationPushes } from "@/lib/trust";
 import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
-import { LOOP_SELECT_COLUMNS, purposeLabel, vehicleLabel } from "@/lib/loopFeed";
+import { LOOP_SELECT_COLUMNS } from "@/lib/loopFeed";
 import { startVisibilityPolling } from "@/lib/polling";
 import { Ban, Undo2 } from "lucide-react";
 import ModalPortal from "@/components/ui/ModalPortal";
@@ -40,7 +39,7 @@ import ModalPortal from "@/components/ui/ModalPortal";
  * while visible (paused hidden, instant on return/focus): a join,
  * leave, host edit/cancel or waitlist offer shows within 30s worst
  * case; push is the instant path for offers/cancels. Own actions
- * (join/leave/fare/remove/waitlist) still refresh immediately.
+ * (join/leave/remove/waitlist) still refresh immediately.
  */
 export const RIDE_DETAILS_POLL_MS = 25_000;
 export const RIDE_DETAILS_POLL_JITTER_MS = 5_000;
@@ -140,8 +139,6 @@ export default function RideDetailsView() {
   const [isLoadingMembers, setIsLoadingMembers] = useState(() => {
     return getOfflineFallbackMembers(selectedLoop?.id).length === 0;
   });
-  const [fareInput, setFareInput] = useState<string>("");
-  const [isEditingFare, setIsEditingFare] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserProfileData | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -202,15 +199,9 @@ export default function RideDetailsView() {
 
   // "Past" = terminal status or expiry (departure + 5h), matching the DB
   // live definition. A ride that has merely departed is in progress:
-  // join/chat/leave/cancel/fare entry stay available.
+  // join/chat/leave/cancel stay available.
   const isPast = selectedLoop ? isRidePast(selectedLoop, nowMs) : false;
   const isInProgress = selectedLoop ? isRideInProgress(selectedLoop, nowMs) : false;
-
-  useEffect(() => {
-    if (selectedLoop) {
-      setFareInput(selectedLoop.total_fare?.toString() || "");
-    }
-  }, [selectedLoop, selectedLoop?.total_fare]);
 
   useEffect(() => {
     if (!selectedLoop) {
@@ -572,28 +563,6 @@ export default function RideDetailsView() {
     }
   };
 
-  const saveTotalFare = async () => {
-    // Fare entry after the trip must work: only a cancelled ride blocks it.
-    if (!selectedLoop || !isCreator || selectedLoop.status === "cancelled") return;
-    const val = parseInt(fareInput);
-    if (isNaN(val) || val < 0) return toast.error("Invalid fare amount");
-
-    const { data: updatedRows, error } = await supabase
-      .from("loops")
-      .update({ total_fare: val })
-      .eq("id", selectedLoop.id)
-      .select("id");
-
-    if (error || !updatedRows || updatedRows.length === 0) {
-      toast.error("Failed to update fare");
-    } else {
-      toast.success("Fare updated");
-      setIsEditingFare(false);
-      fetchLoops(true);
-      setSelectedLoop({ ...selectedLoop, total_fare: val });
-    }
-  };
-
   const handleShareLoop = async () => {
     triggerHaptic(12);
     if (!selectedLoop) return;
@@ -635,7 +604,7 @@ export default function RideDetailsView() {
             </div>
             <div>
               <h4 className="text-xs font-black uppercase tracking-wider">Ride in progress</h4>
-              <p className={`text-[10px] font-bold ${mutedText}`}>Departure time has passed — chat, joining and fare entry are still open until the ride expires.</p>
+              <p className={`text-[10px] font-bold ${mutedText}`}>Departure time has passed — chat and joining are still open until the ride expires.</p>
             </div>
           </div>
           <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full bg-[#FFC554]/10 text-[#FFC554]">
@@ -688,22 +657,25 @@ export default function RideDetailsView() {
         </div>
       )}
 
-      {/* Destination Card */}
+      {/* Route Card: from place and destination, both clear */}
       <div className={`p-4 ${cardBg} ${
         isPaper ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]" : `border ${border}`
-      } rounded-[28px] flex items-center gap-4`}>
+      } rounded-[28px] flex items-start gap-4`}>
         <div className={`w-9 h-9 rounded-xl ${
           isPaper
             ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]"
             : isDark
             ? "bg-[#FFC554]/10 text-[#FFC554]"
             : "bg-[#881337]/10 text-[#881337]"
-        } flex items-center justify-center shrink-0`}>
+        } flex items-center justify-center shrink-0 mt-0.5`}>
           <MapPin size={18} strokeWidth={2.5} />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Destination</p>
+        <div className="flex-1 min-w-0 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>From</p>
+              <h3 className="font-black text-base uppercase tracking-tight break-words">{selectedLoop.start_point || "VIT-AP Campus"}</h3>
+            </div>
             {selectedLoop.purpose === "return" && isCreator && (
               <span className="text-[9px] font-black uppercase tracking-wider bg-indigo-500/20 text-indigo-400 border border-indigo-500/35 px-2 py-0.5 rounded-full shrink-0 flex items-center gap-1">
                 <Repeat size={10} strokeWidth={2.5} />
@@ -711,7 +683,11 @@ export default function RideDetailsView() {
               </span>
             )}
           </div>
-          <h3 className="font-black text-base uppercase tracking-tight">{selectedLoop.destination}</h3>
+          <div aria-hidden="true" className={`text-sm font-black leading-none ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>↓</div>
+          <div className="min-w-0">
+            <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>To</p>
+            <h3 className="font-black text-base uppercase tracking-tight break-words">{selectedLoop.destination}</h3>
+          </div>
         </div>
       </div>
 
@@ -739,35 +715,16 @@ export default function RideDetailsView() {
       </div>
 
 
-      {/* Pickup / host / purpose / vehicle / fare at a glance */}
+      {/* Host / seats at a glance (route is in the card above) */}
       <div className={`p-4 ${cardBg} ${
         isPaper ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]" : `border ${border}`
       } rounded-[28px] grid grid-cols-2 gap-x-4 gap-y-3`}>
         {[
-          { label: "Pickup point", value: selectedLoop.start_point || "VIT-AP Campus" },
           {
             label: "Host",
             value: isVerifiedHost
               ? "You"
               : selectedLoop.creator?.display_name?.trim() || "Host name unavailable",
-          },
-          {
-            label: "Purpose",
-            value:
-              selectedLoop.purpose?.toLowerCase() === "return" && !isCreator
-                ? "Not specified"
-                : purposeLabel(selectedLoop.purpose) || "Not specified",
-          },
-          {
-            label: selectedLoop.is_driver_offering ? "Vehicle" : "Vehicle to share",
-            value: vehicleLabel(selectedLoop.vehicle_type) || (selectedLoop.is_driver_offering ? "Not specified" : "Any vehicle"),
-          },
-          {
-            label: "Fare",
-            value:
-              selectedLoop.total_fare != null && selectedLoop.total_fare > 0
-                ? `₹${selectedLoop.total_fare} total`
-                : "Not set yet",
           },
           {
             label: "Seats",
@@ -786,21 +743,6 @@ export default function RideDetailsView() {
           </div>
         ))}
       </div>
-
-      {/* Fare Splitter or Student Driver Personal Ride Info */}
-      <FareSplitterCard
-        loop={selectedLoop}
-        isCreator={isCreator}
-        isPast={isPast}
-        canEditFare={selectedLoop.status !== "cancelled"}
-        memberCount={loopMembers.length}
-        fareInput={fareInput}
-        setFareInput={setFareInput}
-        isEditingFare={isEditingFare}
-        setIsEditingFare={setIsEditingFare}
-        onSaveFare={saveTotalFare}
-        theme={theme}
-      />
 
       {/* Peer-to-Peer Non-Commercial Safety Disclaimer */}
       <div className="flex items-center justify-between px-2.5 py-0.5">

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { getDepartureDateBadge, getLocalTodayStr, getLocalTomorrowStr } from "@/lib/dateFormatter";
+import { getDepartureDateBadge, getLocalTodayStr } from "@/lib/dateFormatter";
 import { MapPin, Search, ShieldAlert, X, Repeat } from "lucide-react";
 import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic, haptic } from "@/lib/haptics";
@@ -13,15 +13,11 @@ import { ROUTE_ALERTS_TOGGLE_EVENT } from "./AppHeader";
 import TrustBanner from "./TrustBanner";
 import type { Loop } from "@/lib/types";
 import {
-  applyLoopFilters,
-  EMPTY_LOOP_FILTERS,
-  hasActiveLoopFilters,
   isLoopStillLive,
   loopMatchesSearchQuery,
   mergeSearchResults,
   purposeLabel,
   vehicleLabel,
-  type LoopFeedFilters,
   type SearchLoopsStatus,
 } from "@/lib/loopFeed";
 import { supabase } from "@/lib/supabase";
@@ -322,21 +318,17 @@ export default function HomeView() {
       return false;
     }
   });
-  const [filters, setFilters] = useState<LoopFeedFilters>(EMPTY_LOOP_FILTERS);
-  const filtersActive = hasActiveLoopFilters(filters);
   // Server-side search results (live rides you can see, not just the
-  // loaded page), tagged with the query+filters they answer and a status
-  // so the UI never claims completeness on error/truncation. Filters run
-  // server-side too: filtering only the loaded page made a filtered view
-  // falsely read empty (FRESH4 major 9).
+  // loaded page), tagged with the query they answer and a status
+  // so the UI never claims completeness on error/truncation.
   const [serverSearch, setServerSearch] = useState<{
     query: string;
     results: Loop[];
     status: SearchLoopsStatus;
   }>({ query: "", results: [], status: "ok" });
   const trimmedQuery = searchQuery.trim();
-  const serverSearchKey = `${trimmedQuery}|${filters.vehicle ?? ""}|${filters.femaleOnly ? "f" : ""}|${filters.date ?? ""}`;
-  const serverSearchWanted = trimmedQuery.length >= 2 || filtersActive;
+  const serverSearchKey = trimmedQuery;
+  const serverSearchWanted = trimmedQuery.length >= 2;
   const isServerSearchCurrent =
     serverSearchWanted && serverSearch.query === serverSearchKey;
   const serverSearchResults = isServerSearchCurrent ? serverSearch.results : [];
@@ -348,7 +340,7 @@ export default function HomeView() {
 
   useEffect(() => {
     const q = searchQuery.trim();
-    if ((q.length < 2 && !filtersActive) || !searchLoops) return;
+    if (q.length < 2 || !searchLoops) return;
     const key = serverSearchKey;
     let cancelled = false;
     // A hung request must not leave the status stuck on "Searching…":
@@ -359,7 +351,7 @@ export default function HomeView() {
       timeout = setTimeout(() => {
         if (!cancelled) setServerSearch({ query: key, results: [], status: "error" });
       }, 8000);
-      (filtersActive ? searchLoops(q, filters) : searchLoops(q))
+      searchLoops(q)
         .then((res) => {
           if (!cancelled) {
             clearTimeout(timeout);
@@ -381,19 +373,19 @@ export default function HomeView() {
     // lastLoopsFetchAt: re-run the server search whenever the feed poll
     // lands, so the snapshot cannot drift far from the live feed. Results
     // are also filtered for liveness at render below.
-  }, [searchQuery, filters, filtersActive, serverSearchKey, searchLoops, lastLoopsFetchAt]);
+  }, [searchQuery, serverSearchKey, searchLoops, lastLoopsFetchAt]);
 
   // Empty-state actions (FRESH4 major 9): create-this-ride prefilled
   // from the search, and a private route alert ("notify me") seeded
-  // from the query + date filter. Seeded once per query/date so edits
-  // in the little form are not overwritten while typing.
+  // from the query. Seeded once per query so edits in the little form
+  // are not overwritten while typing.
   const [alertFrom, setAlertFrom] = useState("VIT-AP Campus");
   const [alertTo, setAlertTo] = useState("");
   const [alertDate, setAlertDate] = useState("");
   const [alertBusy, setAlertBusy] = useState(false);
   const alertSeedRef = React.useRef("");
   useEffect(() => {
-    const seed = `${trimmedQuery}|${filters.date ?? ""}`;
+    const seed = trimmedQuery;
     if (alertSeedRef.current === seed) return;
     alertSeedRef.current = seed;
     setAlertFrom("VIT-AP Campus");
@@ -402,8 +394,8 @@ export default function HomeView() {
         ? matchCommonPlace(trimmedQuery)?.label ?? trimmedQuery
         : ""
     );
-    setAlertDate(filters.date ?? getLocalTodayStr());
-  }, [trimmedQuery, filters.date]);
+    setAlertDate(getLocalTodayStr());
+  }, [trimmedQuery]);
 
   const handleCreateFromSearch = () => {
     const destination =
@@ -412,7 +404,7 @@ export default function HomeView() {
     setCreatePrefill({
       startPoint: alertFrom.trim() || "VIT-AP Campus",
       destination: destination || undefined,
-      travelDate: filters.date ?? (alertDate || undefined),
+      travelDate: alertDate || undefined,
     });
     handleCreateClick();
   };
@@ -530,20 +522,16 @@ export default function HomeView() {
   // beyond the loaded feed page are found too. The local feed is fresher
   // than the search snapshot, so it wins on id clashes, and server rows
   // that are no longer live are dropped at render.
-  const unfilteredFeedLoops =
-    searchQuery.trim() || filtersActive
-      ? mergeSearchResults(
-          localMatches,
-          serverSearchResults.filter((l) => isLoopStillLive(l, nowMs))
-        )
-      : localMatches;
-  // Filters apply to the union (local + server results) so a filtered
-  // view never shows rides the filter excludes, wherever they came from.
-  const feedLoops = applyLoopFilters(unfilteredFeedLoops, filters);
+  const feedLoops = searchQuery.trim()
+    ? mergeSearchResults(
+        localMatches,
+        serverSearchResults.filter((l) => isLoopStillLive(l, nowMs))
+      )
+    : localMatches;
 
   const myRideIds = new Set([...userJoinedLoops, ...userLoops]);
   const myLiveCount = openLoops.filter((l) => myRideIds.has(l.id)).length;
-  // Search/filters run first, then the tab narrows to my rides, so
+  // Search runs first, then the tab narrows to my rides, so
   // searching inside My Rides only searches my rides.
   const tabLoops =
     homeTab === "my" ? feedLoops.filter((l) => myRideIds.has(l.id)) : feedLoops;
@@ -551,9 +539,9 @@ export default function HomeView() {
   const isColdLoading = neverFetched && !loopsFetchFailed;
   const searchActive = Boolean(searchQuery.trim());
 
-  const searchStatusLine = searchActive || filtersActive ? (
+  const searchStatusLine = searchActive ? (
     <p role="status" data-testid="search-status" className={`text-[11px] font-semibold ${mutedText} px-1`}>
-      {searchActive && trimmedQuery.length < 2 && !filtersActive
+      {trimmedQuery.length < 2
         ? "Type at least 2 characters to search live rides you can see."
         : isSearching
         ? "Searching live rides you can see…"
@@ -591,7 +579,7 @@ export default function HomeView() {
           isDark ? "placeholder:text-zinc-400" : "placeholder:text-zinc-600"
         }`}
       />
-      {(searchActive || filtersActive) && (
+      {searchActive && (
         <div className="flex items-center gap-1.5 shrink-0">
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
             isPaper
@@ -600,9 +588,9 @@ export default function HomeView() {
               ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
               : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
           }`}>
-            {/* "shown", not a total: filters/search only cover rides
-                already loaded (plus the capped server search), so this
-                count must not read as every matching ride. */}
+            {/* "shown", not a total: search only covers rides already
+                loaded (plus the capped server search), so this count
+                must not read as every matching ride. */}
             {tabLoops.length} shown
           </span>
           {searchActive && (
@@ -622,74 +610,6 @@ export default function HomeView() {
     </div>
   );
 
-
-  const chipClass = (active: boolean) =>
-    `shrink-0 min-h-[36px] px-3 rounded-full text-[11px] font-black uppercase tracking-wide active:scale-95 transition-all cursor-pointer ${
-      active
-        ? isPaper
-          ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
-          : isDark
-          ? "bg-[#FFC554] text-black border border-[#FFC554]"
-          : "bg-[#881337] text-white border border-[#881337]"
-        : isPaper
-        ? "bg-[#FAF8F5] text-[#2A2420] border border-[#2A2420]/40"
-        : `${cardBg} border ${border} ${isDark ? "text-zinc-300" : "text-stone-700"}`
-    }`;
-
-  const todayStr = getLocalTodayStr();
-  const tomorrowStr = getLocalTomorrowStr();
-  const filterBar = (
-    <div data-testid="home-filters" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5" role="group" aria-label="Filter rides">
-      <button
-        type="button"
-        aria-pressed={filters.femaleOnly}
-        onClick={() => { triggerHaptic(6); setFilters((f) => ({ ...f, femaleOnly: !f.femaleOnly })); }}
-        className={chipClass(filters.femaleOnly)}
-      >
-        Female only
-      </button>
-      {(
-        [
-          { value: null, label: "Any date" },
-          { value: todayStr, label: "Today" },
-          { value: tomorrowStr, label: "Tomorrow" },
-        ] as const
-      ).map((opt) => (
-        <button
-          key={opt.label}
-          type="button"
-          aria-pressed={filters.date === opt.value}
-          onClick={() => { triggerHaptic(6); setFilters((f) => ({ ...f, date: opt.value })); }}
-          className={chipClass(filters.date === opt.value)}
-        >
-          {opt.label}
-        </button>
-      ))}
-      <input
-        type="date"
-        aria-label="Filter by departure date"
-        min={todayStr}
-        value={filters.date && filters.date !== todayStr && filters.date !== tomorrowStr ? filters.date : ""}
-        onChange={(e) => setFilters((f) => ({ ...f, date: e.target.value || null }))}
-        className={`shrink-0 min-h-[36px] px-2.5 rounded-full text-[11px] font-bold outline-none ${
-          filters.date && filters.date !== todayStr && filters.date !== tomorrowStr
-            ? chipClass(true)
-            : isPaper
-            ? "bg-[#FAF8F5] text-[#2A2420] border border-[#2A2420]/40"
-            : `${cardBg} border ${border} ${isDark ? "text-zinc-300 [color-scheme:dark]" : "text-stone-700"}`
-        }`}
-      />
-      {filtersActive && (
-        <button
-          type="button"
-          onClick={() => { triggerHaptic(6); setFilters(EMPTY_LOOP_FILTERS); }}
-          className={`shrink-0 min-h-[36px] px-3 rounded-full text-[11px] font-black uppercase tracking-wide underline active:scale-95 cursor-pointer ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}
-        >
-          Clear filters
-        </button>
-      )}
-    </div>
-  );
 
   const homeTabs = (
     <div
@@ -739,7 +659,7 @@ export default function HomeView() {
   );
 
   const myRidesEmpty =
-    homeTab === "my" && tabLoops.length === 0 && !searchActive && !filtersActive && !isColdLoading ? (
+    homeTab === "my" && tabLoops.length === 0 && !searchActive && !isColdLoading ? (
       <div className="flex flex-col items-center justify-center text-center space-y-3 py-10" data-testid="my-rides-empty">
         <p className="text-sm font-black uppercase tracking-[0.2em]">No rides yet</p>
         <p className={`text-xs ${mutedText} max-w-[260px]`}>
@@ -829,9 +749,9 @@ export default function HomeView() {
   );
 
   const loadMoreButton =
-    // Server search covers query+filters across all pages; Load More is
-    // only the fallback when that search failed.
-    hasMoreLoops && !searchActive && (!filtersActive || searchStatus === "error") ? (
+    // Server search covers the query across all pages; Load More is
+    // only for the un-searched feed.
+    hasMoreLoops && !searchActive ? (
       <button
         type="button"
         data-testid="load-more-loops-btn"
@@ -870,7 +790,7 @@ export default function HomeView() {
   // Search no-matches vs search error are different states: an error must
   // never read as "no rides exist".
   const searchEmptyState =
-    tabLoops.length === 0 && (searchActive || filtersActive) && !isSearching && !isColdLoading ? (
+    tabLoops.length === 0 && searchActive && !isSearching && !isColdLoading ? (
       <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
         <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
           <Search size={22} strokeWidth={1.75} />
@@ -880,19 +800,14 @@ export default function HomeView() {
             {searchStatus === "error" ? "Search failed" : "No loops found"}
           </p>
           <p className={`text-xs ${mutedText} mt-1 max-w-[260px]`}>
-            {searchActive && searchStatus === "error" ? (
+            {searchStatus === "error" ? (
               <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none exist. Pull to refresh and try again.</>
-            ) : searchActive ? (
+            ) : (
               <>
                 No live rides you can see match{" "}
-                <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-semibold`}>&quot;{searchQuery}&quot;</span>
-                {filtersActive ? " with the current filters" : ""}.
+                <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-semibold`}>&quot;{searchQuery}&quot;</span>.
                 Try another destination, pickup, purpose, or vehicle (cab, auto, bike…). Host names only match rides already loaded.
               </>
-            ) : searchStatus === "error" ? (
-              <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none match the filters. Pull to refresh, load more below, or clear the filters.</>
-            ) : (
-              <>No live rides you can see match the current filters. Clear the filters, try another date, or start the ride below.</>
             )}
           </p>
         </div>
@@ -968,14 +883,6 @@ export default function HomeView() {
               Clear Search
             </button>
           )}
-          {filtersActive && (
-            <button
-              onClick={() => setFilters(EMPTY_LOOP_FILTERS)}
-              className="min-h-[44px] px-4 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold tracking-wide active:scale-95 transition-all cursor-pointer"
-            >
-              Clear Filters
-            </button>
-          )}
         </div>
       </div>
     ) : null;
@@ -989,12 +896,11 @@ export default function HomeView() {
         <div className="w-full max-w-full overflow-x-hidden flex flex-col space-y-3 px-2 py-4 pb-8">
           {searchBar}
           {homeTabs}
-          {filterBar}
           {searchStatusLine}
           {showRouteAlerts && <RouteAlertsPanel />}
           {staleBanner}
           {homeTop}
-          {searchActive || filtersActive ? (
+          {searchActive ? (
             <>
               {searchEmptyState}
               {feedCards}
@@ -1101,7 +1007,6 @@ export default function HomeView() {
       <div className="w-full max-w-full overflow-x-hidden space-y-3 pt-1 pb-8">
       {searchBar}
       {homeTabs}
-      {filterBar}
       {searchStatusLine}
       {showRouteAlerts && <RouteAlertsPanel />}
       {staleBanner}

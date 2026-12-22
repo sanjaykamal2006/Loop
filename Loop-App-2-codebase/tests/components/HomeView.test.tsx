@@ -386,30 +386,20 @@ describe('HomeView Component', () => {
     expect(screen.queryByText('Guntur Bus Stand')).not.toBeInTheDocument();
   });
 
-  it('female-only and date filters narrow the feed with a clearable empty state (no vehicle filters)', async () => {
-    const tomorrow = new Date(Date.now() + 26 * 3600000);
-    const loops = [
-      sampleLoops[0],
-      { ...sampleLoops[1], vehicle_type: 'auto' as const, departure_time: tomorrow.toISOString(), expires_at: new Date(tomorrow.getTime() + 5 * 3600000).toISOString() },
-    ];
-    mockUseLoop.mockReturnValue({ ...defaultContext, activeLoops: loops });
+  it('has no filter chips row below the tabs (search + tabs only)', () => {
     render(<HomeView />);
-
-    // Vehicle filter chips are gone from Home.
-    expect(screen.queryByRole('button', { name: 'All vehicles' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Car / Cab' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Female only' }));
-    expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('home-filters')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /filter rides/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Female only' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Any date' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Today' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tomorrow' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/filter by departure date/i)).not.toBeInTheDocument();
+    // Search and tabs stay, and every ride still shows unfiltered.
+    expect(screen.getByLabelText('Search loops')).toBeInTheDocument();
+    expect(screen.getByTestId('home-tab-my')).toBeInTheDocument();
+    expect(screen.getByTestId('home-tab-all')).toBeInTheDocument();
     expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
-    // Filters search server-side now, so the empty state waits for the
-    // search to settle instead of claiming emptiness from the local page.
-    expect(await screen.findByText('No loops found')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
-    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
   });
 
   it('home is search on top plus My Rides / All Rides tabs, no drivers/fares/next-ride clutter', () => {

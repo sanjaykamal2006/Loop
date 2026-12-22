@@ -132,11 +132,13 @@ export default function EditLoopModal({
   const [travelDate, setTravelDate] = useState("");
   const [limit, setLimit] = useState(loop.participants_limit || 4);
   const [isFemaleOnly, setIsFemaleOnly] = useState(Boolean(loop.is_female_only));
-  // Driver vehicles only here; a pooled ride's preferred vehicle
-  // (auto/car/...) is preserved untouched on save below.
-  const driverVehicle = (v: Loop["vehicle_type"]): "scooter" | "bike" | "car" =>
-    v === "scooter" || v === "car" ? v : "bike";
-  const [vehicleType, setVehicleType] = useState<"scooter" | "bike" | "car">(driverVehicle(loop.vehicle_type));
+  // Vehicle is not editable here (owner UI notes): the ride's existing
+  // vehicle is preserved untouched on save below. It only decides the
+  // seat picker shape for a driver-offered ride (car vs two-wheeler).
+  const vehicleType: "scooter" | "bike" | "car" =
+    loop.vehicle_type === "scooter" || loop.vehicle_type === "car"
+      ? loop.vehicle_type
+      : "bike";
   const [isSaving, setIsSaving] = useState(false);
   const modalRef = useModalA11y(isOpen, onClose);
 
@@ -151,7 +153,6 @@ export default function EditLoopModal({
       : (loop.participants_limit || 4);
     setLimit(initialLimit);
     setIsFemaleOnly(Boolean(loop.is_female_only));
-    if (loop.is_driver_offering) setVehicleType(driverVehicle(loop.vehicle_type));
 
     if (loop.departure_time) {
       const d = new Date(loop.departure_time);
@@ -218,14 +219,13 @@ export default function EditLoopModal({
           : 2
         : limit;
 
-      // Vehicle/capacity downgrade below current membership would strand
-      // joined riders over the limit (e.g. car with 3 passengers switched
-      // to bike = 2 total). Block it here; the seat picker alone cannot,
-      // because switching vehicle resets the limit.
+      // A seat count below current membership would strand joined
+      // riders over the limit. Block it here; the seat picker alone
+      // cannot, because its minimum follows the loaded member count.
       if (finalLimit < (currentMemberCount || 1)) {
         setIsSaving(false);
         return toast.error(
-          `This ride already has ${currentMemberCount} members — the new vehicle/seat count only fits ${finalLimit}. Remove members first or pick a bigger vehicle.`
+          `This ride already has ${currentMemberCount} members — the new seat count only fits ${finalLimit}. Remove members first or pick more seats.`
         );
       }
 
@@ -266,9 +266,6 @@ export default function EditLoopModal({
       if (isFemaleOnly !== loop.is_female_only) {
         changes.push(isFemaleOnly ? "Mode: Female Only" : "Mode: Open to Everyone");
       }
-      if (loop.is_driver_offering && vehicleType !== loop.vehicle_type) {
-        changes.push(`Vehicle: ${vehicleType}`);
-      }
 
       const { data: updated, error } = await supabase
         .from("loops")
@@ -278,9 +275,8 @@ export default function EditLoopModal({
           departure_time: departure.toISOString(),
           participants_limit: finalLimit,
           is_female_only: isFemaleOnly,
-          // Preserve a pooled ride's preferred vehicle; only a driver
-          // ride's own vehicle is editable here.
-          vehicle_type: loop.is_driver_offering ? vehicleType : (loop.vehicle_type ?? null),
+          // Vehicle is not edited here; preserve the stored value.
+          vehicle_type: loop.vehicle_type ?? null,
           expires_at: expiresAt.toISOString(),
         })
         .eq("id", loop.id)
@@ -440,11 +436,10 @@ export default function EditLoopModal({
           theme={theme}
         />
 
-        {/* Capacity / Vehicle Selection */}
+        {/* Capacity Selection */}
         <LoopCapacityPicker
           isDriverOffering={loop.is_driver_offering}
           vehicleType={vehicleType}
-          setVehicleType={setVehicleType}
           limit={limit}
           setLimit={setLimit}
           minPassengerSeats={minPassengerSeats}

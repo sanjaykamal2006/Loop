@@ -189,7 +189,7 @@ describe('EditLoopModal Component', () => {
     vi.unstubAllGlobals();
   });
 
-  it('supports driver ride offering mode with vehicle type and passenger seat limits', () => {
+  it('driver ride: passenger seat limits, no vehicle picker', () => {
     const driverLoop: Loop = {
       ...mockLoop,
       is_driver_offering: true,
@@ -208,9 +208,9 @@ describe('EditLoopModal Component', () => {
     );
 
     expect(screen.getByText(/passenger seats \(not including you\)/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /scooter/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /bike/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /car/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /scooter/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /bike/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^car$/i })).not.toBeInTheDocument();
   });
 
   it('female-only toggle is a switch with aria-checked', () => {
@@ -221,16 +221,6 @@ describe('EditLoopModal Component', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('blocks vehicle downgrade below current membership', async () => {
-    const driverLoop: Loop = { ...mockLoop, is_driver_offering: true, vehicle_type: 'car', participants_limit: 4 };
-    render(
-      <EditLoopModal isOpen={true} onClose={vi.fn()} loop={driverLoop} currentMemberCount={3} onUpdated={vi.fn()} />
-    );
-    // Bike/scooter fit driver+1 only: disabled with 3 members joined.
-    expect(screen.getByRole('button', { name: /bike unavailable/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /scooter unavailable/i })).toBeDisabled();
   });
 
   it('toasts the host when the edit announcement fails to send', async () => {

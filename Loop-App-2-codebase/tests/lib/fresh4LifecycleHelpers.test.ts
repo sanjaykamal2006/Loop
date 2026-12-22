@@ -6,11 +6,7 @@ import {
 } from "@/lib/profileCompleteness";
 import { classifyLoginError, loginErrorMessage } from "@/lib/authErrors";
 import { formatOfferCountdown, offerSecondsLeft } from "@/lib/waitlist";
-import {
-  departureDateBounds,
-  findSimilarRides,
-  VEHICLE_TYPE_VARIANTS,
-} from "@/lib/loopFeed";
+import { findSimilarRides } from "@/lib/loopFeed";
 import type { Loop } from "@/lib/types";
 
 describe("profile completeness by account kind (FRESH4 major 10)", () => {
@@ -79,25 +75,6 @@ describe("waitlist offer countdown (FRESH4 major 3)", () => {
     expect(formatOfferCountdown("2026-12-22T09:59:00.000Z", now)).toBe("expired");
     expect(formatOfferCountdown(null, now)).toBe("expired");
     expect(formatOfferCountdown("not-a-date", now)).toBe("expired");
-  });
-});
-
-describe("server-side filter helpers (FRESH4 major 9)", () => {
-  it("vehicle variants cover stored spellings", () => {
-    expect(VEHICLE_TYPE_VARIANTS.car).toContain("cab");
-    expect(VEHICLE_TYPE_VARIANTS.auto).toContain("share_auto");
-  });
-
-  it("date bounds are a local calendar day; invalid dates are null", () => {
-    const bounds = departureDateBounds("2026-12-25");
-    expect(bounds).not.toBeNull();
-    const start = new Date(bounds!.startIso);
-    const end = new Date(bounds!.endIso);
-    expect(start.getDate()).toBe(25);
-    expect(end.getTime() - start.getTime()).toBeGreaterThan(23 * 60 * 60 * 1000);
-    expect(departureDateBounds("2026-02-31")).toBeNull();
-    expect(departureDateBounds("tomorrow")).toBeNull();
-    expect(departureDateBounds(null)).toBeNull();
   });
 });
 

@@ -107,10 +107,12 @@ describe("PhoneShareToggle", () => {
     await waitFor(() => expect(toggle).toBeEnabled());
     expect(screen.getByText("Share my number")).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-checked", "false");
+    // One short essential consent line, no long description.
     expect(
-      screen.getByText(/only members who also share can see your number, and only from 2 hours before departure/i)
+      screen.getByText(/only members who also share see your number, from 2 hours before departure/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/this applies to this ride only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/this applies to this ride only/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/opt in again/i)).not.toBeInTheDocument();
     expect(onSharingChange).toHaveBeenCalledWith(false);
   });
 
@@ -157,7 +159,7 @@ describe("PhoneShareToggle", () => {
   it("warns when there is no profile number to share", async () => {
     renderToggle({ hasOwnPhone: false });
     expect(
-      await screen.findByText(/haven't added a number in your profile/i)
+      await screen.findByText(/add a number in profile first/i)
     ).toBeInTheDocument();
   });
 });
