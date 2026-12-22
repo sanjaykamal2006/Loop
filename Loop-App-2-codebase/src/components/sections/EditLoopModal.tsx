@@ -10,7 +10,8 @@ import {
 } from "@/lib/clientPushNotify";
 import { kolkataDateString } from "@/lib/reminders";
 import { dispatchNotificationPushes } from "@/lib/trust";
-import { COMMON_PLACES, isCommonPlaceLabel, normalizePlaceText } from "@/lib/places";
+import { isCommonPlaceLabel } from "@/lib/places";
+import CommonPlacePicker from "@/components/ui/CommonPlacePicker";
 import { useLoop } from "@/lib/LoopContext";
 import { toast } from "@/components/ui/NativeToast";
 import { Loop } from "@/lib/types";
@@ -37,7 +38,6 @@ interface EditLoopModalProps {
 }
 
 
-const OTHER_PLACE = "__other__";
 
 /**
  * Common-place picker + free-text field for one route endpoint, the
@@ -65,42 +65,24 @@ function EditPlaceField({
   isDark: boolean;
   isPaper: boolean;
 }) {
-  const pickerValue = isCommonPlaceLabel(value)
-    ? COMMON_PLACES.find(
-        (place) => normalizePlaceText(place.label) === normalizePlaceText(value)
-      )?.label ?? OTHER_PLACE
-    : value.trim()
-      ? OTHER_PLACE
-      : "";
-  const fieldClass = `w-full h-11 ${bg} border ${border} rounded-[18px] px-4 text-xs font-bold outline-none focus:border-[#FFC554] placeholder:opacity-30 transition-colors`;
+  const fieldClass = `w-full h-11 min-h-[44px] ${bg} border ${border} rounded-[18px] px-4 text-xs font-bold outline-none focus:border-[#FFC554] placeholder:opacity-30 transition-colors`;
   return (
     <div className="space-y-1">
       <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1 flex items-center gap-1`}>
-        <MapPin size={11} className="text-[#FFC554]" /> {label}
+        <MapPin size={11} className={isDark && !isPaper ? "text-[#FFC554]" : "text-[#8A5A00]"} /> {label}
       </label>
-      <select
-        aria-label={`${label} common places`}
-        value={pickerValue}
-        onChange={(e) => {
-          const picked = e.target.value;
-          if (picked === OTHER_PLACE) {
-            if (isCommonPlaceLabel(value)) onChange("");
-          } else if (picked) {
-            onChange(picked);
-          }
+      <CommonPlacePicker
+        label={label}
+        value={value}
+        onPick={onChange}
+        onOther={() => {
+          if (isCommonPlaceLabel(value)) onChange("");
         }}
-        className={`${fieldClass} cursor-pointer ${
-          isPaper ? "[&>option]:bg-white" : isDark ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
-        }`}
-      >
-        <option value="">Pick a common place…</option>
-        {COMMON_PLACES.map((place) => (
-          <option key={place.id} value={place.label}>
-            {place.label}
-          </option>
-        ))}
-        <option value={OTHER_PLACE}>Other — type your own below</option>
-      </select>
+        isDark={isDark}
+        isPaper={isPaper}
+        fieldClassName={fieldClass}
+        placeholder="Pick a common place…"
+      />
       <input
         aria-label={label}
         value={value}
@@ -402,7 +384,7 @@ export default function EditLoopModal({
             label="Starting Point"
             value={startPoint}
             onChange={setStartPoint}
-            placeholder="e.g., Campus Gate 2, Hostel D..."
+            placeholder="e.g., Hostel D, VIT-AP Campus..."
             bg={bg}
             border={border}
             mutedText={mutedText}
@@ -510,7 +492,7 @@ export default function EditLoopModal({
                 ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] hover:brightness-105"
                 : isDark 
                 ? "bg-[#FFC554] hover:bg-[#FFC554]/90 text-black shadow-[#FFC554]/20" 
-                : "bg-[#881337] hover:bg-[#700f2b] text-white shadow-[#881337]/20"
+                : "bg-[#FFC554] hover:bg-[#F5B93F] text-black shadow-[#FFC554]/20"
             } font-black rounded-[22px] text-xs uppercase tracking-[0.18em] shadow-lg disabled:opacity-50 active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer`}
           >
             {isSaving ? "Saving..." : "Save Changes"}

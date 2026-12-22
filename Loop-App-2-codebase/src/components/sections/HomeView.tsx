@@ -36,8 +36,8 @@ const POPULAR_CAMPUS_ROUTES = [
   {
     id: "airport",
     name: "Vijayawada Airport",
-    destination: "Airport",
-    subtitle: "Gannavaram flight sync & express autos",
+    destination: "Vijayawada Airport",
+    subtitle: "Flight sync & express autos",
   },
   {
     id: "bus-stand",
@@ -133,7 +133,7 @@ const LoopCard = React.memo(function LoopCard({
         <VehicleTypeIcon
           vehicleType={loop.vehicle_type}
           size={22}
-          className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}
+          className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}
           strokeWidth={2}
         />
       </div>
@@ -147,7 +147,7 @@ const LoopCard = React.memo(function LoopCard({
           {isPaper ? (
             <HandDrawnArrow size={14} color="#2A2420" className="shrink-0 mx-0.5" />
           ) : (
-            <span className={`font-bold text-xs shrink-0 mx-0.5 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>→</span>
+            <span className={`font-bold text-xs shrink-0 mx-0.5 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>→</span>
           )}
           <span className={`font-bold text-[13px] sm:text-[14px] ${isPaper ? "text-[#2A2420]" : isDark ? "text-white" : "text-zinc-900"} leading-snug break-words`}>
             {loop.destination}
@@ -182,7 +182,7 @@ const LoopCard = React.memo(function LoopCard({
                   ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
                   : isDark
                   ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/25"
-                  : "bg-[#881337]/10 text-[#881337] border border-[#881337]/30"
+                  : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/30"
               }`}>
                 Host
               </span>
@@ -194,7 +194,7 @@ const LoopCard = React.memo(function LoopCard({
                   ? "bg-[#FAF8F5] text-[#2A2420] border border-[#2A2420]"
                   : isDark
                   ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/25"
-                  : "bg-[#881337]/10 text-[#881337] border border-[#881337]/30"
+                  : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/30"
               }`}>
                 Joined
               </span>
@@ -257,7 +257,7 @@ const LoopCard = React.memo(function LoopCard({
                 key={i}
                 className={`w-1.5 h-1.5 rounded-full transition-colors ${
                   i < (currentSeats as number)
-                    ? isDark ? "bg-[#FFC554]" : "bg-[#881337]"
+                    ? isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"
                     : isDark ? "bg-white/20" : "bg-black/15"
                 }`}
               />
@@ -562,13 +562,13 @@ export default function HomeView() {
         : `border ${border} shadow-sm ${
             isDark
               ? "focus-within:border-[#FFC554]/80 focus-within:ring-1 focus-within:ring-[#FFC554]/30"
-              : "focus-within:border-[#881337]/80 focus-within:ring-1 focus-within:ring-[#881337]/30"
+              : "focus-within:border-[#8A5A00]/80 focus-within:ring-1 focus-within:ring-[#8A5A00]/30"
           }`
     }`}>
       {isPaper ? (
         <HandDrawnSearch size={16} color="#2A2420" className="shrink-0" />
       ) : (
-        <Search size={16} className={isDark ? "text-[#FFC554] shrink-0" : "text-[#881337] shrink-0"} />
+        <Search size={16} className={isDark ? "text-[#FFC554] shrink-0" : "text-[#8A5A00] shrink-0"} />
       )}
       <input
         value={searchQuery}
@@ -586,7 +586,7 @@ export default function HomeView() {
               ? "text-[#2A2420] bg-[#FFC554] border border-[#2A2420]"
               : isDark
               ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
-              : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
+              : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/30"
           }`}>
             {/* "shown", not a total: search only covers rides already
                 loaded (plus the capped server search), so this count
@@ -642,7 +642,7 @@ export default function HomeView() {
                   ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
                   : isDark
                   ? "bg-[#FFC554] text-black"
-                  : "bg-[#881337] text-white"
+                  : "bg-[#FFC554] text-black"
                 : isPaper
                 ? "text-[#2A2420]"
                 : isDark
@@ -675,7 +675,7 @@ export default function HomeView() {
                 ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
                 : isDark
                 ? "bg-[#FFC554] text-black"
-                : "bg-[#881337] text-white"
+                : "bg-[#FFC554] text-black"
             }`}
           >
             Browse all rides
@@ -760,7 +760,7 @@ export default function HomeView() {
         className={`w-full min-h-[44px] rounded-2xl text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 ${
           isPaper
             ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]"
-            : `${cardBg} border ${border} ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`
+            : `${cardBg} border ${border} ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`
         }`}
       >
         {isLoadingMoreLoops ? "Loading more rides…" : "Load more rides"}
@@ -792,7 +792,7 @@ export default function HomeView() {
   const searchEmptyState =
     tabLoops.length === 0 && searchActive && !isSearching && !isColdLoading ? (
       <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-        <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
+        <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#8A5A00]/70"} flex items-center justify-center`}>
           <Search size={22} strokeWidth={1.75} />
         </div>
         <div>
@@ -805,7 +805,7 @@ export default function HomeView() {
             ) : (
               <>
                 No live rides you can see match{" "}
-                <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-semibold`}>&quot;{searchQuery}&quot;</span>.
+                <span className={`${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} font-semibold`}>&quot;{searchQuery}&quot;</span>.
                 Try another destination, pickup, purpose, or vehicle (cab, auto, bike…). Host names only match rides already loaded.
               </>
             )}
@@ -852,7 +852,7 @@ export default function HomeView() {
                     ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
                     : isDark
                       ? "bg-[#FFC554] text-black"
-                      : "bg-[#881337] text-white"
+                      : "bg-[#FFC554] text-black"
                 }`}
               >
                 Create this ride
@@ -914,7 +914,7 @@ export default function HomeView() {
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center text-center space-y-4 pt-6">
-              <div className={`w-14 h-14 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/60" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
+              <div className={`w-14 h-14 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/60" : "bg-black/5 border border-black/10 text-[#8A5A00]/70"} flex items-center justify-center`}>
                 <MapPin size={32} strokeWidth={1.5} />
               </div>
               <div>
@@ -937,7 +937,7 @@ export default function HomeView() {
                       ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                       : isDark
                       ? "bg-[#FFC554] text-black"
-                      : "bg-[#881337] text-white"
+                      : "bg-[#FFC554] text-black"
                   } font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-transform cursor-pointer`}
                 >
                   + Create Loop
@@ -985,7 +985,7 @@ export default function HomeView() {
                         ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                         : isDark
                         ? "bg-[#FFC554] text-black shadow-xs"
-                        : "bg-[#881337] text-white shadow-xs"
+                        : "bg-[#FFC554] text-black shadow-xs"
                     }`}
                   >
                     START RIDE

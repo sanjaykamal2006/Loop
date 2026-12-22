@@ -68,7 +68,7 @@ export function RideActionButtons({
                 ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                 : isDark
                 ? "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/15"
-                : "bg-[#881337] text-white shadow-lg shadow-[#881337]/20"
+                : "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/20"
             } rounded-[22px] text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-transform flex items-center justify-center gap-2 shadow-sm cursor-pointer`}
           >
             <MessageSquare size={16} />
@@ -107,7 +107,7 @@ export function RideActionButtons({
             ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] hover:brightness-105"
             : isDark
             ? "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/15"
-            : "bg-[#881337] text-white shadow-lg shadow-[#881337]/20"
+            : "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/20"
         } font-black rounded-[22px] text-[11px] uppercase tracking-[0.2em] disabled:opacity-50 active:scale-[0.98] transition-all cursor-pointer`}
       >
         {isJoining ? "Joining..." : isJoined ? "Open Chat" : isFullForViewer ? "Ride Full — See Waiting List Below" : "Join Loop"}
@@ -137,7 +137,7 @@ export function RideActionButtons({
               ? "border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
               : isDark
               ? "border border-[#FFC554]/30 hover:border-[#FFC554]/60 text-[#FFC554]"
-              : "border border-[#881337]/30 hover:border-[#881337]/60 text-[#881337]"
+              : "border border-[#8A5A00]/30 hover:border-[#8A5A00]/60 text-[#8A5A00]"
           } rounded-[20px] font-black text-[10px] uppercase tracking-[0.2em] active:scale-[0.98] flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer`}
         >
           <Edit3 size={13} strokeWidth={2.5} />

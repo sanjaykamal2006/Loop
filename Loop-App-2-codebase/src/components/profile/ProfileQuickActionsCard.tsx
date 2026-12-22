@@ -71,6 +71,10 @@ export default function ProfileQuickActionsCard({
     "w-full min-h-[48px] px-4 py-2 flex items-center justify-between gap-3 hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer";
   const iconClass = (tint: string) =>
     `w-8 h-8 rounded-lg ${tint} flex items-center justify-center shrink-0`;
+  // One accent language: every row icon sits on the yellow tint with
+  // yellow (dark) / dark-amber (light, paper) glyphs. Blocked people
+  // keeps semantic red.
+  const accentChip = `bg-[#FFC554]/15 ${isDark && !isPaper ? "text-[#FFC554]" : "text-[#8A5A00]"}`;
 
   return (
     <>
@@ -91,7 +95,7 @@ export default function ProfileQuickActionsCard({
         {/* My Rides */}
         <button type="button" onClick={() => onNavigate("past-loops")} className={rowClass}>
           <span className="flex items-center gap-3 min-w-0">
-            <span className={iconClass("bg-purple-500/15 text-purple-400")}>
+            <span className={iconClass(accentChip)}>
               <History size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className={labelClass}>My Rides</span>
@@ -109,7 +113,7 @@ export default function ProfileQuickActionsCard({
           className={rowClass}
         >
           <span className="flex items-center gap-3 min-w-0">
-            <span className={iconClass("bg-blue-500/15 text-blue-400")}>
+            <span className={iconClass(accentChip)}>
               <ShieldCheck size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className={labelClass}>Trusted Drivers</span>
@@ -130,7 +134,7 @@ export default function ProfileQuickActionsCard({
           <span className="flex items-center gap-3 min-w-0">
             <span
               aria-hidden="true"
-              className={iconClass("bg-amber-500/15 text-amber-500 text-sm font-black")}
+              className={iconClass(`${accentChip} text-sm font-black`)}
             >
               ₹
             </span>
@@ -148,7 +152,7 @@ export default function ProfileQuickActionsCard({
             <span
               className={iconClass(
                 notifEnabled
-                  ? "bg-emerald-500/15 text-emerald-400"
+                  ? accentChip
                   : "bg-white/10 text-zinc-400"
               )}
             >
@@ -167,7 +171,7 @@ export default function ProfileQuickActionsCard({
                     ? "bg-[#FFC554] text-[#2A2420] border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                     : isDark
                     ? "bg-white/10 text-[#FFC554] border-white/15"
-                    : "bg-black/5 text-[#881337] border-black/10"
+                    : "bg-black/5 text-[#8A5A00] border-black/10"
                 }`}
               >
                 Test
@@ -191,7 +195,7 @@ export default function ProfileQuickActionsCard({
                       ? "bg-[#FFC554] border border-[#2A2420] justify-end"
                       : isDark
                       ? "bg-[#FFC554] justify-end"
-                      : "bg-[#881337] justify-end"
+                      : "bg-[#FFC554] justify-end"
                     : isPaper
                     ? "bg-[#EFE8D8] border border-[#2A2420]/30 justify-start"
                     : isDark
@@ -206,7 +210,7 @@ export default function ProfileQuickActionsCard({
                         ? "bg-[#2A2420]"
                         : isDark
                         ? "bg-black"
-                        : "bg-white"
+                        : "bg-black"
                       : isPaper
                       ? "bg-[#8E887F]"
                       : "bg-zinc-400"
@@ -225,7 +229,7 @@ export default function ProfileQuickActionsCard({
             title="Blocking is secret: they aren't notified and Loop gives them no way to confirm it."
           >
             <span className="flex items-center gap-3 min-w-0">
-              <span className={iconClass("bg-rose-500/15 text-rose-400")}>
+              <span className={iconClass("bg-red-500/15 text-red-600")}>
                 <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>Blocked people</span>
@@ -241,7 +245,7 @@ export default function ProfileQuickActionsCard({
         ) : (
           <div className="px-4 py-2">
             <div className="flex items-center gap-3 min-h-[36px]">
-              <span className={iconClass("bg-rose-500/15 text-rose-400")}>
+              <span className={iconClass("bg-red-500/15 text-red-600")}>
                 <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>Blocked people</span>
@@ -289,7 +293,7 @@ export default function ProfileQuickActionsCard({
             className={`${rowClass} disabled:opacity-60 disabled:cursor-wait`}
           >
             <span className="flex items-center gap-3 min-w-0">
-              <span className={iconClass("bg-teal-500/15 text-teal-400")}>
+              <span className={iconClass(accentChip)}>
                 <Download size={16} strokeWidth={2.5} aria-hidden="true" />
               </span>
               <span className={labelClass}>

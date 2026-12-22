@@ -1,29 +1,20 @@
 /**
- * Fixed common-place list for ride routes.
- *
- * Derived from places the app already named before this list existed —
- * no new geography was invented:
- *  - locationFormatter.ts canonical forms and aliases (VIT-AP Campus,
- *    Airport/Gannavaram/VGA, Vijayawada & Guntur railway stations,
- *    Vijayawada Bus Stand/PNBS, Vijayawada, Guntur, Amaravati,
- *    Mangalagiri, Tenali, Hyderabad, RGIA Hyderabad Airport);
- *  - loopFeed.ts search alias groups (bza, pnbs, vitap, vja, gnt, hyd…);
- *  - HomeView popular routes (station / airport / bus stand, prefilled
- *    from "VIT-AP Campus");
- *  - TeluguGuideModal destinations (Secretariat / Velagapudi,
- *    Mangalagiri / Tadepalli, Campus Main Gate);
- *  - create/edit placeholders (Campus Gate 2, PVP Mall, Main Gate) and
- *    the expected-fares default origin ("Campus").
+ * Fixed common-place list for ride routes — exactly the 10 places the
+ * owner kept (2026-12-22): VIT-AP Campus, Vijayawada Railway Station,
+ * Vijayawada Bus Stand, Vijayawada Airport, Secretariat, Mangalagiri,
+ * Tadepalli, Vijayawada, PVP Mall, Trendset Mall. Everything else is
+ * free text ("Other — type your own"): existing rides/alerts stored
+ * with other wording keep working as plain text, they just are not
+ * offered in the picker and carry no aliases.
  *
  * `label` is the canonical string stored in loops.start_point /
- * loops.destination when a place is picked, matching the strings
- * formatLocation already produced, so existing free-text rides keep
- * working unchanged. `aliases` are search terms: searching any alias
- * finds rides stored under the label or under a legacy alias.
- * `canonicalAliases` (defaults to `aliases`) are the exact inputs
- * formatLocation rewrites to the label; it is narrower where an alias
- * is search-only — e.g. "vitap" searches VIT-AP Campus rides but still
- * formats to "VIT-AP", exactly as before.
+ * loops.destination when a place is picked. `aliases` are search
+ * terms: searching any alias finds rides stored under the label or
+ * under a legacy alias (e.g. old rides stored as plain "Airport"
+ * still match "Vijayawada Airport"). `canonicalAliases` (defaults to
+ * `aliases`) are the exact inputs formatLocation rewrites to the
+ * label; it is narrower where an alias is search-only — e.g. "vitap"
+ * searches VIT-AP Campus rides but still formats to "VIT-AP".
  */
 
 export interface CommonPlace {
@@ -42,16 +33,6 @@ export const COMMON_PLACES: readonly CommonPlace[] = [
     label: "VIT-AP Campus",
     aliases: ["vit-ap", "vitap", "vit ap", "campus"],
     canonicalAliases: ["vit ap campus", "vit campus", "campus"],
-  },
-  {
-    id: "vit-ap-main-gate",
-    label: "VIT-AP Main Gate",
-    aliases: ["main gate", "campus main gate"],
-  },
-  {
-    id: "campus-gate-2",
-    label: "Campus Gate 2",
-    aliases: ["gate 2", "vit-ap gate 2"],
   },
   {
     id: "vijayawada-railway-station",
@@ -80,33 +61,22 @@ export const COMMON_PLACES: readonly CommonPlace[] = [
     ],
   },
   {
-    id: "airport",
-    label: "Airport",
-    aliases: ["vijayawada airport", "gannavaram", "gannavaram airport", "vga", "vga airport"],
+    id: "vijayawada-airport",
+    label: "Vijayawada Airport",
+    // "airport" is the legacy stored label for this place.
+    aliases: ["airport", "gannavaram", "gannavaram airport", "vga", "vga airport"],
   },
   {
-    id: "guntur-railway-station",
-    label: "Guntur Railway Station",
-    aliases: ["gnt station", "gnt stn", "gnt railway station", "guntur station"],
+    id: "secretariat",
+    label: "Secretariat",
+    // Legacy stored label was "Secretariat, Velagapudi".
+    aliases: ["secretariat", "velagapudi", "secretariat velagapudi"],
   },
-  {
-    id: "secretariat-velagapudi",
-    label: "Secretariat, Velagapudi",
-    aliases: ["secretariat", "velagapudi"],
-  },
-  { id: "amaravati", label: "Amaravati", aliases: [] },
   { id: "mangalagiri", label: "Mangalagiri", aliases: [] },
   { id: "tadepalli", label: "Tadepalli", aliases: [] },
   { id: "vijayawada", label: "Vijayawada", aliases: ["vja"] },
-  { id: "guntur", label: "Guntur", aliases: ["gnt"] },
-  { id: "tenali", label: "Tenali", aliases: [] },
   { id: "pvp-mall", label: "PVP Mall", aliases: ["pvp"] },
-  { id: "hyderabad", label: "Hyderabad", aliases: ["hyd"] },
-  {
-    id: "rgia-hyderabad-airport",
-    label: "RGIA Hyderabad Airport",
-    aliases: ["rgia", "hyderabad airport", "hyd airport"],
-  },
+  { id: "trendset-mall", label: "Trendset Mall", aliases: ["trendset"] },
 ];
 
 /** Lowercase, punctuation to spaces, whitespace collapsed. */
@@ -190,6 +160,6 @@ export function placeMatchesQuery(
   const queryPlace = matchCommonPlace(query);
   if (storedPlace && queryPlace && storedPlace.id === queryPlace.id) return true;
   // Substring still applies across places: "Vijayawada" finds the
-  // station/bus-stand rides, "airport" finds RGIA — as server search does.
+  // station/bus-stand/airport rides, as server search does.
   return storedNorm.includes(queryNorm);
 }

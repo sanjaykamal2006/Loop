@@ -86,7 +86,7 @@ function getDestinationIcon(dest: string, vehicleType?: string | null) {
   if (lower.includes("bus") || lower.includes("pnbs") || lower.includes("stand")) {
     return <Bus size={18} strokeWidth={2.2} />;
   }
-  if (lower.includes("airport") || lower.includes("rgia") || lower.includes("vga") || lower.includes("flight")) {
+  if (lower.includes("airport") || lower.includes("vga") || lower.includes("flight")) {
     return <Plane size={18} strokeWidth={2.2} />;
   }
   if (lower.includes("station") || lower.includes("railway") || lower.includes("train") || lower.includes("bza") || lower.includes("gnt")) {
@@ -303,7 +303,7 @@ export default function ChatListView() {
               ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
               : isDark
               ? "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/15"
-              : "bg-[#881337] text-white shadow-lg shadow-[#881337]/20"
+              : "bg-[#FFC554] text-black shadow-lg shadow-[#FFC554]/20"
           } font-black text-xs uppercase tracking-wider active:scale-95 hover:brightness-105 transition-all cursor-pointer`}
         >
           Explore Campus Rides
@@ -324,7 +324,7 @@ export default function ChatListView() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search conversations..."
             className={`w-full h-9 pl-9 pr-9 rounded-[16px] ${cardBg} border ${border} text-xs font-bold outline-none ${
-              isDark ? "focus:border-[#FFC554]" : "focus:border-[#881337]"
+              isDark ? "focus:border-[#FFC554]" : "focus:border-[#8A5A00]"
             } transition-colors`}
             autoFocus
           />
@@ -389,7 +389,7 @@ export default function ChatListView() {
                 : isDark
                 ? "bg-[#121214] border border-white/10 hover:border-white/20"
                 : "bg-white border border-black/[0.08] shadow-[0_2px_10px_rgba(0,0,0,0.02)]"
-            } ${isUnread ? (isPaper ? "ring-2 ring-[#FFC554]" : isDark ? "ring-1 ring-[#FFC554]/60" : "ring-1 ring-[#881337]/60") : ""}`}
+            } ${isUnread ? (isPaper ? "ring-2 ring-[#FFC554]" : isDark ? "ring-1 ring-[#FFC554]/60" : "ring-1 ring-[#8A5A00]/60") : ""}`}
           >
             {/* Top Row: Icon + Destination + Time + Chevron */}
             <div className="flex items-center justify-between">
@@ -399,7 +399,7 @@ export default function ChatListView() {
                   className={`w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 transition-colors ${
                     isDark
                       ? "bg-[#281c08] text-[#FFC554] border border-[#FFC554]/20"
-                      : "bg-[#881337]/10 text-[#881337] border border-[#881337]/20"
+                      : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/20"
                   }`}
                 >
                   {getDestinationIcon(loop.destination, loop.vehicle_type)}
@@ -412,7 +412,7 @@ export default function ChatListView() {
                       {loop.destination}
                     </h3>
                     {isUnread && (
-                      <span className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-[#FFC554]" : "bg-[#881337]"} animate-pulse shrink-0`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"} animate-pulse shrink-0`} />
                     )}
                   </div>
                   <p className={`text-[10px] font-medium ${mutedText} mt-0.5`}>
@@ -447,7 +447,7 @@ export default function ChatListView() {
                         return (
                           <>
                             {preview.isLocation && (
-                              <MapPin size={11} className={`inline mr-1 shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`} />
+                              <MapPin size={11} className={`inline mr-1 shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`} />
                             )}
                             <span className="truncate">{preview.text}</span>
                           </>

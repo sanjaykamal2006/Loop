@@ -323,7 +323,7 @@ export function WashiTape({
 }) {
   const colorMap = {
     masking: "fill-[#F5EEDC]/80 stroke-[#8E887F]/30",
-    yellow: "fill-[#F8DC4C]/70 stroke-[#A87F0C]/30",
+    yellow: "fill-[#FFC554]/70 stroke-[#A87F0C]/30",
     coral: "fill-[#F7C08E]/75 stroke-[#D9776A]/30",
     mint: "fill-[#CFE6A8]/70 stroke-[#7FA37C]/30",
     blue: "fill-[#BCD8F0]/75 stroke-[#2C4F9E]/30",

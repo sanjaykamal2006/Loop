@@ -140,7 +140,7 @@ export default function PastLoopsView() {
         tab === value
           ? isDark
             ? "bg-[#FFC554] text-black"
-            : "bg-[#881337] text-white"
+            : "bg-[#FFC554] text-black"
           : `${cardBg} border ${border} ${mutedText}`
       }`}
     >
@@ -260,7 +260,7 @@ export default function PastLoopsView() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 ${isDark ? "bg-white/[0.04] border border-white/10" : "bg-black/[0.04] border border-black/10"}`}>
-                      <VehicleTypeIcon vehicleType={loop.vehicle_type} size={20} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} strokeWidth={2} />
+                      <VehicleTypeIcon vehicleType={loop.vehicle_type} size={20} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} strokeWidth={2} />
                     </div>
                     <div className="flex-1 min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5 text-xs font-bold opacity-60">

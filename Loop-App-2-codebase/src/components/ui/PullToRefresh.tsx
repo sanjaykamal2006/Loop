@@ -120,7 +120,7 @@ export default function PullToRefresh({
     spinnerColor = "text-[#2A2420]";
   } else if (!isDark) {
     badgeStyle = "bg-white text-zinc-900 border-black/10 shadow-lg";
-    spinnerColor = "text-[#881337]";
+    spinnerColor = "text-[#8A5A00]";
   }
 
   return (

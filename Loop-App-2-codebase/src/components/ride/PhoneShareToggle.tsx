@@ -96,7 +96,7 @@ export function PhoneShareToggle({
     <div className={`p-4 ${cardBg} border ${border} rounded-[28px] space-y-2`}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <Phone size={15} strokeWidth={2.5} className={`shrink-0 ${isDark && !isPaper ? "text-[#FFC554]" : "text-amber-600"}`} />
+          <Phone size={15} strokeWidth={2.5} className={`shrink-0 ${isDark && !isPaper ? "text-[#FFC554]" : "text-[#8A5A00]"}`} />
           <p className="text-sm font-black">Share my number</p>
         </div>
         <button

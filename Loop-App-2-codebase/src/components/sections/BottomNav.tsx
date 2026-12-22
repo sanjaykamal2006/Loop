@@ -122,7 +122,7 @@ export default function BottomNav() {
             strokeWidth={isActive ? 2.6 : 1.9}
             className={`transition-colors duration-200 ${
               isActive
-                ? isDark ? "text-[#FFC554]" : "text-[#881337]"
+                ? isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
                 : isDark ? "text-zinc-400" : "text-zinc-600"
             }`}
           />
@@ -143,7 +143,7 @@ export default function BottomNav() {
             strokeWidth={isActive ? 3 : 2.1}
             className={`transition-colors duration-200 ${
               isActive
-                ? isDark ? "text-[#FFC554]" : "text-[#881337]"
+                ? isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
                 : isDark ? "text-zinc-400" : "text-zinc-600"
             }`}
           />
@@ -158,7 +158,7 @@ export default function BottomNav() {
           strokeWidth={isActive ? 2.6 : 1.9}
           className={`transition-colors duration-200 ${
             isActive
-              ? isDark ? "text-[#FFC554]" : "text-[#881337]"
+              ? isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
               : isDark ? "text-zinc-400" : "text-zinc-600"
           }`}
         />
@@ -173,7 +173,7 @@ export default function BottomNav() {
           strokeWidth={isActive ? 2.6 : 1.9}
           className={`transition-colors duration-200 ${
             isActive
-              ? isDark ? "text-[#FFC554]" : "text-[#881337]"
+              ? isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
               : isDark ? "text-zinc-400" : "text-zinc-600"
           }`}
         />
@@ -216,10 +216,10 @@ export default function BottomNav() {
                 className={`relative px-3.5 py-1 rounded-2xl flex items-center justify-center transition-all duration-300 ${
                   isActive
                     ? isPaper
-                      ? "bg-[#F8DC4C]/40 border border-[#2A2420] shadow-[1px_1px_0px_#2A2420] animate-tab-settle"
+                      ? "bg-[#FFC554]/40 border border-[#2A2420] shadow-[1px_1px_0px_#2A2420] animate-tab-settle"
                       : isDark
                       ? "bg-[#FFC554]/15 shadow-[0_0_12px_rgba(255,197,84,0.15)] animate-tab-settle"
-                      : "bg-[#881337]/10 shadow-[0_0_12px_rgba(136,19,55,0.1)] animate-tab-settle"
+                      : "bg-[#FFC554]/10 shadow-[0_0_12px_rgba(255,197,84,0.1)] animate-tab-settle"
                     : isPaper
                     ? "hover:bg-black/5"
                     : "group-hover:bg-white/5"
@@ -232,7 +232,7 @@ export default function BottomNav() {
                   <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
                     <span
                       className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                        isPaper ? "bg-[#FFC554]" : isDark ? "bg-[#FFC554]" : "bg-[#881337]"
+                        isPaper ? "bg-[#FFC554]" : isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"
                       }`}
                     />
                     <span
@@ -241,7 +241,7 @@ export default function BottomNav() {
                           ? "bg-[#FFC554] border border-[#2A2420]"
                           : isDark
                           ? "bg-[#FFC554] border border-black shadow-[0_0_6px_#FFC554]"
-                          : "bg-[#881337] border border-white"
+                          : "bg-[#FFC554] border border-[#8A5A00]"
                       }`}
                     />
                   </span>
@@ -257,7 +257,7 @@ export default function BottomNav() {
                         ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
                         : isDark
                           ? "bg-[#FFC554] text-black border border-black"
-                          : "bg-[#881337] text-white border border-white"
+                          : "bg-[#FFC554] text-black border border-[#8A5A00]"
                     }`}
                   >
                     {waitlistOfferCount}
@@ -295,7 +295,7 @@ export default function BottomNav() {
                       ? "bg-[#FFC554] opacity-100 shadow-[0_0_4px_#FFC554]"
                       : isDark
                       ? "bg-[#FFC554] opacity-100 shadow-[0_0_6px_#FFC554]"
-                      : "bg-[#881337] opacity-100 shadow-[0_0_6px_rgba(136,19,55,0.5)]"
+                      : "bg-[#FFC554] opacity-100 shadow-[0_0_6px_rgba(255,197,84,0.5)]"
                     : "bg-transparent opacity-0"
                 }`}
               />

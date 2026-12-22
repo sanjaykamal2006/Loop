@@ -16,7 +16,7 @@ export default function ErrorPage({
   }, [error]);
 
   return (
-    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-black px-8 text-center text-white">
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-black px-8 text-center text-white loop-dark-surface">
       <p className="text-xs font-black uppercase tracking-[0.3em] text-[#FFC554]">
         Something broke
       </p>

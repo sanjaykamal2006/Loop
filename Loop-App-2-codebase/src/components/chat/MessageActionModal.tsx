@@ -75,7 +75,7 @@ export function MessageActionModal({
                 actionMenuMsg.user_id === sessionUserId
                   ? isDark
                     ? "text-[#FFC554]"
-                    : "text-[#881337]"
+                    : "text-[#8A5A00]"
                   : mutedText
               }`}
             >
@@ -107,7 +107,7 @@ export function MessageActionModal({
               >
                 <div
                   className={`w-8 h-8 rounded-xl ${
-                    isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
+                    isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#FFC554]/10 text-[#8A5A00]"
                   } flex items-center justify-center shrink-0`}
                 >
                   <Edit2 size={15} strokeWidth={2.5} />

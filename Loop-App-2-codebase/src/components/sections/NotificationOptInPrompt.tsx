@@ -107,7 +107,7 @@ export default function NotificationOptInPrompt() {
               ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]"
               : isDark
                 ? "bg-[#FFC554]/15 text-[#FFC554]"
-                : "bg-[#881337]/10 text-[#881337]"
+                : "bg-[#FFC554]/10 text-[#8A5A00]"
           }`}
         >
           <Bell size={18} strokeWidth={2} />
@@ -132,7 +132,7 @@ export default function NotificationOptInPrompt() {
                     ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
                     : isDark
                       ? "bg-[#FFC554] text-black"
-                      : "bg-[#881337] text-white"
+                      : "bg-[#FFC554] text-black"
                 }`}
               >
                 {busy ? "Turning on…" : "Turn on"}

@@ -68,17 +68,20 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     border: isPaper ? "border-[#8E887F]/40" : isDark ? "border-[#27272A]" : "border-[#DFD9CE]",
     cardBg: isPaper ? "bg-[#FBF6E9]" : isDark ? "bg-[#121212]" : "bg-[#FAF8F5]",
     mutedText: isPaper ? "text-[#6B6660]" : isDark ? "text-[#A1A1AA]" : "text-[#57534E]",
-    accentText: isPaper ? "text-[#8A6408]" : isDark ? "text-[#FFC554]" : "text-[#881337]",
-    accentBg: isPaper ? "bg-[#FFC554]" : isDark ? "bg-[#FFC554]" : "bg-[#881337]",
-    accentBgSubtle: isPaper ? "bg-[#F8DC4C]/35" : isDark ? "bg-[#FFC554]/15" : "bg-[#881337]/10",
-    accentBorder: isPaper ? "border-[#2A2420]" : isDark ? "border-[#FFC554]" : "border-[#881337]",
-    accentBorderSubtle: isPaper ? "border-[#8E887F]/50" : isDark ? "border-[#FFC554]/30" : "border-[#881337]/30",
+    // One accent everywhere (themeTokens.ts): yellow fill + black
+    // text; accent-as-text is yellow on dark, dark amber #8A5A00
+    // (>=5.1:1) on light/paper where yellow would vanish.
+    accentText: isDark ? "text-[#FFC554]" : "text-[#8A5A00]",
+    accentBg: "bg-[#FFC554]",
+    accentBgSubtle: isPaper ? "bg-[#FFC554]/25" : "bg-[#FFC554]/15",
+    accentBorder: isPaper ? "border-[#2A2420]" : isDark ? "border-[#FFC554]" : "border-[#8A5A00]",
+    accentBorderSubtle: isPaper ? "border-[#8E887F]/50" : isDark ? "border-[#FFC554]/30" : "border-[#8A5A00]/30",
     primaryBtn: isPaper
       ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
       : isDark
       ? "bg-[#FFC554] text-black"
-      : "bg-[#881337] text-white",
-    accentColor: isPaper ? "#FFC554" : isDark ? "#FFC554" : "#881337",
+      : "bg-[#FFC554] text-black",
+    accentColor: "#FFC554",
     modalBackdrop: modalBackdropClass(isDark, isPaper),
   };
 

@@ -5,7 +5,7 @@ import "@testing-library/jest-dom";
 import { AuthOtpView } from "@/components/auth/AuthOtpView";
 import { AuthResetPasswordView } from "@/components/auth/AuthResetPasswordView";
 import PrivacyPolicyView from "@/components/sections/PrivacyPolicyView";
-import { THEME_COLORS, BRAND_GOLD, BRAND_MAROON } from "@/lib/themeTokens";
+import { THEME_COLORS, BRAND_GOLD, ACCENT_TEXT_ON_LIGHT } from "@/lib/themeTokens";
 
 const otpBase = {
   title: "Check your email",
@@ -138,15 +138,17 @@ describe("PrivacyPolicyView", () => {
 });
 
 describe("themeTokens", () => {
-  it("exposes the two brand palettes with primaries matching the brand constants", () => {
+  it("one yellow accent in dark, light and paper; dark-amber text on light", () => {
     expect(THEME_COLORS.dark.primary).toBe("#FFC554");
     expect(THEME_COLORS.dark.background).toBe("#000000");
-    expect(THEME_COLORS.light.primary).toBe("#881337");
-    expect(THEME_COLORS.light.background).toBe("#FFFFFF");
+    expect(THEME_COLORS.light.primary).toBe("#FFC554");
+    expect(THEME_COLORS.paper.primary).toBe("#FFC554");
+    expect(THEME_COLORS.light.primaryText).toBe("#8A5A00");
+    expect(THEME_COLORS.paper.primaryText).toBe("#8A5A00");
+    expect(ACCENT_TEXT_ON_LIGHT).toBe("#8A5A00");
     expect(BRAND_GOLD).toBe("#FFC554");
-    expect(BRAND_MAROON).toBe("#881337");
-    // Every token is a non-empty string in both palettes.
-    for (const palette of [THEME_COLORS.dark, THEME_COLORS.light]) {
+    // Every token is a non-empty string in all palettes.
+    for (const palette of [THEME_COLORS.dark, THEME_COLORS.light, THEME_COLORS.paper]) {
       for (const value of Object.values(palette)) {
         expect(value).toMatch(/^#|rgba\(/);
       }

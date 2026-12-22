@@ -166,7 +166,7 @@ export default function CreatorModal({ isOpen, onClose }: { isOpen: boolean; onC
                 ...CREATOR_LINKS.github,
                 icon: <Github size={16} />,
                 iconClasses: `${githubIconBg} ${githubIconColor}`,
-                hoverClasses: isPaper ? "group-hover:text-[#2A2420]" : isDark ? "group-hover:text-[#FFC554]" : "group-hover:text-[#881337]",
+                hoverClasses: isPaper ? "group-hover:text-[#2A2420]" : isDark ? "group-hover:text-[#FFC554]" : "group-hover:text-[#8A5A00]",
                 mono: true,
               },
               {

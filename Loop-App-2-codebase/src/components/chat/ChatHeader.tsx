@@ -106,8 +106,8 @@ export function ChatHeader({
                     sizeClassName="w-10 h-10"
                     borderClassName="border-2 border-white/20 shadow-md"
                     priority={true}
-                    initialsClassName={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"} tracking-tight`}
-                    fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"}
+                    initialsClassName={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} tracking-tight`}
+                    fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#FFC554]/15"}
                   />
                 </button>
               );
@@ -135,7 +135,7 @@ export function ChatHeader({
               className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
                 isDark
                   ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/30 hover:bg-[#FFC554]/25"
-                  : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25 hover:bg-[#881337]/20"
+                  : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25 hover:bg-[#FFC554]/20"
               } flex items-center justify-center active:scale-95 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]`}
             >
               <MapPin size={16} strokeWidth={2.5} aria-hidden="true" className={isSharingLocation ? "animate-pulse" : ""} />
@@ -198,7 +198,7 @@ export function ChatHeader({
               aria-label="Search messages in chat"
               autoFocus
               className={`w-full h-11 pl-10 pr-11 rounded-full ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} text-base font-medium outline-none ${
-                isDark ? "focus:border-[#FFC554]" : "focus:border-[#881337]"
+                isDark ? "focus:border-[#FFC554]" : "focus:border-[#8A5A00]"
               } transition-colors [&::-webkit-search-cancel-button]:hidden`}
             />
             {searchQuery && (
@@ -217,7 +217,7 @@ export function ChatHeader({
               role="status"
               aria-live="polite"
               className={`text-[11px] font-bold shrink-0 ${
-                matchingCount > 0 ? (isDark ? "text-[#FFC554]" : "text-[#881337]") : mutedText
+                matchingCount > 0 ? (isDark ? "text-[#FFC554]" : "text-[#8A5A00]") : mutedText
               }`}
             >
               {matchingCount} {matchingCount === 1 ? "match" : "matches"}
@@ -285,7 +285,7 @@ export function ChatHeader({
                   onShareLocation();
                 }}
                 className={`min-h-11 flex-[1.4] rounded-2xl font-black text-sm flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
-                  isDark ? "bg-[#FFC554] text-black hover:bg-[#FFC554]/90" : "bg-[#881337] text-white hover:bg-[#700f2b]"
+                  isDark ? "bg-[#FFC554] text-black hover:bg-[#FFC554]/90" : "bg-[#FFC554] text-black hover:bg-[#F5B93F]"
                 }`}
               >
                 <MapPin size={15} strokeWidth={2.5} aria-hidden="true" />

@@ -92,8 +92,10 @@ describe("search term sanitizing and alias expansion", () => {
     const full = expandSearchTerms("Vijayawada Railway Station");
     expect(full).toContain("bza");
     expect(expandSearchTerms("pnbs")).toContain("Vijayawada Bus Stand");
-    expect(expandSearchTerms("gannavaram")).toContain("Airport");
+    expect(expandSearchTerms("gannavaram")).toContain("Vijayawada Airport");
+    expect(expandSearchTerms("airport")).toContain("Vijayawada Airport");
     expect(expandSearchTerms("vitap")).toContain("VIT-AP Campus");
+    // Removed places have no aliases: plain free-text search only.
     expect(expandSearchTerms("tenali")).toEqual(["tenali", "Tenali"]);
   });
 });
