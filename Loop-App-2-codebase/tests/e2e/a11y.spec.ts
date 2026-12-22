@@ -69,7 +69,7 @@ async function signIn(page: Page, theme: 'dark' | 'light' | 'paper') {
       json: { phone_number: '9876543210' } }));
   await page.route('**/rest/v1/loops*', (route) => {
     // Membership probe selects only id for rides the user created: none.
-    const json = route.request().url().includes('select=id') ? [] : [mockRide()];
+    const json = /[?&]select=id(&|$)/.test(route.request().url()) ? [] : [mockRide()];
     return route.fulfill({ status: 200, contentType: 'application/json', json });
   });
   await page.route('**/rest/v1/loop_members*', (route) => {

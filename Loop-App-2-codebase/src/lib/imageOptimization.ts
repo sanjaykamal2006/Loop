@@ -144,29 +144,60 @@ export async function compressAvatarImage(
 }
 
 /**
- * Preloads avatar images headlessly in the background into browser memory.
- * By the time the user navigates to a screen or modal, the image is already decoded.
+ * How many avatars a preload call may fetch eagerly. A feed page holds
+ * 30 creator avatars; preloading all of them downloaded 30 images (and,
+ * before batched signing, fired 30 signing requests) for cards mostly
+ * below the fold. Only the first screenful is worth warming — the rest
+ * load lazily via FastAvatar's loading="lazy" as they scroll into view,
+ * and their signed URLs come from the one batched signing request.
  */
-export function preloadAvatars(urls: (string | null | undefined)[]) {
+export const PRELOAD_AVATAR_LIMIT = 6;
+
+/**
+ * Preloads the first few avatar images headlessly, on idle, into browser
+ * memory. By the time the user navigates to a screen or modal, the image
+ * is already decoded. Duplicates and already-loaded URLs are skipped,
+ * and anything past `limit` is left to lazy loading.
+ */
+export function preloadAvatars(
+  urls: (string | null | undefined)[],
+  limit: number = PRELOAD_AVATAR_LIMIT
+) {
   if (typeof window === "undefined") return;
 
-  const validUrls = urls.filter(
-    (url): url is string =>
-      Boolean(url && url.trim()) && !url!.startsWith("blob:") && !url!.startsWith("data:")
-  );
+  const validUrls = Array.from(
+    new Set(
+      urls.filter(
+        (url): url is string =>
+          Boolean(url && url.trim()) && !url!.startsWith("blob:") && !url!.startsWith("data:")
+      )
+    )
+  ).slice(0, Math.max(0, limit));
+  if (validUrls.length === 0) return;
 
-  for (const value of validUrls) {
-    // Stored avatar values are bare paths / legacy public URLs for a
-    // private bucket: resolve to a signed URL first (cached, deduped).
-    void resolveAvatarUrl(value).then((url) => {
-      if (!url || avatarLoadedCache.has(url)) return;
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => avatarLoadedCache.add(url);
-      img.onerror = () => {
-        // Ignore preload errors silently
-      };
-      img.src = url;
-    });
+  const run = () => {
+    for (const value of validUrls) {
+      // Stored avatar values are bare paths / legacy public URLs for a
+      // private bucket: resolve to a signed URL first (cached, deduped,
+      // and batched with any FastAvatar signing in the same tick).
+      void resolveAvatarUrl(value).then((url) => {
+        if (!url || avatarLoadedCache.has(url)) return;
+        const img = new Image();
+        img.decoding = "async";
+        img.fetchPriority = "low";
+        img.onload = () => avatarLoadedCache.add(url);
+        img.onerror = () => {
+          // Ignore preload errors silently
+        };
+        img.src = url;
+      });
+    }
+  };
+
+  // Warming must never compete with first paint / the cold-open queries.
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(run, { timeout: 2000 });
+  } else {
+    window.setTimeout(run, 0);
   }
 }

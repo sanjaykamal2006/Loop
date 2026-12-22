@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
+import { LOOP_SELECT_COLUMNS } from "@/lib/loopFeed";
 import { chatReadOnlyMessage } from "@/lib/rideState";
 import {
   History,
@@ -54,11 +55,11 @@ export default function PastLoopsView() {
       if (isManualRefresh) setIsSyncing(true);
       try {
         const [createdRes, memberRes, waitlistRes] = await Promise.all([
-          supabase.from("loops").select("*").eq("creator_id", session.user.id),
-          supabase.from("loop_members").select("loop_id, loops(*)").eq("user_id", session.user.id),
+          supabase.from("loops").select(LOOP_SELECT_COLUMNS).eq("creator_id", session.user.id),
+          supabase.from("loop_members").select(`loop_id, loops(${LOOP_SELECT_COLUMNS})`).eq("user_id", session.user.id),
           supabase
             .from("ride_waitlist")
-            .select("loop_id, status, offer_expires_at, loops(*)")
+            .select(`loop_id, status, offer_expires_at, loops(${LOOP_SELECT_COLUMNS})`)
             .eq("user_id", session.user.id)
             .in("status", ["waiting", "offered"]),
         ]);

@@ -15,9 +15,16 @@ import {
   type UserNotification,
 } from "@/lib/trust";
 import { formatOfferCountdown, offerSecondsLeft } from "@/lib/waitlist";
+import { startVisibilityPolling } from "@/lib/polling";
 
-/** How often the banner re-checks for time-sensitive offers. */
-export const TRUST_BANNER_POLL_MS = 30_000;
+/**
+ * How often the banner re-checks for time-sensitive offers. Each load
+ * is 3 queries, so the old 30s cadence cost 6 queries/min/user even
+ * backgrounded. 2min + jitter (paused while hidden, refreshed on
+ * return) still surfaces a 15-minute waitlist offer with ~13 minutes
+ * to spare; push remains the fast path.
+ */
+export const TRUST_BANNER_POLL_MS = 120_000;
 
 const NOTIFICATION_COPY: Record<string, string> = {
   warning: "Loop issued you a warning. 3 warning points trigger a warning; repeated warnings may lead to a ban by the owner.",
@@ -66,20 +73,18 @@ export default function TrustBanner() {
   // Poll + refetch on return to the tab: a 15-minute waitlist offer must
   // surface in-app even if the student never leaves Home (previously the
   // banner loaded once and offers expired unseen — FRESH4 major 3).
-  useEffect(() => {
-    void load();
-    const poll = setInterval(() => void load(), TRUST_BANNER_POLL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    return () => {
-      clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-    };
-  }, [load]);
+  // Visibility-aware: zero queries while backgrounded, immediate
+  // refresh on return (the old focus listener is gone — on desktop the
+  // page stays "visible" while unfocused, so the poll already covers
+  // it, and on mobile returning fires visibilitychange).
+  useEffect(
+    () =>
+      startVisibilityPolling(() => load(), {
+        intervalMs: TRUST_BANNER_POLL_MS,
+        runImmediately: true,
+      }),
+    [load]
+  );
 
   const liveOffer = notifications.find(
     (n) =>

@@ -3,6 +3,7 @@ import {
   compressAvatarImage,
   preloadAvatars,
   avatarLoadedCache,
+  PRELOAD_AVATAR_LIMIT,
 } from "@/lib/imageOptimization";
 
 // jsdom cannot drive the real HTMLImageElement load lifecycle or canvas 2d
@@ -128,6 +129,15 @@ describe("preloadAvatars", () => {
 
     expect(FakeImage.created).toHaveLength(1);
     expect(FakeImage.created[0].src).toBe("https://supabase.co/fresh.jpg");
+  });
+
+  it("caps eager preloads at the first screenful and dedupes", async () => {
+    const urls = Array.from({ length: 30 }, (_, i) => `https://supabase.co/avatar-${i}.jpg`);
+    preloadAvatars([...urls, urls[0], urls[1]]);
+    await new Promise((r) => setTimeout(r, 0));
+    // 30 feed avatars must not become 30 eager image downloads.
+    expect(FakeImage.created).toHaveLength(PRELOAD_AVATAR_LIMIT);
+    expect(PRELOAD_AVATAR_LIMIT).toBeLessThan(30);
   });
 
   it("no-ops outside the browser", () => {

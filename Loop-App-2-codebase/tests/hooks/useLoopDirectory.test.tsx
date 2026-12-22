@@ -456,4 +456,102 @@ describe("useLoopDirectory", () => {
     expect(result.current.loopsCacheSavedAt).toBeLessThan(Date.now());
     expect(result.current.lastLoopsFetchAt).toBeNull();
   });
+
+  it("coalesces a burst of realtime ride INSERTs into one batched enrichment", async () => {
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+    mocks.from.mockClear();
+    mocks.rpc.mockClear();
+
+    const insertHandler = channelHandlers[0];
+    act(() => {
+      for (const id of ["burst-1", "burst-2", "burst-3"]) {
+        insertHandler({ new: makeLoop({ id, creator_id: `host-${id}` }) });
+      }
+      // Duplicate event for the same ride dedupes by id.
+      insertHandler({ new: makeLoop({ id: "burst-1", creator_id: "host-burst-1" }) });
+    });
+
+    // Nothing queries immediately: no select-by-id, no per-ride RPCs.
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(result.current.activeLoops).toHaveLength(0);
+
+    // One delayed flush enriches the whole burst: exactly the two
+    // display RPCs, once each, however many rides landed.
+    await waitFor(
+      () => expect(result.current.activeLoops).toHaveLength(3),
+      { timeout: 4000 }
+    );
+    expect(mocks.from).not.toHaveBeenCalled();
+    const rpcNames = mocks.rpc.mock.calls.map((c: unknown[]) => c[0]);
+    expect(rpcNames.sort()).toEqual([
+      "get_display_profiles",
+      "get_loop_member_counts",
+    ]);
+    const countsCall = mocks.rpc.mock.calls.find(
+      (c: unknown[]) => c[0] === "get_loop_member_counts"
+    )!;
+    expect(
+      (countsCall[1] as { p_loop_ids: string[] }).p_loop_ids.sort()
+    ).toEqual(["burst-1", "burst-2", "burst-3"]);
+    expect(result.current.activeLoops[0].creator?.display_name).toBe("Host");
+  });
+
+  it("a ride cancelled while its INSERT flush is pending never appears", async () => {
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+    mocks.rpc.mockClear();
+
+    act(() => {
+      channelHandlers[0]({ new: makeLoop({ id: "doomed", creator_id: "host-x" }) });
+      channelHandlers[1]({ new: { id: "doomed", status: "cancelled" } });
+    });
+
+    // Past the max flush delay (800ms + 1200ms jitter).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2300));
+    });
+    expect(result.current.activeLoops.map((l) => l.id)).not.toContain("doomed");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("drops the INSERT flush while hidden and refreshes on return", async () => {
+    const { result } = renderDirectory();
+    await waitFor(() => expect(mocks.from).toHaveBeenCalled());
+    mocks.from.mockClear();
+    mocks.rpc.mockClear();
+
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => true,
+    });
+    try {
+      act(() => {
+        channelHandlers[0]({
+          new: makeLoop({ id: "hidden-ride", creator_id: "host-y" }),
+        });
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2300));
+      });
+      // No queries for a screen nobody is looking at.
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(result.current.activeLoops).toHaveLength(0);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).hidden;
+    }
+
+    // Returning to the tab force-refreshes the feed, ride included.
+    loopsResponse = {
+      data: [makeLoop({ id: "hidden-ride", creator_id: "host-y" })],
+      error: null,
+    };
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() =>
+      expect(result.current.activeLoops.map((l) => l.id)).toContain("hidden-ride")
+    );
+  });
 });
