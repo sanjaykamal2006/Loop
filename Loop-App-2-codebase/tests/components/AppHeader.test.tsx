@@ -47,6 +47,11 @@ vi.mock("@/components/ui/NativeToast", () => ({
   },
 }));
 
+const mockDownloadMyData = vi.fn(async () => {});
+vi.mock("@/lib/exportMyData", () => ({
+  downloadMyData: () => mockDownloadMyData(),
+}));
+
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     channel: vi.fn(() => ({
@@ -153,17 +158,68 @@ describe("AppHeader Component", () => {
       "true"
     );
     fireEvent.click(screen.getByLabelText("Close settings menu"));
-    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /settings/i })).not.toBeInTheDocument();
 
     // Explicit Close button inside the menu
     fireEvent.click(screen.getByLabelText("Open settings menu"));
     fireEvent.click(screen.getByLabelText("Close settings"));
-    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /settings/i })).not.toBeInTheDocument();
 
     // Escape
     fireEvent.click(screen.getByLabelText("Open settings menu"));
-    expect(screen.getByRole("menu", { name: /settings/i })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: /settings/i })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu", { name: /settings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /settings/i })).not.toBeInTheDocument();
+  });
+
+  it("gear Settings: guide and download are the first rows, above Appearance", () => {
+    defaultContext.view = "profile";
+    render(<AppHeader />);
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    const menu = screen.getByRole("dialog", { name: /settings/i });
+    const text = menu.textContent ?? "";
+    expect(text.indexOf("How Loop works")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("How Loop works")).toBeLessThan(
+      text.indexOf("Download my data")
+    );
+    expect(text.indexOf("Download my data")).toBeLessThan(
+      text.indexOf("Appearance")
+    );
+    // Icon colours kept: guide fuchsia, download teal.
+    expect(menu.innerHTML).toContain("text-fuchsia-400");
+    expect(menu.innerHTML).toContain("text-teal-400");
+  });
+
+  it("gear Settings guide opens the guide", () => {
+    defaultContext.view = "profile";
+    render(<AppHeader />);
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /open the user guide/i })
+    );
+    expect(
+      screen.getByRole("dialog", { name: /how loop works/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /settings/i })).not.toBeInTheDocument();
+  });
+
+  it("gear Settings download asks for confirmation before anything downloads", () => {
+    defaultContext.view = "profile";
+    render(<AppHeader />);
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    fireEvent.click(screen.getByRole("button", { name: /download my data/i }));
+    expect(mockDownloadMyData).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByText("Download your data?")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mockDownloadMyData).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Open settings menu"));
+    fireEvent.click(screen.getByRole("button", { name: /download my data/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(mockDownloadMyData).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });

@@ -147,7 +147,7 @@ export const GUIDE_SECTIONS: { title: string; hook: string; points: string[] }[]
     title: "Your data and deleting",
     hook: "Your data is yours: download it or delete it.",
     points: [
-      "Profile → Download my data gives a JSON file of your own data. Keep it private.",
+      "Profile → Settings (gear icon) → Download my data gives a JSON file of your own data. Keep it private.",
       "Delete Account is in Profile. It asks you to confirm first.",
       "Some safety records (for example reports about you) can be kept in a limited form after deletion — the delete screen explains this before you confirm.",
     ],
