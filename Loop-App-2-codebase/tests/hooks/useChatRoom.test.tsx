@@ -542,12 +542,14 @@ describe("useChatRoom", () => {
     expect(localStorage.getItem("loop_messages_u1_loop-1")).toContain("init-1");
 
     // init-1 deleted on the server; the next refetch returns only init-0.
+    // The reconcile refetch is coalesced/delayed (1.2-2s), not instant.
     messagesResponse = { data: makeMsgRows(1, "init"), error: null };
     await act(async () => {
       handlers[0]({ eventType: "UPDATE", new: {}, old: {} });
     });
-    await waitFor(() =>
-      expect(result.current.messages.map((m) => m.id)).toEqual(["init-0"])
+    await waitFor(
+      () => expect(result.current.messages.map((m) => m.id)).toEqual(["init-0"]),
+      { timeout: 4000 }
     );
     expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("init-1");
   });
@@ -614,5 +616,225 @@ describe("useChatRoom", () => {
     });
     expect(result.current.messages.map((m) => m.id)).toEqual(["init-1"]);
     expect(localStorage.getItem("loop_messages_u1_loop-1")).not.toContain("init-0");
+  });
+
+  it("fallback poll only queries while realtime is disconnected", async () => {
+    // Free-plan squeeze: realtime delivers messages live, so the
+    // fallback must cost 0 queries/min while subscribed, resume
+    // within ~60s when the socket drops, and refresh immediately on
+    // disconnect / reconnect / return-to-tab.
+    let statusCb: ((status: string) => void) | null = null;
+    mocks.channel.mockImplementation(() => {
+      const ch: any = {
+        on: vi.fn().mockReturnThis(),
+        subscribe: vi.fn((cb: (status: string) => void) => {
+          statusCb = cb;
+          return ch;
+        }),
+      };
+      return ch;
+    });
+    const messageQueries = () =>
+      mocks.from.mock.calls.filter((c: unknown[]) => c[0] === "messages").length;
+
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      renderRoom();
+      await act(async () => {});
+      const baseline = messageQueries();
+      expect(baseline).toBeGreaterThan(0);
+      expect(statusCb).not.toBeNull();
+
+      // Subscribed: 10 idle minutes, zero fallback queries.
+      act(() => statusCb!("SUBSCRIBED"));
+      await act(async () => {
+        vi.advanceTimersByTime(600_000);
+      });
+      expect(messageQueries()).toBe(baseline);
+
+      // Socket drops: immediate refresh, then jittered ~60s polls.
+      act(() => statusCb!("CHANNEL_ERROR"));
+      expect(messageQueries()).toBe(baseline + 1);
+      await act(async () => {
+        vi.advanceTimersByTime(75_000); // 60s + max 15s jitter
+      });
+      expect(messageQueries()).toBe(baseline + 2);
+
+      // Reconnect: one catch-up refresh, then polling stops again.
+      act(() => statusCb!("SUBSCRIBED"));
+      expect(messageQueries()).toBe(baseline + 3);
+      await act(async () => {
+        vi.advanceTimersByTime(600_000);
+      });
+      expect(messageQueries()).toBe(baseline + 3);
+
+      // Hidden: disconnect refresh and polls are suppressed entirely;
+      // returning to the tab refreshes once, then polling resumes
+      // because the channel is still down.
+      visibility = "hidden";
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      act(() => statusCb!("CHANNEL_ERROR"));
+      await act(async () => {
+        vi.advanceTimersByTime(600_000);
+      });
+      expect(messageQueries()).toBe(baseline + 3);
+
+      visibility = "visible";
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      expect(messageQueries()).toBe(baseline + 4);
+      await act(async () => {
+        vi.advanceTimersByTime(75_000);
+      });
+      expect(messageQueries()).toBe(baseline + 5);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      vi.useRealTimers();
+    }
+  });
+
+  it("applies realtime message payloads instantly and coalesces the reconcile refetch", async () => {
+    const handlers: Array<(payload: unknown) => void> = [];
+    mocks.channel.mockImplementation(() => {
+      const ch: any = {
+        on: vi.fn((_e: string, _f: unknown, cb: (payload: unknown) => void) => {
+          handlers.push(cb);
+          return ch;
+        }),
+        subscribe: vi.fn().mockReturnThis(),
+      };
+      return ch;
+    });
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    const messageQueries = () =>
+      mocks.from.mock.calls.filter((c: unknown[]) => c[0] === "messages").length;
+    const baseline = messageQueries();
+
+    const now = Date.now();
+    const burstRows = Array.from({ length: 5 }, (_, i) => ({
+      id: `rt-${i}`,
+      loop_id: "loop-1",
+      user_id: "u2",
+      content: `live ${i}`,
+      created_at: new Date(now + i * 1000).toISOString(),
+      edited_at: null,
+      reactions: {},
+    }));
+    act(() => {
+      for (const row of burstRows) {
+        handlers[0]({ eventType: "INSERT", new: row, old: {} });
+      }
+      // Duplicate echo dedupes; an edit applies from its payload too.
+      handlers[0]({ eventType: "INSERT", new: burstRows[0], old: {} });
+      handlers[0]({
+        eventType: "UPDATE",
+        new: {
+          id: "init-0",
+          loop_id: "loop-1",
+          user_id: "u1",
+          content: "edited live",
+          created_at: result.current.messages[1].created_at,
+          edited_at: new Date(now).toISOString(),
+          reactions: {},
+        },
+        old: {},
+      });
+    });
+
+    // Painted immediately from payloads, zero queries for 7 events.
+    expect(result.current.messages.map((m) => m.id)).toEqual([
+      "init-1",
+      "init-0",
+      "rt-0",
+      "rt-1",
+      "rt-2",
+      "rt-3",
+      "rt-4",
+    ]);
+    expect(
+      result.current.messages.find((m) => m.id === "init-0")?.content
+    ).toBe("edited live");
+    // Sender name came from the loaded roster/earlier messages.
+    expect(
+      result.current.messages.find((m) => m.id === "rt-0")?.profiles
+        ?.display_name
+    ).toBe("Alex");
+    expect(messageQueries()).toBe(baseline);
+
+    // Server truth for the reconcile fetch (newest first).
+    messagesResponse = {
+      data: [
+        ...[...burstRows].reverse(),
+        {
+          id: "init-0", loop_id: "loop-1", user_id: "u1",
+          content: "edited live",
+          created_at: result.current.messages[1].created_at,
+          edited_at: new Date(now).toISOString(), reactions: {},
+          profiles: { display_name: "Sanjay", avatar_url: null },
+        },
+        {
+          id: "init-1", loop_id: "loop-1", user_id: "u2",
+          content: "msg init-1",
+          created_at: result.current.messages[0].created_at,
+          edited_at: null, reactions: {},
+          profiles: { display_name: "Alex", avatar_url: null },
+        },
+      ],
+      error: null,
+    };
+
+    // Exactly one delayed reconcile for the whole burst.
+    await waitFor(() => expect(messageQueries()).toBe(baseline + 1), {
+      timeout: 4000,
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(messageQueries()).toBe(baseline + 1);
+    expect(result.current.messages.map((m) => m.id)).toEqual([
+      "init-1",
+      "init-0",
+      "rt-0",
+      "rt-1",
+      "rt-2",
+      "rt-3",
+      "rt-4",
+    ]);
+  });
+
+  it("coalesces a burst of loop_members events into one roster refresh", async () => {
+    const handlers: Array<(payload: unknown) => void> = [];
+    mocks.channel.mockImplementation(() => {
+      const ch: any = {
+        on: vi.fn((_e: string, _f: unknown, cb: (payload: unknown) => void) => {
+          handlers.push(cb);
+          return ch;
+        }),
+        subscribe: vi.fn().mockReturnThis(),
+      };
+      return ch;
+    });
+    const { result } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    const rosterQueries = () =>
+      mocks.rpc.mock.calls.filter((c: unknown[]) => c[0] === "get_loop_roster")
+        .length;
+    const baseline = rosterQueries();
+
+    act(() => {
+      for (let i = 0; i < 4; i++) {
+        handlers[1]({ eventType: "INSERT", new: {}, old: {} });
+      }
+    });
+    expect(rosterQueries()).toBe(baseline);
+
+    await waitFor(() => expect(rosterQueries()).toBe(baseline + 1), {
+      timeout: 4000,
+    });
   });
 });

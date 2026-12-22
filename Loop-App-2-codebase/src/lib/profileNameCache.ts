@@ -1,6 +1,6 @@
 "use client";
 
-import { fetchDisplayProfiles } from "@/lib/loopDisplay";
+import { clearLoopDisplayCache, fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { logger } from "@/lib/logger";
 
 /**
@@ -32,4 +32,7 @@ export async function getProfileDisplayName(userId: string): Promise<string | nu
 
 export function clearProfileNameCache(): void {
   cache.clear();
+  // Display profiles are cached underneath fetchDisplayProfiles too;
+  // account-switch hygiene must drop both layers.
+  clearLoopDisplayCache();
 }

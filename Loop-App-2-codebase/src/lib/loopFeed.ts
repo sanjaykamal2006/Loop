@@ -6,6 +6,16 @@ import { routeLegMatches } from "@/lib/reminders";
 /** Home-feed page size. The feed previously hard-truncated at 30 rides. */
 export const LOOP_FEED_PAGE_SIZE = 30;
 
+/**
+ * The only loops columns the client renders (the Loop type). Feed,
+ * search, joined-rides and My Rides selects use this instead of "*":
+ * the table also carries category / gender_preference / start_time_type
+ * / status_changed_at, which no client code reads, and shipping them on
+ * every row of every poll is pure egress on the free plan.
+ */
+export const LOOP_SELECT_COLUMNS =
+  "id, creator_id, destination, start_point, departure_time, participants_limit, is_female_only, purpose, expires_at, created_at, status, total_fare, is_driver_offering, vehicle_type";
+
 /** A full page back means there may be another page. */
 export function feedHasMore(returnedCount: number, pageSize = LOOP_FEED_PAGE_SIZE): boolean {
   return returnedCount >= pageSize;

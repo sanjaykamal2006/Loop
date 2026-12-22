@@ -18,6 +18,15 @@ import type { Loop, LoopMember } from "@/lib/types";
  * No table-query fallbacks: an embed fallback would reintroduce the
  * sensitive fields this design removed. RPC failure degrades to
  * cached/placeholder display data.
+ *
+ * Cold open enriches twice over largely the same rides (home feed, then
+ * joined rides for Chats), and every poll/search/load-more enriches
+ * again. Results are therefore cached per id for a few seconds and
+ * in-flight requests are shared, so overlapping enrichments fetch only
+ * the ids nobody has asked for yet instead of re-running both RPCs.
+ * Display fields (name/avatar/tick) tolerate a minute of staleness;
+ * member counts get only a few seconds so a join/leave is reflected
+ * almost immediately. Failures and absent ids are never cached.
  */
 
 export interface DisplayProfile {
@@ -44,38 +53,132 @@ function uniqueIds(ids: (string | null | undefined)[]): string[] {
   return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
 }
 
+const DISPLAY_PROFILE_CACHE_TTL_MS = 60_000;
+const MEMBER_COUNT_CACHE_TTL_MS = 5_000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const displayProfileCache = new Map<string, CacheEntry<DisplayProfile>>();
+const memberCountCache = new Map<string, CacheEntry<number>>();
+const displayProfileInFlight = new Map<string, Promise<DisplayProfile | undefined>>();
+const memberCountInFlight = new Map<string, Promise<number | undefined>>();
+
+/** Test hook / account-switch hygiene: drops cached display data. */
+export function clearLoopDisplayCache(): void {
+  displayProfileCache.clear();
+  memberCountCache.clear();
+  displayProfileInFlight.clear();
+  memberCountInFlight.clear();
+}
+
+/**
+ * Per-id cached + in-flight-deduped fetch: ids already cached or being
+ * fetched by a concurrent caller cost no RPC; the rest go out in one
+ * batched RPC. Only successful rows are cached.
+ */
+async function fetchCachedById<T>(
+  ids: (string | null | undefined)[],
+  cache: Map<string, CacheEntry<T>>,
+  inFlight: Map<string, Promise<T | undefined>>,
+  ttlMs: number,
+  fetchMissing: (missing: string[]) => Promise<Map<string, T>>
+): Promise<Map<string, T>> {
+  const wanted = uniqueIds(ids);
+  const result = new Map<string, T>();
+  if (wanted.length === 0) return result;
+
+  const now = Date.now();
+  const missing: string[] = [];
+  const waiting: Array<Promise<void>> = [];
+  for (const id of wanted) {
+    const hit = cache.get(id);
+    if (hit && hit.expiresAt > now) {
+      result.set(id, hit.value);
+      continue;
+    }
+    const pending = inFlight.get(id);
+    if (pending) {
+      waiting.push(
+        pending.then((value) => {
+          if (value !== undefined) result.set(id, value);
+        })
+      );
+      continue;
+    }
+    missing.push(id);
+  }
+
+  if (missing.length > 0) {
+    const batch = fetchMissing(missing);
+    for (const id of missing) {
+      const perId = batch.then((rows) => {
+        const value = rows.get(id);
+        if (value !== undefined) {
+          cache.set(id, { value, expiresAt: Date.now() + ttlMs });
+        }
+        return value;
+      });
+      inFlight.set(id, perId);
+      waiting.push(
+        perId.then((value) => {
+          if (value !== undefined) result.set(id, value);
+        })
+      );
+      void perId.finally(() => {
+        if (inFlight.get(id) === perId) inFlight.delete(id);
+      });
+    }
+  }
+
+  await Promise.all(waiting);
+  return result;
+}
+
 export async function fetchDisplayProfiles(
   ids: (string | null | undefined)[]
 ): Promise<Map<string, DisplayProfile>> {
-  const wanted = uniqueIds(ids);
-  const result = new Map<string, DisplayProfile>();
-  if (wanted.length === 0) return result;
-
-  const { data, error } = await safeRpc("get_display_profiles", { p_ids: wanted });
-  if (!error && data) {
-    for (const row of data as DisplayProfile[]) result.set(row.id, row);
-    return result;
-  }
-  if (error) logger.warn("get_display_profiles failed:", error.message);
-  return result;
+  return fetchCachedById(
+    ids,
+    displayProfileCache,
+    displayProfileInFlight,
+    DISPLAY_PROFILE_CACHE_TTL_MS,
+    async (missing) => {
+      const rows = new Map<string, DisplayProfile>();
+      const { data, error } = await safeRpc("get_display_profiles", { p_ids: missing });
+      if (!error && data) {
+        for (const row of data as DisplayProfile[]) rows.set(row.id, row);
+      } else if (error) {
+        logger.warn("get_display_profiles failed:", error.message);
+      }
+      return rows;
+    }
+  );
 }
 
 export async function fetchLoopMemberCounts(
   loopIds: (string | null | undefined)[]
 ): Promise<Map<string, number>> {
-  const wanted = uniqueIds(loopIds);
-  const result = new Map<string, number>();
-  if (wanted.length === 0) return result;
-
-  const { data, error } = await safeRpc("get_loop_member_counts", { p_loop_ids: wanted });
-  if (!error && data) {
-    for (const row of data as { loop_id: string; member_count: number }[]) {
-      result.set(row.loop_id, row.member_count);
+  return fetchCachedById(
+    loopIds,
+    memberCountCache,
+    memberCountInFlight,
+    MEMBER_COUNT_CACHE_TTL_MS,
+    async (missing) => {
+      const rows = new Map<string, number>();
+      const { data, error } = await safeRpc("get_loop_member_counts", { p_loop_ids: missing });
+      if (!error && data) {
+        for (const row of data as { loop_id: string; member_count: number }[]) {
+          rows.set(row.loop_id, row.member_count);
+        }
+      } else if (error) {
+        logger.warn("get_loop_member_counts failed:", error.message);
+      }
+      return rows;
     }
-    return result;
-  }
-  if (error) logger.warn("get_loop_member_counts failed:", error.message);
-  return result;
+  );
 }
 
 /**

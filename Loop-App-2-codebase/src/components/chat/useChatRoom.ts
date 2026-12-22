@@ -21,9 +21,24 @@ import {
   removeMessageById,
 } from "@/lib/rideState";
 import { shareRideInvite } from "@/lib/rideLink";
+import { startVisibilityPolling } from "@/lib/polling";
+import { createCoalescedRefetch } from "@/lib/coalescedRefetch";
 
 const messageCache = new LRUCache<string, Message[]>({ maxSize: 30 });
 const PAGE_SIZE = 25;
+
+/**
+ * Chat fallback poll cadence — only ticks while the realtime channel
+ * is NOT subscribed. Realtime delivers messages/members live, so the
+ * old unconditional 25s poll (~4 queries a tick: messages + profile
+ * enrichment + roster + contacts) duplicated it at 9.6 queries/min
+ * per open chat. Now: 0/min while realtime is healthy; if the socket
+ * drops (or the free plan's 200-connection wall rejects it), a
+ * jittered 60s poll keeps chat updating within about a minute, and
+ * disconnect / reconnect / return-to-tab each refresh immediately.
+ */
+export const CHAT_FALLBACK_POLL_MS = 60_000;
+export const CHAT_FALLBACK_JITTER_MS = 15_000;
 
 interface UseChatRoomOptions {
   session: Session;
@@ -78,7 +93,6 @@ export function useChatRoom({
   const chatReadOnly = selectedLoop ? chatReadOnlyMessage(selectedLoop, nowMs) : null;
   const [avatarErrors] = useState<Record<string, boolean>>({});
 
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const currentLoopIdRef = useRef<string | null>(null);
@@ -209,6 +223,101 @@ export function useChatRoom({
     purgeMessageRef.current = purgeMessage;
   }, [purgeMessage]);
 
+  const profileRef = useRef(profile);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  // Apply a realtime INSERT/UPDATE payload directly instead of
+  // refetching the latest 25 messages + profile enrichment on every
+  // event (2 queries x every viewer x every message). The payload
+  // row is RLS-filtered and carries the same columns the select
+  // returns; sender display comes from the already-loaded roster or
+  // an earlier message by the same sender. Anything this cannot
+  // apply cleanly (unknown sender name, out-of-window row, partial
+  // payload) is fixed by the coalesced reconcile fetch the handler
+  // schedules after every burst — one delayed refetch per burst,
+  // not one per message.
+  const applyRealtimeMessage = useCallback(
+    (
+      loopId: string,
+      payload: { eventType?: string; new?: Partial<Message> | null }
+    ) => {
+      const row = payload.new;
+      if (!row?.id || row.loop_id !== loopId) return;
+      if (typeof row.content !== "string") return;
+      // Own inserts settle through the send path (optimistic row ->
+      // DB row); applying the echo too would duplicate the message
+      // until reconcile. A message sent from another device is
+      // picked up by the scheduled reconcile instead.
+      if (payload.eventType === "INSERT" && row.user_id === session.user.id) return;
+      const rowId = row.id;
+      const rowContent = row.content;
+      setMessages((prev) => {
+        const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
+        if (!sameLoop) return prev;
+        const existing = prev.find((m) => m.id === row.id);
+        if (payload.eventType === "INSERT" && existing) return prev;
+        // UPDATE for a row outside the loaded window: leave it to
+        // the reconcile fetch rather than splicing history in.
+        if (payload.eventType === "UPDATE" && !existing) return prev;
+        const rosterSender = loopMembersRef.current.find(
+          (mem) => mem.user_id === row.user_id
+        );
+        const senderProfiles =
+          existing?.profiles ??
+          (rosterSender?.profiles
+            ? {
+                display_name: rosterSender.profiles.display_name,
+                avatar_url: rosterSender.profiles.avatar_url ?? null,
+                is_student_verified:
+                  rosterSender.profiles.is_student_verified ?? null,
+              }
+            : undefined) ??
+          prev.find((m) => m.user_id === row.user_id && m.profiles)?.profiles ??
+          (row.user_id === session.user.id
+            ? {
+                display_name: profileRef.current.display_name || "You",
+                avatar_url: profileRef.current.avatar_url,
+                is_student_verified: profileRef.current.is_student_verified,
+              }
+            : { display_name: "Member" });
+        const msg: Message = {
+          ...existing,
+          id: rowId,
+          loop_id: loopId,
+          user_id: row.user_id ?? existing?.user_id ?? "",
+          content: rowContent,
+          created_at:
+            row.created_at ?? existing?.created_at ?? new Date().toISOString(),
+          edited_at: row.edited_at ?? existing?.edited_at ?? null,
+          reactions:
+            row.reactions && typeof row.reactions === "object"
+              ? row.reactions
+              : existing?.reactions ?? {},
+          profiles: senderProfiles,
+        };
+        const next = existing
+          ? prev.map((m) => (m.id === msg.id ? msg : m))
+          : [...prev, msg].sort(
+              (a, b) =>
+                a.created_at.localeCompare(b.created_at) ||
+                a.id.localeCompare(b.id)
+            );
+        persistMessages(loopId, next);
+        return next;
+      });
+      if (payload.eventType === "INSERT") {
+        requestAnimationFrame(() => scrollToBottom(false));
+      }
+    },
+    [persistMessages, scrollToBottom, session.user.id]
+  );
+  const applyRealtimeMessageRef = useRef(applyRealtimeMessage);
+  useEffect(() => {
+    applyRealtimeMessageRef.current = applyRealtimeMessage;
+  }, [applyRealtimeMessage]);
+
   const fetchMessages = useCallback(
     async (loopId: string) => {
       const gen = ++fetchGenRef.current;
@@ -310,10 +419,37 @@ export function useChatRoom({
     fetchMembersRef.current = fetchMembers;
   }, [fetchMessages, fetchMembers]);
 
-  // Realtime WebSocket subscription for instant message & member updates with relaxed 25s fallback
+  // Realtime WebSocket subscription for instant message & member
+  // updates. The fallback poll below only queries while this channel
+  // is not subscribed (see CHAT_FALLBACK_POLL_MS).
   useEffect(() => {
     if (!selectedLoop?.id) return;
     const loopId = selectedLoop.id;
+
+    let stopped = false;
+    let realtimeConnected = false;
+    let realtimeEverConnected = false;
+    const refreshChat = () => {
+      fetchMessagesRef.current(loopId);
+      fetchMembersRef.current(loopId);
+    };
+    const refreshIfVisible = () => {
+      if (!stopped && document.visibilityState === "visible") refreshChat();
+    };
+
+    // Herd control: message/member payloads are applied locally
+    // (below); these schedulers turn a burst of events into ONE
+    // delayed, jittered reconcile fetch each, instead of a refetch
+    // per event per viewer. Hidden tabs drop the run — the polling
+    // helper's return-to-tab refresh covers them.
+    const messageReconcile = createCoalescedRefetch(
+      () => fetchMessagesRef.current(loopId),
+      { delayMs: 1200, jitterMs: 800, maxWaitMs: 4000 }
+    );
+    const memberRefresh = createCoalescedRefetch(
+      () => fetchMembersRef.current(loopId),
+      { delayMs: 800, jitterMs: 800, maxWaitMs: 4000 }
+    );
 
     const channel = supabase
       .channel(`chat-room-${loopId}`)
@@ -334,8 +470,12 @@ export function useChatRoom({
           if (payload.eventType === "DELETE") {
             const deletedId = (payload.old as { id?: string } | null)?.id;
             if (deletedId) purgeMessageRef.current(loopId, deletedId);
+          } else {
+            // INSERT/UPDATE: paint from the payload now; the
+            // coalesced reconcile below verifies the burst once.
+            applyRealtimeMessageRef.current(loopId, payload);
           }
-          fetchMessagesRef.current(loopId);
+          messageReconcile.schedule();
         }
       )
       .on(
@@ -347,7 +487,9 @@ export function useChatRoom({
           filter: `loop_id=eq.${loopId}`,
         },
         () => {
-          fetchMembersRef.current(loopId);
+          // Roster refetch is 2 RPCs; a join/leave burst coalesces
+          // into one delayed refresh instead of one per event.
+          memberRefresh.schedule();
         }
       )
       .on(
@@ -375,31 +517,45 @@ export function useChatRoom({
           }
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          // A reconnect may have missed events while down, and the
+          // poll ticks stop once connected — catch up once, now.
+          // The first subscribe needs no catch-up: mount just fetched.
+          const reconnected = realtimeEverConnected && !realtimeConnected;
+          realtimeConnected = true;
+          realtimeEverConnected = true;
+          if (reconnected) refreshIfVisible();
+        } else {
+          // CHANNEL_ERROR / TIMED_OUT / CLOSED: fall back to polling,
+          // starting with an immediate refresh instead of waiting out
+          // the first interval. A channel that never connected (e.g.
+          // free-plan connection wall) skips the immediate refresh —
+          // mount just fetched — and polls from the first tick.
+          const wasConnected = realtimeConnected;
+          realtimeConnected = false;
+          if (wasConnected) refreshIfVisible();
+        }
+      });
 
-    // Fallback polling: relaxed to 25s to preserve connection limits
-    const fallbackPoll = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        fetchMessagesRef.current(loopId);
-        fetchMembersRef.current(loopId);
-      }
-    };
-
-    const intervalId = setInterval(fallbackPoll, 25000);
-    pollIntervalRef.current = intervalId;
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        fallbackPoll();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    // Fallback polling: jittered 60s, paused while hidden, and each
+    // tick is a no-op while realtime is subscribed. Returning to the
+    // tab always refreshes, connected or not — a backgrounded socket
+    // may have missed events even if it still reports SUBSCRIBED.
+    const stopPolling = startVisibilityPolling(
+      (reason) => {
+        if (reason === "poll" && realtimeConnected) return;
+        refreshChat();
+      },
+      { intervalMs: CHAT_FALLBACK_POLL_MS, jitterMs: CHAT_FALLBACK_JITTER_MS }
+    );
 
     return () => {
+      stopped = true;
+      messageReconcile.cancel();
+      memberRefresh.cancel();
+      stopPolling();
       supabase.removeChannel(channel);
-      clearInterval(intervalId);
-      pollIntervalRef.current = null;
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [selectedLoop?.id]);
 

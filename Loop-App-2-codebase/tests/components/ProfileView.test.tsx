@@ -62,10 +62,14 @@ vi.mock('@/lib/supabase', () => ({
               'https://mock.supabase.co/storage/v1/object/public/avatars/user-1-999.webp',
           },
         }),
-        createSignedUrl: vi.fn().mockResolvedValue({
-          data: { signedUrl: 'https://mock.supabase.co/storage/v1/object/sign/avatars/x?token=t' },
+        createSignedUrls: vi.fn().mockImplementation(async (paths: string[]) => ({
+          data: paths.map((path) => ({
+            path,
+            signedUrl: `https://mock.supabase.co/storage/v1/object/sign/avatars/${path}`,
+            error: null,
+          })),
           error: null,
-        }),
+        })),
         remove: (...args: any[]) => profileMocks.storageRemove(...args),
       })),
     },

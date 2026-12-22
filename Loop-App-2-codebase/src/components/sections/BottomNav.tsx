@@ -8,7 +8,17 @@ import { HandDrawnMapPin, HandDrawnPlus } from "@/components/ui/HandDrawnIcons";
 import type { View } from "@/lib/types";
 import { supabase } from "@/lib/supabase";
 import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
+import { startVisibilityPolling } from "@/lib/polling";
 import { toast } from "@/components/ui/NativeToast";
+
+/**
+ * Waitlist-offer badge re-check cadence. Was 30s (2 queries/min/user
+ * forever, even backgrounded); the offer is held 15 minutes and push +
+ * the Home banner are the fast paths, so 2min + jitter (paused while
+ * hidden, refreshed on return and on every tab switch) still surfaces
+ * it with ~13 minutes to spare at a quarter of the queries.
+ */
+export const WAITLIST_BADGE_POLL_MS = 120_000;
 
 /**
  * Which tab reads as active for each screen. Detail screens highlight
@@ -54,11 +64,13 @@ export default function BottomNav() {
         // Badge is cosmetic; the banner/push remain the reliable paths.
       }
     };
-    void check();
-    const poll = setInterval(() => void check(), 30_000);
+    const stopPolling = startVisibilityPolling(() => check(), {
+      intervalMs: WAITLIST_BADGE_POLL_MS,
+      runImmediately: true,
+    });
     return () => {
       cancelled = true;
-      clearInterval(poll);
+      stopPolling();
     };
   }, [userId, view]);
 

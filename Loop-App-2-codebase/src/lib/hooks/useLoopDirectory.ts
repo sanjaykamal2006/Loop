@@ -14,6 +14,7 @@ import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { fetchMyBlockedIds } from "@/lib/trust";
 import {
   LOOP_FEED_PAGE_SIZE,
+  LOOP_SELECT_COLUMNS,
   LOOP_SEARCH_LIMIT,
   VEHICLE_TYPE_VARIANTS,
   departureDateBounds,
@@ -28,6 +29,19 @@ import {
   type SearchLoopsResult,
 } from "@/lib/loopFeed";
 import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
+import { startVisibilityPolling } from "@/lib/polling";
+import { createCoalescedRefetch } from "@/lib/coalescedRefetch";
+
+/**
+ * Directory safety-net poll cadence. Realtime already delivers ride /
+ * membership / message changes live, so this only reconciles drift:
+ * each tick is ~6 queries (feed + 2 enrichment RPCs, 2 membership
+ * queries, unread RPC), and the old 45s cadence cost 8 queries/min for
+ * every idle user. 2min + jitter, paused while hidden, cuts that to
+ * ~2.7/min; returning to the tab still force-refreshes immediately
+ * via the visibility handler in the effect below.
+ */
+export const DIRECTORY_POLL_MS = 120_000;
 
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
@@ -175,13 +189,19 @@ export function useLoopDirectory({
     },
     [session.user.id, profileRef]
   );
+  // Latest formatter for the realtime flush, without making the
+  // subscription effect re-run when its identity changes.
+  const formatLoopRowsRef = useRef(formatLoopRows);
+  useEffect(() => {
+    formatLoopRowsRef.current = formatLoopRows;
+  }, [formatLoopRows]);
 
   const fetchLoopsPage = useCallback(
     async (offset: number, limit: number): Promise<{ loops: Loop[]; returned: number } | null> => {
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*")
+        .select(LOOP_SELECT_COLUMNS)
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("departure_time", twoHoursAgo)
         // Secondary order by id: equal departure times must not skip or
@@ -290,7 +310,7 @@ export function useLoopDirectory({
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       let request = supabase
         .from("loops")
-        .select("*")
+        .select(LOOP_SELECT_COLUMNS)
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("departure_time", twoHoursAgo);
       if (term.length >= 2) {
@@ -375,7 +395,7 @@ export function useLoopDirectory({
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("loops")
-        .select("*")
+        .select(LOOP_SELECT_COLUMNS)
         .in("id", ids)
         .in("status", ["open", "started", "active", "in_progress"])
         .gte("expires_at", sevenDaysAgo)
@@ -473,6 +493,56 @@ export function useLoopDirectory({
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let hideTimer: NodeJS.Timeout | null = null;
 
+    // Realtime INSERT herd control: a new ride used to make EVERY
+    // online client immediately run select-by-id + 2 enrichment RPCs
+    // (3 queries x all users, same instant). The INSERT payload
+    // already carries the full RLS-filtered row, so no select is
+    // needed; only creator display + member count need the RPCs.
+    // Pending rows are collected and enriched in ONE batched,
+    // jitter-delayed flush per burst (2 RPCs total, however many
+    // rides landed). Hidden tabs drop the flush — the
+    // visibilitychange refresh below covers them on return.
+    const pendingInserts = new Map<string, LoopQueryResult>();
+    const flushPendingInserts = async () => {
+      const rows = Array.from(pendingInserts.values());
+      pendingInserts.clear();
+      // A visibility/poll refresh may have beaten the flush; rows
+      // already on screen with creator display need no enrichment.
+      const fresh = rows.filter((row) => {
+        if (
+          row.status &&
+          !["open", "started", "active", "in_progress"].includes(row.status)
+        ) {
+          return false;
+        }
+        const existing = activeLoopsRef.current.find((l) => l.id === row.id);
+        return !existing?.creator;
+      });
+      if (fresh.length === 0) return;
+      // formatLoopRows re-applies blocked/female-only/expiry filters
+      // and batches both enrichment RPCs across the whole burst.
+      const formatted = await formatLoopRowsRef.current(fresh);
+      if (formatted.length === 0) return;
+      setActiveLoops((prev) => {
+        const byId = new Map(prev.map((l) => [l.id, l]));
+        for (const loop of formatted) byId.set(loop.id, loop);
+        return Array.from(byId.values()).sort(
+          (a, b) =>
+            new Date(a.departure_time || "").getTime() -
+            new Date(b.departure_time || "").getTime()
+        );
+      });
+    };
+    const insertFlush = createCoalescedRefetch(flushPendingInserts, {
+      delayMs: 800,
+      jitterMs: 1200,
+      maxWaitMs: 4000,
+      // Dropped while hidden: forget the queued rows too, or a ride
+      // cancelled while the channel was torn down could resurrect
+      // on a later flush. The visibility refresh re-fetches truth.
+      onHiddenDrop: () => pendingInserts.clear(),
+    });
+
     const subscribeChannel = () => {
       if (channel) return;
       channel = supabase
@@ -505,37 +575,31 @@ export function useLoopDirectory({
               return;
             }
 
-            const { data: loopData, error } = await supabase
-              .from("loops")
-              .select("*")
-              .eq("id", newLoopId)
-              .single();
-
-            if (!error && loopData) {
-              const [enriched] = await enrichLoopsWithDisplay([loopData as LoopQueryResult]);
-              const formatted: Loop = {
-                ...enriched,
-                creator: enriched.creator
-                  ? {
-                      display_name: enriched.creator.display_name,
-                      avatar_url: enriched.creator.avatar_url,
-                    }
-                  : enriched.creator,
-                creator_id: enriched.creator_id || "",
-                departure_time: enriched.departure_time || "",
-                created_at: enriched.created_at || "",
-                is_female_only: Boolean(enriched.is_female_only),
-                member_count: enriched.member_count || 0,
-              } as Loop;
-              setActiveLoops((prev) => {
-                const list = prev.some((l) => l.id === formatted.id)
-                  ? prev.map((l) => (l.id === formatted.id ? formatted : l))
-                  : [...prev, formatted];
-                return list.sort(
-                  (a, b) => new Date(a.departure_time || "").getTime() - new Date(b.departure_time || "").getTime()
-                );
-              });
-            }
+            // Queue the payload row for the batched enrichment flush
+            // (see pendingInserts above) instead of querying now.
+            // A row missing its departure time cannot be rendered or
+            // sorted; the next poll/visibility refresh picks it up.
+            if (!payload.new.departure_time) return;
+            // Keep only the feed columns, same as a feed select —
+            // never spread the raw payload row into state/cache.
+            const row = payload.new as LoopRow;
+            pendingInserts.set(newLoopId, {
+              id: row.id,
+              creator_id: row.creator_id,
+              destination: row.destination,
+              start_point: row.start_point,
+              departure_time: row.departure_time,
+              participants_limit: row.participants_limit,
+              is_female_only: row.is_female_only,
+              purpose: row.purpose,
+              expires_at: row.expires_at,
+              created_at: row.created_at,
+              status: row.status,
+              total_fare: row.total_fare,
+              is_driver_offering: row.is_driver_offering,
+              vehicle_type: row.vehicle_type,
+            } as LoopQueryResult);
+            insertFlush.schedule();
           }
         )
         .on(
@@ -546,6 +610,18 @@ export function useLoopDirectory({
             if (!updated?.id) return;
 
             const inactiveStatuses = ["cancelled", "completed", "ended", "expired"];
+            // A ride still waiting for its enrichment flush must not
+            // resurrect after being cancelled/edited in the window.
+            if (pendingInserts.has(updated.id)) {
+              if (updated.status && inactiveStatuses.includes(updated.status)) {
+                pendingInserts.delete(updated.id);
+              } else {
+                pendingInserts.set(updated.id, {
+                  ...pendingInserts.get(updated.id)!,
+                  ...updated,
+                } as LoopQueryResult);
+              }
+            }
             if (updated.status && inactiveStatuses.includes(updated.status)) {
               setActiveLoops((prev) => prev.filter((l) => l.id !== updated.id));
               setSelectedLoopState((prev) => {
@@ -578,6 +654,7 @@ export function useLoopDirectory({
           (payload) => {
             const deletedId = payload.old?.id;
             if (!deletedId) return;
+            pendingInserts.delete(deletedId);
             setActiveLoops((prev) => prev.filter((l) => l.id !== deletedId));
             setUserLoops((prev) => prev.filter((id) => id !== deletedId));
             setUserJoinedLoops((prev) => prev.filter((id) => id !== deletedId));
@@ -708,18 +785,24 @@ export function useLoopDirectory({
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    const intervalId = setInterval(() => {
-      if (document.visibilityState === "visible") {
+    // refreshOnVisible stays false: handleVisibilityChange above
+    // already force-refreshes (and resubscribes realtime) on return,
+    // so the poller only needs to pause while hidden and resume its
+    // jittered cadence afterwards.
+    const stopPolling = startVisibilityPolling(
+      () => {
         fetchLoops();
         fetchUserMemberships();
         reconcileUnread();
-      }
-    }, 45000);
+      },
+      { intervalMs: DIRECTORY_POLL_MS, refreshOnVisible: false }
+    );
 
     return () => {
       if (channel) supabase.removeChannel(channel);
       if (hideTimer) clearTimeout(hideTimer);
-      clearInterval(intervalId);
+      insertFlush.cancel();
+      stopPolling();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [

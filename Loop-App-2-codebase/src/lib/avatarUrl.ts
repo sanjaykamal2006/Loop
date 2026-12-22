@@ -12,6 +12,12 @@ import { logger } from "@/lib/logger";
  * Optimistic previews (blob:/data:) and any other absolute URL pass through
  * unchanged so rendering never regresses on an unrecognised value.
  *
+ * Signing is batched: every resolveAvatarUrl call made in the same tick
+ * (a feed render mounts up to 30 FastAvatars at once) coalesces into ONE
+ * createSignedUrls request instead of one createSignedUrl per creator.
+ * Signed URLs are cached in memory until shortly before expiry, so
+ * re-renders, polls and tab switches re-sign nothing.
+ *
  * Signing requires the storage SELECT policy (displayable avatars only).
  * While the bucket is still public (app deployed, migration not yet
  * applied) signing other users' avatars fails under the old own-only
@@ -104,25 +110,87 @@ function publicUrlFallback(path: string): string {
   return supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
 }
 
-async function signAvatarPath(path: string): Promise<string | null> {
-  const { data, error } = await supabase.storage
-    .from("avatars")
-    .createSignedUrl(path, AVATAR_SIGNED_URL_TTL_SECONDS);
-  if (error || !data?.signedUrl) {
-    // Bucket still public (pre-20261119) or object not displayable to the
-    // caller. The public URL works in the first case and 404s into the
-    // initials fallback in the second; either way it beats a blank avatar
-    // during the deploy window.
-    if (error) logger.warn("Avatar signing failed, using public URL fallback:", error.message);
-    return publicUrlFallback(path);
+// --- Batched signing ---------------------------------------------------
+// Resolvers waiting for the next flush, keyed by object path. A feed
+// render asks for up to 30 avatars in one commit; flushing on a
+// microtask lets all of those calls share a single storage request.
+const signQueue = new Map<string, Array<(url: string | null) => void>>();
+let signFlushScheduled = false;
+// Stay well under any storage API batch limit; a feed page is 30.
+const SIGN_BATCH_SIZE = 100;
+
+function settleSign(path: string, url: string | null, cacheTtlMs: number): void {
+  signedCache.set(path, { url, expiresAt: Date.now() + cacheTtlMs });
+  inFlight.delete(path);
+  const resolvers = signQueue.get(path) ?? [];
+  signQueue.delete(path);
+  for (const resolve of resolvers) resolve(url);
+}
+
+async function flushSignQueue(): Promise<void> {
+  signFlushScheduled = false;
+  const paths = Array.from(signQueue.keys());
+  for (let i = 0; i < paths.length; i += SIGN_BATCH_SIZE) {
+    const chunk = paths.slice(i, i + SIGN_BATCH_SIZE);
+    try {
+      const { data, error } = await supabase.storage
+        .from("avatars")
+        .createSignedUrls(chunk, AVATAR_SIGNED_URL_TTL_SECONDS);
+      if (error || !data) {
+        // Bucket still public (pre-20261119) or signing unavailable: the
+        // public URL works in the first case and 404s into the initials
+        // fallback in the second; either way it beats a blank avatar
+        // during the deploy window. Cached for the full TTL exactly as
+        // the old per-path fallback was; an img error invalidates and
+        // retries once (FastAvatar), so a bucket flip self-heals.
+        if (error) logger.warn("Avatar signing failed, using public URL fallback:", error.message);
+        for (const path of chunk) settleSign(path, publicUrlFallback(path), CACHE_TTL_MS);
+        continue;
+      }
+      const byPath = new Map<string, string | null>();
+      data.forEach((item, idx) => {
+        // Items carry their path; fall back to request order if absent.
+        const path = item.path ?? chunk[idx];
+        if (path) byPath.set(path, item.error ? null : item.signedUrl);
+      });
+      for (const path of chunk) {
+        const signed = byPath.get(path);
+        if (signed) {
+          settleSign(path, signed, CACHE_TTL_MS);
+        } else {
+          // Per-object failure (not displayable to the caller, deleted):
+          // same public-URL fallback as a whole-batch failure.
+          settleSign(path, publicUrlFallback(path), CACHE_TTL_MS);
+        }
+      }
+    } catch (err) {
+      logger.warn("Avatar URL resolution failed:", err);
+      for (const path of chunk) settleSign(path, null, FAILURE_CACHE_TTL_MS);
+    }
   }
-  return data.signedUrl;
+}
+
+function queueSign(path: string): Promise<string | null> {
+  const request = new Promise<string | null>((resolve) => {
+    const resolvers = signQueue.get(path) ?? [];
+    resolvers.push(resolve);
+    signQueue.set(path, resolvers);
+  });
+  inFlight.set(path, request);
+  if (!signFlushScheduled) {
+    signFlushScheduled = true;
+    queueMicrotask(() => {
+      void flushSignQueue();
+    });
+  }
+  return request;
 }
 
 /**
  * Resolves a stored avatar value to a renderable URL. Returns the value
  * unchanged for blob:/data:/external URLs, a cached signed URL for stored
- * paths, and null for empty values.
+ * paths, and null for empty values. Concurrent calls for different paths
+ * share one batched signing request.
  */
 export async function resolveAvatarUrl(
   value: string | null | undefined
@@ -131,31 +199,27 @@ export async function resolveAvatarUrl(
   const path = parseAvatarObjectPath(value);
   if (!path) return safeAvatarRenderUrl(value);
 
-  const now = Date.now();
   const hit = signedCache.get(path);
-  if (hit && hit.expiresAt > now) return hit.url;
+  if (hit && hit.expiresAt > Date.now()) return hit.url;
 
   const pending = inFlight.get(path);
   if (pending) return pending;
 
-  const request = signAvatarPath(path)
-    .then((url) => {
-      signedCache.set(path, {
-        url,
-        expiresAt: Date.now() + (url ? CACHE_TTL_MS : FAILURE_CACHE_TTL_MS),
-      });
-      return url;
-    })
-    .catch((err) => {
-      logger.warn("Avatar URL resolution failed:", err);
-      signedCache.set(path, { url: null, expiresAt: Date.now() + FAILURE_CACHE_TTL_MS });
-      return null;
-    })
-    .finally(() => {
-      inFlight.delete(path);
-    });
-  inFlight.set(path, request);
-  return request;
+  return queueSign(path);
+}
+
+/**
+ * Resolves many stored avatar values at once, keyed by the input value.
+ * All uncached paths go out in a single createSignedUrls request.
+ */
+export async function resolveAvatarUrls(
+  values: (string | null | undefined)[]
+): Promise<Map<string, string | null>> {
+  const unique = Array.from(
+    new Set(values.filter((v): v is string => Boolean(v && v.trim())))
+  );
+  const resolved = await Promise.all(unique.map((v) => resolveAvatarUrl(v)));
+  return new Map(unique.map((v, i) => [v, resolved[i]]));
 }
 
 /** Drops the cached signed URL for a stored value (e.g. after img error). */

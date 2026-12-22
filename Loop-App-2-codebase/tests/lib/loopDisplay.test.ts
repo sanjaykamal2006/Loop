@@ -17,6 +17,7 @@ import {
   fetchLoopMemberCounts,
   fetchLoopRoster,
   enrichLoopsWithDisplay,
+  clearLoopDisplayCache,
 } from "@/lib/loopDisplay";
 
 function tableChain(rows: unknown[]) {
@@ -29,6 +30,7 @@ function tableChain(rows: unknown[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearLoopDisplayCache();
 });
 
 describe("fetchDisplayProfiles", () => {
@@ -107,5 +109,48 @@ describe("fetchLoopRoster", () => {
     chain.eq = vi.fn(() => Promise.resolve({ data: null, error: { message: "boom" } }));
     mocks.from.mockReturnValue(chain);
     expect(await fetchLoopRoster("loop1")).toBeNull();
+  });
+});
+
+describe("display cache + in-flight dedupe (cold-open squeeze)", () => {
+  it("overlapping enrichments share RPCs; only unseen ids are fetched", async () => {
+    mocks.rpc.mockImplementation(async (name: string, args: { p_ids?: string[]; p_loop_ids?: string[] }) => {
+      if (name === "get_display_profiles") {
+        return {
+          data: (args.p_ids ?? []).map((id) => ({
+            id, display_name: id, avatar_url: null, is_student_verified: true,
+          })),
+          error: null,
+        };
+      }
+      return {
+        data: (args.p_loop_ids ?? []).map((id) => ({ loop_id: id, member_count: 2 })),
+        error: null,
+      };
+    });
+
+    // Feed enrich + joined-rides enrich racing over the same rides,
+    // as on cold open: one RPC per kind, not two.
+    const rows = [{ id: "l1", creator_id: "u1" }, { id: "l2", creator_id: "u2" }];
+    await Promise.all([enrichLoopsWithDisplay(rows), enrichLoopsWithDisplay(rows)]);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+
+    // A later enrich with one new ride fetches only that ride/creator.
+    await enrichLoopsWithDisplay([...rows, { id: "l3", creator_id: "u3" }]);
+    const profileCalls = mocks.rpc.mock.calls.filter((c) => c[0] === "get_display_profiles");
+    const countCalls = mocks.rpc.mock.calls.filter((c) => c[0] === "get_loop_member_counts");
+    expect(profileCalls.at(-1)?.[1]).toEqual({ p_ids: ["u3"] });
+    expect(countCalls.at(-1)?.[1]).toEqual({ p_loop_ids: ["l3"] });
+  });
+
+  it("does not cache RPC failures (next call retries)", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
+    expect((await fetchDisplayProfiles(["u9"])).get("u9")).toBeUndefined();
+    mocks.rpc.mockResolvedValueOnce({
+      data: [{ id: "u9", display_name: "Nine", avatar_url: null, is_student_verified: false }],
+      error: null,
+    });
+    expect((await fetchDisplayProfiles(["u9"])).get("u9")?.display_name).toBe("Nine");
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 });
