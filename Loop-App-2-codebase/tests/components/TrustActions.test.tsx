@@ -171,7 +171,7 @@ describe("RouteSelectorCard common-place picker", () => {
     expect(screen.getByPlaceholderText("Where from?")).toHaveValue("Hostel D");
   });
 
-  it("swap button in the notch between the two boxes fires onSwap", () => {
+  it("swap button in the notch of the one outer route box fires onSwap", () => {
     const onSwap = vi.fn();
     render(
       <RouteSelectorCard

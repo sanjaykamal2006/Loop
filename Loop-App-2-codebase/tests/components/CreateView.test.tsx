@@ -306,9 +306,9 @@ describe('CreateView Component', () => {
       expect(input.className).toContain('min-h-[44px]');
     }
     const swap = screen.getByRole('button', { name: /swap starting point and destination/i });
-    // Swap disc is 54px in the notch between the two route boxes.
-    expect(swap.className).toContain('w-[54px]');
-    expect(swap.className).toContain('h-[54px]');
+    // Swap disc is 52px in the notch on the one outer route box's right edge.
+    expect(swap.className).toContain('w-[52px]');
+    expect(swap.className).toContain('h-[52px]');
     expect(swap.className).toContain('min-w-[44px]');
     expect(swap.className).toContain('min-h-[44px]');
     // Date/time, seats including you and female-only are still present.
