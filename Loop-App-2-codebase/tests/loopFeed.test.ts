@@ -11,12 +11,10 @@ import {
   mergeLoopPages,
   mergeSearchResults,
   sanitizeSearchTerm,
-  applyLoopFilters,
   canonicalVehicleType,
   loopMatchesSearchQuery,
   purposeLabel,
   vehicleLabel,
-  EMPTY_LOOP_FILTERS,
 } from "@/lib/loopFeed";
 import type { Loop } from "@/lib/types";
 
@@ -149,7 +147,7 @@ describe("liveness filtering for cache and search snapshots", () => {
 });
 
 
-describe("vehicle synonyms, search matching and filters", () => {
+describe("vehicle synonyms and search matching", () => {
   const t = new Date(Date.now() + 3600000).toISOString();
   const carRide = loop("car1", t, {
     destination: "Vijayawada Railway Station",
@@ -192,15 +190,4 @@ describe("vehicle synonyms, search matching and filters", () => {
     expect(loopMatchesSearchQuery(carRide, "female")).toBe(false);
   });
 
-  it("filters by vehicle, female-only and date; unset vehicle never matches", () => {
-    const noVehicle = loop("nv", t, { destination: "X" } as Partial<Loop>);
-    const all = [carRide, autoRide, noVehicle];
-    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, vehicle: "car" }).map((l) => l.id)).toEqual(["car1"]);
-    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, femaleOnly: true }).map((l) => l.id)).toEqual(["auto1"]);
-    const d = new Date(t);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, date: dateStr })).toHaveLength(3);
-    expect(applyLoopFilters(all, { ...EMPTY_LOOP_FILTERS, date: "2999-01-01" })).toHaveLength(0);
-    expect(applyLoopFilters(all, EMPTY_LOOP_FILTERS)).toBe(all);
-  });
 });

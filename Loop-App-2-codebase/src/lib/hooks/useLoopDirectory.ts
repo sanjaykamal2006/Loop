@@ -16,16 +16,12 @@ import {
   LOOP_FEED_PAGE_SIZE,
   LOOP_SELECT_COLUMNS,
   LOOP_SEARCH_LIMIT,
-  VEHICLE_TYPE_VARIANTS,
-  departureDateBounds,
   expandSearchTerms,
   feedHasMore,
   filterCachedLoops,
-  hasActiveLoopFilters,
   mergeChatLoops,
   mergeLoopPages,
   sanitizeSearchTerm,
-  type LoopFeedFilters,
   type SearchLoopsResult,
 } from "@/lib/loopFeed";
 import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
@@ -309,13 +305,9 @@ export function useLoopDirectory({
    * "ok".
    */
   const searchLoops = useCallback(
-    async (query: string, filters?: LoopFeedFilters): Promise<SearchLoopsResult> => {
+    async (query: string): Promise<SearchLoopsResult> => {
       const term = sanitizeSearchTerm(query);
-      const filtersActive = Boolean(filters && hasActiveLoopFilters(filters));
-      // A bare filter (no query) still searches server-side: filtering
-      // only the loaded feed page made "tomorrow" falsely look empty
-      // while matching rides sat on later pages (FRESH4 major 9).
-      if (term.length < 2 && !filtersActive) return { loops: [], status: "ok" };
+      if (term.length < 2) return { loops: [], status: "ok" };
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
       let request = supabase
         .from("loops")
@@ -328,23 +320,6 @@ export function useLoopDirectory({
           .flatMap((t) => fields.map((f) => `${f}.ilike.%${t}%`))
           .join(",");
         request = request.or(orFilter);
-      }
-      if (filters?.vehicle) {
-        // Stored spellings vary (car/cab/taxi…); match them all,
-        // case-insensitively, in the query itself.
-        const vehicleOr = VEHICLE_TYPE_VARIANTS[filters.vehicle]
-          .map((v) => `vehicle_type.ilike.${v}`)
-          .join(",");
-        request = request.or(vehicleOr);
-      }
-      if (filters?.femaleOnly) {
-        request = request.eq("is_female_only", true);
-      }
-      const bounds = departureDateBounds(filters?.date);
-      if (bounds) {
-        request = request
-          .gte("departure_time", bounds.startIso)
-          .lt("departure_time", bounds.endIso);
       }
       const { data, error } = await request
         .order("departure_time", { ascending: true })

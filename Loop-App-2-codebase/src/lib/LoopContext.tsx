@@ -14,7 +14,7 @@ import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { sendLocalNotification } from "@/lib/notifications";
 import { UIProvider, useUI } from "@/lib/UIContext";
-import type { LoopFeedFilters, SearchLoopsResult } from "@/lib/loopFeed";
+import type { SearchLoopsResult } from "@/lib/loopFeed";
 import { parseAppRoute, buildAppRoute } from "@/lib/appRoute";
 import {
   resolveRideLinkTarget,
@@ -55,7 +55,7 @@ export interface LoopContextValue {
   activeLoops: Loop[];
   chatLoops: Loop[];
   fetchLoops: (force?: boolean) => Promise<void>;
-  searchLoops: (query: string, filters?: LoopFeedFilters) => Promise<SearchLoopsResult>;
+  searchLoops: (query: string) => Promise<SearchLoopsResult>;
   lastLoopsFetchAt: number | null;
   loopsFetchFailed: boolean;
   /** When the cold-start feed cache snapshot was saved (null = none/legacy). */

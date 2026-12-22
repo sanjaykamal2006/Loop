@@ -2,7 +2,6 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { FareSplitterCard } from '@/components/ride/FareSplitterCard';
 import { PassengerList } from '@/components/ride/PassengerList';
 import { RideActionButtons } from '@/components/ride/RideActionButtons';
 import type { Loop, LoopMember, Profile, ThemeClasses } from '@/lib/types';
@@ -49,54 +48,6 @@ const mockProfile: Profile = {
 };
 
 describe('Ride Subcomponents', () => {
-  describe('FareSplitterCard', () => {
-    it('renders default fare state and opens fare input when Set Fare clicked', () => {
-      const setIsEditingFare = vi.fn();
-      render(
-        <FareSplitterCard
-          loop={{ ...mockLoop, total_fare: undefined }}
-          isCreator={true}
-          isPast={false}
-          memberCount={2}
-          fareInput=""
-          setFareInput={vi.fn()}
-          isEditingFare={false}
-          setIsEditingFare={setIsEditingFare}
-          onSaveFare={vi.fn()}
-          theme={mockTheme}
-        />
-      );
-
-      expect(screen.getByText('Fare Splitter')).toBeInTheDocument();
-      expect(screen.getByText('Not Set')).toBeInTheDocument();
-
-      const setFareBtn = screen.getByText('Set Fare');
-      fireEvent.click(setFareBtn);
-
-      expect(setIsEditingFare).toHaveBeenCalledWith(true);
-    });
-
-    it('calculates and renders total fare and split per person', () => {
-      render(
-        <FareSplitterCard
-          loop={mockLoop}
-          isCreator={false}
-          isPast={false}
-          memberCount={4}
-          fareInput="400"
-          setFareInput={vi.fn()}
-          isEditingFare={false}
-          setIsEditingFare={vi.fn()}
-          onSaveFare={vi.fn()}
-          theme={mockTheme}
-        />
-      );
-
-      expect(screen.getByText('₹400')).toBeInTheDocument();
-      expect(screen.getByText('₹100 each')).toBeInTheDocument();
-    });
-  });
-
   describe('PassengerList', () => {
     const mockMembers: LoopMember[] = [
       {

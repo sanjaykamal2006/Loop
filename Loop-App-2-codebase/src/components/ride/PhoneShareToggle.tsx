@@ -125,12 +125,11 @@ export function PhoneShareToggle({
       <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
         {shared === null && !error
           ? "Loading your sharing setting…"
-          : "Only members who also share can see your number, and only from 2 hours before departure. If you don't share, you won't see other members' numbers either. This applies to this ride only. If the host moves departure earlier or changes the route, sharing resets to off for everyone and you must opt in again."}
+          : "Only members who also share see your number, from 2 hours before departure."}
       </p>
       {!hasOwnPhone && (
         <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
-          You haven&apos;t added a number in your profile yet, so there is no
-          number to show even with sharing on. Add one in Profile first.
+          Add a number in Profile first — there&apos;s none to show yet.
         </p>
       )}
       {error && (
