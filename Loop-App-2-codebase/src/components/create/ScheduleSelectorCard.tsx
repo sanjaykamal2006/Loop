@@ -96,7 +96,7 @@ export default function ScheduleSelectorCard({
       <div
         data-create-field="date"
         onClick={handleOpenDatePicker}
-        className={`relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${dateError ? "bg-red-500/[0.07]" : ""}`}
+        className={`relative p-3 sm:p-3.5 min-h-[60px] cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${dateError ? "bg-red-500/[0.07]" : ""}`}
       >
         <div className="flex items-center gap-2">
           <Calendar
@@ -169,7 +169,7 @@ export default function ScheduleSelectorCard({
       <div
         data-create-field="time"
         onClick={handleOpenTimePicker}
-        className={`relative p-3.5 sm:p-4 cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${timeError ? "bg-red-500/[0.07]" : ""}`}
+        className={`relative p-3 sm:p-3.5 min-h-[60px] cursor-pointer active:bg-black/[0.03] dark:active:bg-white/[0.04] transition-colors ${timeError ? "bg-red-500/[0.07]" : ""}`}
       >
         <div className="flex items-center gap-2">
           <Clock

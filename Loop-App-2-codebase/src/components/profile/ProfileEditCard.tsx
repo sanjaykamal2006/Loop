@@ -160,10 +160,10 @@ export default function ProfileEditCard({
           placeholder="Display Name"
           className={`w-full h-11 px-4 rounded-xl ${
             isPaper
-              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]"
+              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420]"
               : isDark
-              ? `bg-white/5 text-white border ${border} focus:border-[#FFC554]`
-              : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-[#881337]`
+              ? `bg-white/5 text-white border ${border} focus:border-white/40`
+              : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-zinc-400`
           } text-xs sm:text-[13px] font-bold outline-none`}
         />
       </div>
@@ -196,10 +196,10 @@ export default function ProfileEditCard({
               : ""
           } ${
             isPaper
-              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]"
+              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420]"
               : isDark
-              ? `bg-white/5 border ${border} focus:border-[#FFC554]`
-              : `bg-black/5 border ${border} focus:border-[#881337]`
+              ? `bg-white/5 border ${border} focus:border-white/40`
+              : `bg-black/5 border ${border} focus:border-zinc-400`
           } text-xs sm:text-[13px] font-bold outline-none`}
         />
       </div>
@@ -235,10 +235,10 @@ export default function ProfileEditCard({
             placeholder="9876543210"
             className={`flex-1 h-11 px-4 rounded-xl ${
               isPaper
-                ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]"
+                ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420]"
                 : isDark
-                ? `bg-white/5 text-white border ${border} focus:border-[#FFC554]`
-                : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-[#881337]`
+                ? `bg-white/5 text-white border ${border} focus:border-white/40`
+                : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-zinc-400`
             } text-xs sm:text-[13px] font-bold outline-none`}
           />
         </div>
@@ -253,10 +253,10 @@ export default function ProfileEditCard({
           rows={2}
           className={`w-full p-3.5 rounded-xl ${
             isPaper
-              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]"
+              ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420]"
               : isDark
-              ? `bg-white/5 text-white border ${border} focus:border-[#FFC554]`
-              : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-[#881337]`
+              ? `bg-white/5 text-white border ${border} focus:border-white/40`
+              : `bg-black/[0.04] text-zinc-900 border ${border} focus:border-zinc-400`
           } text-xs sm:text-[13px] font-medium outline-none resize-none`}
         />
       </div>

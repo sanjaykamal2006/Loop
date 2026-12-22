@@ -18,7 +18,14 @@ export default function GenderModal() {
 
   const [name, setName] = useState(profile.display_name || "");
   const [regNo, setRegNo] = useState(profile.reg_no || "");
-  const [gender, setGender] = useState<"male" | "female" | "unspecified" | null>((profile.gender as "male" | "female" | "unspecified") || null);
+  // Male/Female are the only choices offered. A legacy "unspecified"
+  // ("prefer not to say") value is kept in state so saving never forces
+  // those users to pick a new gender or rewrites their stored value.
+  const [gender, setGender] = useState<"male" | "female" | "unspecified" | null>(
+    profile.gender === "male" || profile.gender === "female" || profile.gender === "unspecified"
+      ? profile.gender
+      : null
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Backing out must always be possible: closing drops the pending
   // create/join instead of trapping the user in the dialog. They can
@@ -36,7 +43,11 @@ export default function GenderModal() {
   useEffect(() => {
     setName(profile.display_name || "");
     setRegNo(profile.reg_no || "");
-    setGender((profile.gender as "male" | "female" | "unspecified") || null);
+    setGender(
+      profile.gender === "male" || profile.gender === "female" || profile.gender === "unspecified"
+        ? profile.gender
+        : null
+    );
   }, [profile, showGenderSelect]);
 
   if (!showGenderSelect) return null;
@@ -53,7 +64,7 @@ export default function GenderModal() {
       display_name: name.trim(),
     };
     if (regNo.trim()) updates.reg_no = regNo.trim();
-    if (gender) updates.gender = gender;
+    if (gender && gender !== "unspecified") updates.gender = gender;
     const success = await updateProfile(updates);
     setIsSubmitting(false);
 
@@ -118,7 +129,7 @@ export default function GenderModal() {
               className={`w-full h-11 ${cardBg} ${
                 isPaper ? "border-2 border-[#2A2420] text-[#2A2420]" : `border ${border}`
               } rounded-[18px] px-4 text-xs font-bold outline-none ${
-                isPaper ? "focus:border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]" : isDark ? "focus:border-[#FFC554]" : "focus:border-[#881337]"
+                isPaper ? "focus:border-[#2A2420]" : isDark ? "focus:border-white/40" : "focus:border-zinc-400"
               } transition-colors placeholder:opacity-40`}
             />
           </div>
@@ -135,7 +146,7 @@ export default function GenderModal() {
               className={`w-full h-11 ${cardBg} ${
                 isPaper ? "border-2 border-[#2A2420] text-[#2A2420]" : `border ${border}`
               } rounded-[18px] px-4 text-xs font-bold outline-none ${
-                isPaper ? "focus:border-[#2A2420] focus:ring-1 focus:ring-[#FFC554]" : isDark ? "focus:border-[#FFC554]" : "focus:border-[#881337]"
+                isPaper ? "focus:border-[#2A2420]" : isDark ? "focus:border-white/40" : "focus:border-zinc-400"
               } transition-colors placeholder:opacity-40 ${profile.reg_no?.trim() ? "opacity-60 cursor-not-allowed" : ""}`}
             />
             <p className={`text-[10px] font-medium ${mutedText}`}>
@@ -152,6 +163,8 @@ export default function GenderModal() {
               {["male", "female"].map((g) => (
                 <button
                   key={g}
+                  type="button"
+                  aria-pressed={gender === g}
                   onClick={() => setGender(g as "male" | "female")}
                   className={`w-full h-12 rounded-[20px] border font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer ${
                     gender === g
@@ -170,23 +183,12 @@ export default function GenderModal() {
                 </button>
               ))}
             </div>
-            <button
-              onClick={() => setGender("unspecified")}
-              className={`w-full h-12 mt-2 rounded-[20px] border font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer ${
-                gender === "unspecified"
-                  ? isPaper
-                    ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-                    : isDark
-                    ? "bg-[#FFC554] border-[#FFC554] text-black shadow-md"
-                    : "bg-[#881337] border-[#881337] text-white shadow-md"
-                  : isPaper
-                  ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
-                  : `${border} ${cardBg} ${mutedText}`
-              }`}
-            >
-              <div className="w-2 h-2 rounded-full bg-gray-400" />
-              <span>Prefer not to say</span>
-            </button>
+            {gender === "unspecified" && (
+              <p className={`text-[10px] text-center font-medium pt-1.5 leading-normal ${mutedText}`}>
+                You previously chose &quot;prefer not to say&quot;. Keep it by
+                just saving, or pick Male/Female above.
+              </p>
+            )}
             {gender === "female" && (
               <p className="text-[10px] text-center text-pink-400 font-medium pt-1.5 leading-normal animate-fade-in">
                 Gender is self-reported, editable in Profile (locked during an active female-only ride), shown to co-riders only in the last 2 days before a ride, and not verified by Loop.

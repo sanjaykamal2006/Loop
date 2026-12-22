@@ -53,13 +53,13 @@ export function ChatComposer({
           disabled={Boolean(readOnlyReason)}
           aria-label={readOnlyReason ? "Message input disabled: chat is read-only" : "Message"}
           placeholder={readOnlyReason ? "Chat is read-only" : "Message..."}
-          className="flex-1 min-w-0 min-h-11 bg-transparent px-4 text-base font-medium outline-none border-none ring-0 disabled:cursor-not-allowed"
+          className="flex-1 min-w-0 min-h-11 bg-transparent px-4 text-base font-medium outline-none border-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 disabled:cursor-not-allowed"
         />
         <button
           type="submit"
           aria-label="Send message"
           disabled={!canSend}
-          className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
+          className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
             canSend
               ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"} active:scale-90 cursor-pointer shadow-sm`
               : `${

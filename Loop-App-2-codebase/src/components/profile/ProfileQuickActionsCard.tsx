@@ -1,9 +1,18 @@
 "use client";
 
 import React, { useState } from "react";
-import { History, ShieldCheck, Bell, ChevronRight, Download } from "lucide-react";
+import {
+  History,
+  ShieldCheck,
+  Bell,
+  ChevronRight,
+  Download,
+  UserX,
+} from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import type { AppTheme } from "@/lib/types";
+import type { BlockedPerson } from "@/lib/trust";
+import FastAvatar from "@/components/ui/FastAvatar";
 import ExpectedFaresModal from "@/components/sections/ExpectedFaresModal";
 
 interface ProfileQuickActionsCardProps {
@@ -14,15 +23,28 @@ interface ProfileQuickActionsCardProps {
   onTestAlert: (e: React.MouseEvent) => Promise<void>;
   onExportData?: () => Promise<void>;
   exportBusy?: boolean;
+  /** Blocked people live in this settings card now (no separate card).
+   *  Names come via get_my_blocked_people; blocking is secret — the
+   *  other person is not notified and cannot confirm it. */
+  blockedPeople?: BlockedPerson[];
+  onUnblock?: (person: BlockedPerson) => void;
+  unblockBusyId?: string | null;
   toggleTheme?: () => void;
   setTheme?: (theme: AppTheme) => void;
   activeTheme?: AppTheme;
   cardBg: string;
   border: string;
+  mutedText?: string;
   isDark: boolean;
   isPaper?: boolean;
 }
 
+/**
+ * One compact settings card: nav rows (My Rides / Trusted Drivers /
+ * Expected Fares), Notifications, Blocked people and Download my data.
+ * Single-line rows only — no description clutter; the honest detail
+ * lives in aria-labels/titles and in the export file itself.
+ */
 export default function ProfileQuickActionsCard({
   onNavigate,
   notifEnabled,
@@ -31,207 +53,254 @@ export default function ProfileQuickActionsCard({
   onTestAlert,
   onExportData,
   exportBusy = false,
+  blockedPeople = [],
+  onUnblock,
+  unblockBusyId = null,
   cardBg,
   border,
+  mutedText = "",
   isDark,
   isPaper = false,
 }: ProfileQuickActionsCardProps) {
-  // Expected fares get a visible entry point here (previously only a small
-  // pill inside Trusted Drivers, where nobody found them).
   const [showFares, setShowFares] = useState(false);
+
+  const labelClass = `text-[13px] font-bold truncate ${
+    isPaper ? "text-[#2A2420]" : isDark ? "text-white" : "text-zinc-900"
+  }`;
+  const rowClass =
+    "w-full min-h-[48px] px-4 py-2 flex items-center justify-between gap-3 hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer";
+  const iconClass = (tint: string) =>
+    `w-8 h-8 rounded-lg ${tint} flex items-center justify-center shrink-0`;
+
   return (
     <>
-    <div
-      className={`${cardBg} ${
-        isPaper
-          ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-          : `border ${border} shadow-sm`
-      } rounded-[24px] overflow-hidden divide-y ${
-        isPaper
-          ? "divide-[#2A2420]/15"
-          : isDark
-          ? "divide-white/5"
-          : "divide-black/5"
-      }`}
-    >
-      {/* My Rides */}
-      <button
-        onClick={() => onNavigate("past-loops")}
-        className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer"
+      <section
+        aria-label="Profile settings"
+        className={`${cardBg} ${
+          isPaper
+            ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+            : `border ${border} shadow-sm`
+        } rounded-[24px] overflow-hidden divide-y ${
+          isPaper
+            ? "divide-[#2A2420]/15"
+            : isDark
+            ? "divide-white/5"
+            : "divide-black/5"
+        }`}
       >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-purple-500/15 flex items-center justify-center text-purple-400 shrink-0">
-            <History size={18} strokeWidth={2.5} />
-          </div>
-          <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-            My Rides
-          </span>
-        </div>
-        <ChevronRight size={16} className="opacity-40" />
-      </button>
-
-      {/* Trusted Drivers */}
-      <button
-        onClick={() => {
-          triggerHaptic(10);
-          onNavigate("trusted-vehicles");
-        }}
-        className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-500/15 flex items-center justify-center text-blue-400 shrink-0">
-            <ShieldCheck size={18} strokeWidth={2.5} />
-          </div>
-          <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-            Trusted Drivers
-          </span>
-        </div>
-        <ChevronRight size={16} className="opacity-40" />
-      </button>
-
-      {/* Expected Fares */}
-      <button
-        onClick={() => {
-          triggerHaptic(10);
-          setShowFares(true);
-        }}
-        aria-label="Open expected campus fares"
-        className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer"
-      >
-        <div className="flex items-center gap-3">
-          <div aria-hidden="true" className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-500 shrink-0 text-base font-black">
-            ₹
-          </div>
-          <span className="flex flex-col">
-            <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-              Expected Fares
+        {/* My Rides */}
+        <button type="button" onClick={() => onNavigate("past-loops")} className={rowClass}>
+          <span className="flex items-center gap-3 min-w-0">
+            <span className={iconClass("bg-purple-500/15 text-purple-400")}>
+              <History size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
-            <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              What Loop members usually pay for campus routes
-            </span>
+            <span className={labelClass}>My Rides</span>
           </span>
-        </div>
-        <ChevronRight size={16} className="opacity-40" />
-      </button>
+          <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
+        </button>
 
-      {/* Download my data: server-verified JSON export of own rows only.
-          Scope copy must stay honest about what is excluded. */}
-      {onExportData && (
+        {/* Trusted Drivers */}
         <button
           type="button"
-          onClick={onExportData}
-          disabled={exportBusy}
-          aria-busy={exportBusy}
-          className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between hover:bg-white/5 active:bg-white/10 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+          onClick={() => {
+            triggerHaptic(10);
+            onNavigate("trusted-vehicles");
+          }}
+          className={rowClass}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-500/15 flex items-center justify-center text-teal-400 shrink-0">
-              <Download size={18} strokeWidth={2.5} />
-            </div>
-            <span className="flex flex-col min-w-0">
-              <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-                {exportBusy ? "Preparing download…" : "Download my data"}
-              </span>
-              <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-                JSON of your own data: profile, phone, emergency contacts, rides
-                you hosted, memberships of rides you joined, messages you
-                sent, driver entries/votes, fare entries, route alerts,
-                rider reports you filed, people you blocked, your warning
-                points/warnings/notifications/sanctions, waiting-list
-                entries and ride participation.
-                Other people&apos;s data, reactions and push-notification
-                keys are not included; the file lists exactly what is in
-                and out.
-              </span>
+          <span className="flex items-center gap-3 min-w-0">
+            <span className={iconClass("bg-blue-500/15 text-blue-400")}>
+              <ShieldCheck size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
-          </div>
-          <ChevronRight size={16} className="opacity-40 shrink-0" />
+            <span className={labelClass}>Trusted Drivers</span>
+          </span>
+          <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
         </button>
-      )}
 
-      {/* Notifications: ride pushes (join, cancel, update, generic
-          chat ping, departure reminders, route-alert matches) plus
-          trust/waitlist pushes (warning, report outcome, seat offer)
-          share this one toggle. All best-effort; reminders only when
-          Loop's reminder scheduler is configured/running. */}
-      <div className="w-full px-4.5 py-3.5 sm:py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div
-            className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${
-              notifEnabled ? "bg-emerald-500/15 text-emerald-400" : "bg-white/10 text-zinc-400"
-            } flex items-center justify-center transition-colors shrink-0`}
-          >
-            <Bell size={18} strokeWidth={2.5} />
-          </div>
-          <span className="flex flex-col">
-            <span className={`text-[13px] sm:text-sm font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>
-              Notifications
+        {/* Expected Fares */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            setShowFares(true);
+          }}
+          aria-label="Open expected campus fares"
+          className={rowClass}
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <span
+              aria-hidden="true"
+              className={iconClass("bg-amber-500/15 text-amber-500 text-sm font-black")}
+            >
+              ₹
             </span>
-            <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              Best-effort pushes: someone joins your ride, the host cancels or updates your ride, generic chat pings (no message text), departure reminders about 1 hour and 15 minutes before (only if Loop's reminder scheduler is running), route-alert matches, waiting-list seat offers, warnings and report outcomes
+            <span className={labelClass}>Expected Fares</span>
+          </span>
+          <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
+        </button>
+
+        {/* Notifications: one toggle for all best-effort pushes (join,
+            cancel, update, generic chat ping, departure reminders,
+            route-alert matches, waiting-list offers, warnings, report
+            outcomes). Detail stays in the switch's aria-label. */}
+        <div className="w-full min-h-[52px] px-4 py-1.5 flex items-center justify-between gap-3">
+          <span className="flex items-center gap-3 min-w-0">
+            <span
+              className={iconClass(
+                notifEnabled
+                  ? "bg-emerald-500/15 text-emerald-400"
+                  : "bg-white/10 text-zinc-400"
+              )}
+            >
+              <Bell size={16} strokeWidth={2.5} aria-hidden="true" />
             </span>
+            <span className={labelClass}>Notifications</span>
+          </span>
+          <span className="flex items-center gap-1.5 shrink-0">
+            {notifEnabled && (
+              <button
+                type="button"
+                onClick={onTestAlert}
+                aria-label="Send a test notification"
+                className={`px-2.5 min-h-[44px] text-[10px] font-black uppercase tracking-wider rounded-full border active:scale-95 transition-all cursor-pointer ${
+                  isPaper
+                    ? "bg-[#FFC554] text-[#2A2420] border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+                    : isDark
+                    ? "bg-white/10 text-[#FFC554] border-white/15"
+                    : "bg-black/5 text-[#881337] border-black/10"
+                }`}
+              >
+                Test
+              </button>
+            )}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifEnabled}
+              aria-label="Enable notifications: join alerts, ride-cancel and ride-update alerts, generic chat pings, best-effort departure reminders, route-alert matches, waiting-list seat offers, warnings and report outcomes"
+              aria-busy={notifBusy}
+              disabled={notifBusy}
+              onClick={onToggleNotifications}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            >
+              <span
+                aria-hidden="true"
+                className={`w-11 h-6.5 rounded-full p-0.5 transition-colors ease-in-out flex items-center ${
+                  notifEnabled
+                    ? isPaper
+                      ? "bg-[#FFC554] border border-[#2A2420] justify-end"
+                      : isDark
+                      ? "bg-[#FFC554] justify-end"
+                      : "bg-[#881337] justify-end"
+                    : isPaper
+                    ? "bg-[#EFE8D8] border border-[#2A2420]/30 justify-start"
+                    : isDark
+                    ? "bg-white/15 justify-start"
+                    : "bg-black/15 justify-start"
+                }`}
+              >
+                <span
+                  className={`w-5.5 h-5.5 rounded-full shadow-sm ${
+                    notifEnabled
+                      ? isPaper
+                        ? "bg-[#2A2420]"
+                        : isDark
+                        ? "bg-black"
+                        : "bg-white"
+                      : isPaper
+                      ? "bg-[#8E887F]"
+                      : "bg-zinc-400"
+                  }`}
+                />
+              </span>
+            </button>
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {notifEnabled && (
-            <button
-              type="button"
-              onClick={onTestAlert}
-              className={`px-3 min-h-[44px] min-w-[44px] text-[10px] font-black uppercase tracking-wider rounded-full border active:scale-95 transition-all ${
-                isPaper
-                  ? "bg-[#FFC554] text-[#2A2420] border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
-                  : isDark
-                  ? "bg-white/10 text-[#FFC554] border-white/15"
-                  : "bg-black/5 text-[#881337] border-black/10"
-              }`}
-            >
-              Test local
-            </button>
-          )}
+        {/* Blocked people, inside settings. Empty state is one line;
+            the secret-blocking note stays available to assistive tech. */}
+        {blockedPeople.length === 0 ? (
+          <div
+            className="w-full min-h-[48px] px-4 py-2 flex items-center justify-between gap-3"
+            title="Blocking is secret: they aren't notified and Loop gives them no way to confirm it."
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className={iconClass("bg-rose-500/15 text-rose-400")}>
+                <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+              <span className={labelClass}>Blocked people</span>
+            </span>
+            <span className={`text-xs font-medium shrink-0 ${mutedText}`}>
+              None
+              <span className="sr-only">
+                . You haven&apos;t blocked anyone. Blocking is secret: they
+                aren&apos;t notified and Loop gives them no way to confirm it.
+              </span>
+            </span>
+          </div>
+        ) : (
+          <div className="px-4 py-2">
+            <div className="flex items-center gap-3 min-h-[36px]">
+              <span className={iconClass("bg-rose-500/15 text-rose-400")}>
+                <UserX size={16} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+              <span className={labelClass}>Blocked people</span>
+            </div>
+            {blockedPeople.map((person) => (
+              <div
+                key={person.user_id}
+                className="flex items-center justify-between gap-3 min-h-[48px] pl-11"
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <FastAvatar
+                    src={person.avatar_url || undefined}
+                    name={person.display_name || "Member"}
+                    sizeClassName="w-8 h-8"
+                    initialsClassName="text-xs font-black"
+                  />
+                  <span className="text-sm font-bold truncate">
+                    {person.display_name || "Member"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={unblockBusyId === person.user_id}
+                  onClick={() => onUnblock?.(person)}
+                  aria-label={`Unblock ${person.display_name || "member"}`}
+                  className={`min-h-[44px] px-3 rounded-full border ${border} text-[11px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0`}
+                >
+                  {unblockBusyId === person.user_id ? "Unblocking…" : "Unblock"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Download my data: server-verified JSON export of own rows
+            only. Scope detail is in the aria-label and the file lists
+            exactly what is in and out. */}
+        {onExportData && (
           <button
             type="button"
-            role="switch"
-            aria-checked={notifEnabled}
-            aria-label="Enable notifications: join alerts, ride-cancel and ride-update alerts, generic chat pings, best-effort departure reminders, route-alert matches, waiting-list seat offers, warnings and report outcomes"
-            aria-busy={notifBusy}
-            disabled={notifBusy}
-            onClick={onToggleNotifications}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            onClick={onExportData}
+            disabled={exportBusy}
+            aria-busy={exportBusy}
+            aria-label="Download my data: JSON of your own data — profile, phone, emergency contacts, rides you hosted, memberships, messages you sent, driver and fare entries, route alerts, reports you filed, people you blocked, warnings and waiting-list entries. Other people's data, reactions and push-notification keys are not included."
+            className={`${rowClass} disabled:opacity-60 disabled:cursor-wait`}
           >
-            <span
-              aria-hidden="true"
-              className={`w-11 h-6.5 rounded-full p-0.5 transition-colors ease-in-out flex items-center ${
-                notifEnabled
-                  ? isPaper
-                    ? "bg-[#FFC554] border border-[#2A2420] justify-end"
-                    : isDark
-                    ? "bg-[#FFC554] justify-end"
-                    : "bg-[#881337] justify-end"
-                  : isPaper
-                  ? "bg-[#EFE8D8] border border-[#2A2420]/30 justify-start"
-                  : isDark
-                  ? "bg-white/15 justify-start"
-                  : "bg-black/15 justify-start"
-              }`}
-            >
-              <span
-                className={`w-5.5 h-5.5 rounded-full shadow-sm ${
-                  notifEnabled
-                    ? isPaper
-                      ? "bg-[#2A2420]"
-                      : isDark ? "bg-black" : "bg-white"
-                    : isPaper
-                    ? "bg-[#8E887F]"
-                    : "bg-zinc-400"
-                }`}
-              />
+            <span className="flex items-center gap-3 min-w-0">
+              <span className={iconClass("bg-teal-500/15 text-teal-400")}>
+                <Download size={16} strokeWidth={2.5} aria-hidden="true" />
+              </span>
+              <span className={labelClass}>
+                {exportBusy ? "Preparing download…" : "Download my data"}
+              </span>
             </span>
+            <ChevronRight size={15} className="opacity-40 shrink-0" aria-hidden="true" />
           </button>
-        </div>
-      </div>
-    </div>
-    <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
+        )}
+      </section>
+      <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
     </>
   );
 }

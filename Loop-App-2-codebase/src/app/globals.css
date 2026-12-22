@@ -254,12 +254,58 @@ input:-webkit-autofill:active {
    ACCESSIBILITY
    ========================================================= */
 
-/* Visible keyboard focus for every interactive control, without changing the
-   look for pointer/touch users. */
+/* Subtle, neutral focus indicator (never the yellow accent), per theme.
+   Dark is the default (auth screens render before a theme class lands).
+   These rules are unlayered, so they win over Tailwind's layered
+   focus:/focus-visible: utilities — including the yellow
+   focus:border-[#FFC554] / focus-visible:outline-[#FFC554] /
+   focus-within:ring-[#FFC554] classes still present in components —
+   without having to touch every component. */
+:root,
+html.theme-dark {
+  --loop-focus: rgb(255 255 255 / 0.65);
+  --loop-focus-soft: rgb(255 255 255 / 0.22);
+}
+html.theme-light {
+  --loop-focus: rgb(28 25 23 / 0.6);
+  --loop-focus-soft: rgb(28 25 23 / 0.18);
+}
+html.theme-paper {
+  --loop-focus: rgb(42 36 32 / 0.75);
+  --loop-focus-soft: rgb(42 36 32 / 0.2);
+}
+
+/* Visible keyboard focus for buttons/links/controls, without changing
+   the look for pointer/touch users. */
 :focus-visible {
-  outline: 2px solid #ffc554;
+  outline: 2px solid var(--loop-focus);
   outline-offset: 2px;
-  border-radius: 2px;
+  /* Neutralise any yellow focus ring utility on the same element. */
+  --tw-ring-color: var(--loop-focus-soft);
+}
+
+/* Text entry (inputs, chat composer, search): browsers match
+   :focus-visible while typing, so the old 2px yellow offset outline
+   read as a thick yellow bar. Use a quiet 1px neutral line instead —
+   still clearly visible against every theme — and neutralise the
+   yellow focus border/ring utilities. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
+textarea:focus,
+select:focus {
+  outline: 1px solid var(--loop-focus);
+  outline-offset: 0;
+  border-color: var(--loop-focus);
+  box-shadow: none;
+}
+
+/* Containers that wrap a text field (home search bar, chat composer):
+   their focus-within yellow border/ring becomes the same neutral line.
+   Direct-parent only, so ancestor cards don't light up. */
+:has(> input:focus),
+:has(> textarea:focus),
+:has(> select:focus) {
+  border-color: var(--loop-focus);
+  --tw-ring-color: var(--loop-focus-soft);
 }
 
 /* Respect users who ask for less motion. */

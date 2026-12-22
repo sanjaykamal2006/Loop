@@ -6,6 +6,7 @@ import AppHeader from "@/components/sections/AppHeader";
 const mockSetView = vi.fn();
 const mockFetchLoops = vi.fn();
 const mockFetchUserMemberships = vi.fn();
+const mockTriggerSos = vi.fn();
 
 const defaultContext = {
   view: "home",
@@ -31,6 +32,7 @@ const defaultContext = {
   setShowBuyCoffeeModal: vi.fn(),
   toggleMessageSearch: vi.fn(),
   toggleChatSearch: vi.fn(),
+  triggerSos: mockTriggerSos,
 };
 
 vi.mock("@/lib/LoopContext", () => ({
@@ -69,6 +71,35 @@ describe("AppHeader Component", () => {
 
     const refreshBtn = screen.getByLabelText("Refresh rides");
     expect(refreshBtn).toBeInTheDocument();
+  });
+
+  it("home header has small route-alerts and SOS icons near refresh; SOS triggers, bell toggles panel", () => {
+    const onToggle = vi.fn();
+    window.addEventListener("loop:toggle-route-alerts", onToggle);
+    render(<AppHeader />);
+
+    const sos = screen.getByTestId("header-sos-btn");
+    expect(sos).toHaveAttribute("aria-label", "Emergency SOS — message your emergency contact");
+    fireEvent.click(sos);
+    expect(mockTriggerSos).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId("route-alerts-toggle-btn"));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    window.removeEventListener("loop:toggle-route-alerts", onToggle);
+
+    // Install is icon-only now (no wide pill crowding the logo).
+    expect(screen.queryByText("Install App")).not.toBeInTheDocument();
+  });
+
+  it("SOS icon is in the header on profile and past-loops too, not floating", () => {
+    defaultContext.view = "profile";
+    const { unmount } = render(<AppHeader />);
+    expect(screen.getByTestId("header-sos-btn")).toBeInTheDocument();
+    unmount();
+    defaultContext.view = "past-loops";
+    render(<AppHeader />);
+    fireEvent.click(screen.getByTestId("header-sos-btn"));
+    expect(mockTriggerSos).toHaveBeenCalled();
   });
 
   it("triggers refresh on refresh button click", async () => {

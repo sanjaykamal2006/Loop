@@ -14,6 +14,12 @@ const OTHER_PLACE = "__other__";
  * typing) keeps the endpoint as free text, exactly as rides created
  * before the fixed list. The text input stays visible either way so
  * a picked place can still be refined (e.g. a gate or landmark).
+ *
+ * Layout (mobile misclick fix): the picker and the free-text input
+ * used to be two borderless lines stacked ~2px apart, so a tap meant
+ * for one often hit the other. Each is now its own boxed 44px-tall
+ * control with a clear gap between them, and the label sits beside
+ * the picker so the pair stays compact enough for one screen.
  */
 function PlaceField({
   label,
@@ -25,6 +31,7 @@ function PlaceField({
   errorId,
   isDark,
   isPaper,
+  isDestination = false,
 }: {
   label: string;
   inputLabel: string;
@@ -35,6 +42,7 @@ function PlaceField({
   errorId: string;
   isDark: boolean;
   isPaper: boolean;
+  isDestination?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const pickerValue = isCommonPlaceLabel(value)
@@ -56,34 +64,50 @@ function PlaceField({
     if (picked) onChange(picked);
   };
 
-  const labelClass = `text-[10px] sm:text-[11px] uppercase font-bold tracking-wider block leading-tight ${
+  const labelClass = `w-[92px] shrink-0 text-[10px] sm:text-[11px] uppercase font-bold tracking-wide leading-tight ${
     isPaper ? "text-[#6B6660]" : isDark ? "text-zinc-400" : "text-stone-600"
   }`;
-  const fieldClass = isPaper
-    ? "text-[#2A2420] placeholder:text-[#8E887F]"
+  const fieldSurface = isPaper
+    ? "bg-[#FAF8F5] text-[#2A2420] placeholder:text-[#8E887F] border-[#2A2420]/30"
     : isDark
-      ? "text-white placeholder:text-zinc-400"
-      : "text-zinc-900 placeholder:text-stone-500";
+      ? "bg-white/5 text-white placeholder:text-zinc-400 border-white/10"
+      : "bg-black/[0.04] text-zinc-900 placeholder:text-stone-500 border-black/10";
+  const focusBorder = isPaper
+    ? "focus:border-[#2A2420]"
+    : isDark
+      ? "focus:border-[#FFC554]"
+      : "focus:border-[#881337]";
 
   return (
-    <div className="flex-1 min-w-0">
-      <label className={labelClass}>{label}</label>
-      <select
-        aria-label={`${label} common places`}
-        value={pickerValue}
-        onChange={(e) => handlePick(e.target.value)}
-        className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[13px] sm:text-sm font-bold cursor-pointer ${fieldClass} ${
-          isDark && !isPaper ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
-        }`}
-      >
-        <option value="">Pick a common place…</option>
-        {COMMON_PLACES.map((place) => (
-          <option key={place.id} value={place.label}>
-            {place.label}
-          </option>
-        ))}
-        <option value={OTHER_PLACE}>Other — type your own below</option>
-      </select>
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <span className={labelClass}>
+          <span className="flex items-center gap-1">
+            {isDestination ? (
+              <Flag size={11} strokeWidth={2.6} aria-hidden="true" className="shrink-0" />
+            ) : (
+              <AutoRickshawIcon size={14} strokeWidth={1.8} />
+            )}
+            <span>{label}</span>
+          </span>
+        </span>
+        <select
+          aria-label={`${label} common places`}
+          value={pickerValue}
+          onChange={(e) => handlePick(e.target.value)}
+          className={`flex-1 min-w-0 h-11 min-h-[44px] rounded-xl border px-3 outline-none text-sm font-bold cursor-pointer ${fieldSurface} ${focusBorder} ${
+            isDark && !isPaper ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
+          }`}
+        >
+          <option value="">Pick a common place…</option>
+          {COMMON_PLACES.map((place) => (
+            <option key={place.id} value={place.label}>
+              {place.label}
+            </option>
+          ))}
+          <option value={OTHER_PLACE}>Other — type your own below</option>
+        </select>
+      </div>
       <input
         ref={inputRef}
         aria-label={inputLabel}
@@ -93,10 +117,12 @@ function PlaceField({
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => onChange(formatLocation(value))}
         placeholder={placeholder}
-        className={`w-full bg-transparent border-0 outline-none p-0 mt-0.5 text-[15px] sm:text-base font-bold ${fieldClass}`}
+        className={`w-full h-11 min-h-[44px] rounded-xl border px-3 outline-none text-base font-bold ${fieldSurface} ${focusBorder} ${
+          error ? "border-red-500 ring-1 ring-red-500/60" : ""
+        }`}
       />
       {error && (
-        <p id={errorId} role="alert" className="text-[11px] font-bold text-red-500 mt-0.5">
+        <p id={errorId} role="alert" className="text-[11px] font-bold text-red-500">
           {error}
         </p>
       )}
@@ -137,21 +163,10 @@ export default function RouteSelectorCard({
         isPaper
           ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
           : `border ${border} shadow-sm`
-      } rounded-[24px] overflow-hidden ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
+      } rounded-[24px] p-3 sm:p-4 space-y-2 ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
     >
-      {/* Row 1: Starting Point */}
-      <div data-create-field="start" className={`relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5 ${startError ? "bg-red-500/[0.07]" : ""}`}>
-        <div
-          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-            isPaper
-              ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
-              : isDark
-              ? "bg-white/5 text-zinc-300"
-              : "bg-black/5 text-zinc-700"
-          }`}
-        >
-          <AutoRickshawIcon size={22} strokeWidth={1.8} />
-        </div>
+      {/* Starting Point: common-place picker, then free text below it */}
+      <div data-create-field="start">
         <PlaceField
           label="Starting Point"
           inputLabel="Starting point"
@@ -165,50 +180,39 @@ export default function RouteSelectorCard({
         />
       </div>
 
-      {/* Divider with Circular Swap Button */}
-      <div className={`relative w-full border-b ${
-        isPaper
-          ? "border-[#2A2420]"
-          : isDark
-          ? "border-white/[0.08]"
-          : "border-black/15"
-      }`}>
+      {/* Divider with swap button. The button is a full 44px target
+          sitting in its own row between the two endpoints — it no
+          longer overlaps either field, so it can't steal taps meant
+          for the picker or the input (and vice versa). */}
+      <div className="relative h-9" aria-hidden={false}>
+        <div
+          aria-hidden="true"
+          className={`absolute left-0 right-14 top-1/2 border-t ${
+            isPaper
+              ? "border-[#2A2420]/30"
+              : isDark
+                ? "border-white/[0.08]"
+                : "border-black/15"
+          }`}
+        />
         <button
           type="button"
           onClick={onSwap}
           aria-label="Swap starting point and destination"
-          className={`absolute right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center active:scale-90 transition-all shadow-sm cursor-pointer ${
+          className={`absolute right-0 top-1/2 -translate-y-1/2 z-10 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center active:scale-90 transition-all shadow-sm cursor-pointer ${
             isPaper
               ? "bg-[#FAF8F5] border border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
               : isDark
-              ? "bg-[#1c1c1e] border border-white/15 text-[#FFC554] hover:border-[#FFC554]/50"
-              : "bg-white border border-black/10 text-[#881337] hover:border-[#881337]/50"
+                ? "bg-[#1c1c1e] border border-white/15 text-[#FFC554] hover:border-[#FFC554]/50"
+                : "bg-white border border-black/10 text-[#881337] hover:border-[#881337]/50"
           }`}
         >
-          <ArrowUpDown size={14} strokeWidth={2.4} />
+          <ArrowUpDown size={16} strokeWidth={2.4} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Row 2: Destination */}
-      <div data-create-field="dest" className={`relative px-4 sm:px-5 py-3.5 pr-14 flex items-center gap-3.5 ${destError ? "bg-red-500/[0.07]" : ""}`}>
-        <div
-          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 relative ${
-            isPaper
-              ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
-              : isDark
-              ? "bg-white/5 text-zinc-300"
-              : "bg-black/5 text-zinc-700"
-          }`}
-        >
-          <AutoRickshawIcon size={22} strokeWidth={1.8} />
-          <Flag
-            size={10}
-            strokeWidth={2.6}
-            className={`absolute bottom-1 right-1 ${
-              isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
-            }`}
-          />
-        </div>
+      {/* Destination */}
+      <div data-create-field="dest">
         <PlaceField
           label="Destination"
           inputLabel="Destination"
@@ -219,6 +223,7 @@ export default function RouteSelectorCard({
           errorId="create-dest-error"
           isDark={isDark}
           isPaper={isPaper}
+          isDestination
         />
       </div>
     </div>

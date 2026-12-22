@@ -43,7 +43,6 @@ import ProfileDetailsCard from "@/components/profile/ProfileDetailsCard";
 import ProfileQuickActionsCard from "@/components/profile/ProfileQuickActionsCard";
 import DeleteAccountModal from "@/components/profile/DeleteAccountModal";
 import TrustBanner from "./TrustBanner";
-import FastAvatar from "@/components/ui/FastAvatar";
 import {
   fetchMyBlockedPeople,
   unblockUser,
@@ -403,7 +402,7 @@ export default function ProfileView() {
   const activeAvatar = optimisticAvatarUrl || profile.avatar_url;
 
   return (
-    <div className="flex-1 flex flex-col space-y-3.5 sm:space-y-4 pt-1.5 pb-2 min-w-0">
+    <div className="flex-1 flex flex-col space-y-3 pt-1 pb-2 min-w-0">
       {/* 1. Centered Profile Hero */}
       <ProfileHero
         profile={profile}
@@ -473,7 +472,7 @@ export default function ProfileView() {
         <button
           type="button"
           onClick={() => setShowEmergencyContactModal(true)}
-          className={`w-full min-h-[52px] px-4 py-3 rounded-[24px] text-left flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer ${
+          className={`w-full min-h-[48px] px-4 py-2 rounded-[24px] text-left flex items-center justify-between gap-3 active:scale-[0.99] transition-transform cursor-pointer ${
             isDark
               ? "bg-red-500/10 border border-red-500/30 text-red-100"
               : "bg-red-50 border border-red-700/30 text-red-950"
@@ -484,56 +483,15 @@ export default function ProfileView() {
               Add an emergency contact
             </span>
             <span className="block text-[11px] font-medium mt-0.5">
-              SOS can only message someone you&apos;ve saved. Contacts are
-              saved to your Loop account (only you can see them) and cached
-              on this device.
+              SOS can only message someone you&apos;ve saved.
             </span>
           </span>
           <span className="text-[11px] font-black uppercase tracking-wider shrink-0">Add</span>
         </button>
       )}
 
-      {/* Blocked people: names via get_my_blocked_people (display RPC
-          hides block pairs by design). Blocking is secret — the other
-          person is not notified and cannot confirm it. */}
-      <div className={`${cardBg} border ${border} rounded-[24px] px-4 py-3.5 space-y-2.5`}>
-        <p className={`text-[10px] font-black uppercase tracking-wider ${mutedText}`}>
-          Blocked people
-        </p>
-        {blockedPeople.length === 0 ? (
-          <p className={`text-xs font-medium ${mutedText}`}>
-            You haven&apos;t blocked anyone. Blocking is secret: they
-            aren&apos;t notified and Loop gives them no way to confirm it.
-          </p>
-        ) : (
-          blockedPeople.map((person) => (
-            <div key={person.user_id} className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2.5 min-w-0">
-                <FastAvatar
-                  src={person.avatar_url || undefined}
-                  name={person.display_name || "Member"}
-                  sizeClassName="w-9 h-9"
-                  initialsClassName="text-xs font-black"
-                />
-                <span className="text-sm font-bold truncate">
-                  {person.display_name || "Member"}
-                </span>
-              </span>
-              <button
-                type="button"
-                disabled={unblockBusyId === person.user_id}
-                onClick={() => handleUnblock(person)}
-                aria-label={`Unblock ${person.display_name || "member"}`}
-                className={`min-h-[44px] px-4 rounded-full border ${border} text-[11px] font-black uppercase tracking-wider active:scale-95 transition-transform cursor-pointer disabled:opacity-50 shrink-0`}
-              >
-                {unblockBusyId === person.user_id ? "Unblocking…" : "Unblock"}
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* 4. Quick Actions & Preferences Card */}
+      {/* 4. Settings: nav rows, notifications, blocked people,
+          download my data — one compact card above sign-out. */}
       <ProfileQuickActionsCard
         onNavigate={(targetView) => setView(targetView)}
         notifEnabled={notifEnabled}
@@ -542,6 +500,10 @@ export default function ProfileView() {
         onTestAlert={handleTestAlert}
         onExportData={handleExportData}
         exportBusy={exportBusy}
+        blockedPeople={blockedPeople}
+        onUnblock={handleUnblock}
+        unblockBusyId={unblockBusyId}
+        mutedText={mutedText}
         cardBg={cardBg}
         border={border}
         isDark={isDark}
@@ -552,13 +514,13 @@ export default function ProfileView() {
       <div className="flex items-center gap-2.5 pt-1 shrink-0">
         <button
           onClick={handleSignOut}
-          className={`flex-1 h-12 ${cardBg} border border-red-500/25 rounded-[20px] ${isDark ? "text-red-500" : "text-red-700"} font-black text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-red-500/10 transition-colors cursor-pointer`}
+          className={`flex-1 h-11 ${cardBg} border border-red-500/25 rounded-[20px] ${isDark ? "text-red-500" : "text-red-700"} font-black text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-red-500/10 transition-colors cursor-pointer`}
         >
           Sign Out
         </button>
         <button
           onClick={() => setShowDeleteConfirm(true)}
-          className={`flex-1 h-12 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-zinc-400 hover:text-red-400" : "text-zinc-600 hover:text-red-700"} font-bold text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-white/5 transition-colors cursor-pointer`}
+          className={`flex-1 h-11 ${cardBg} border ${border} rounded-[20px] ${isDark ? "text-zinc-400 hover:text-red-400" : "text-zinc-600 hover:text-red-700"} font-bold text-xs uppercase tracking-wider active:scale-[0.98] shadow-sm flex items-center justify-center hover:bg-white/5 transition-colors cursor-pointer`}
         >
           Delete Account
         </button>

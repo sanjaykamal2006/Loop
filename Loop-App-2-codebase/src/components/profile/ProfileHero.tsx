@@ -28,11 +28,11 @@ export default function ProfileHero({
   mutedText,
 }: ProfileHeroProps) {
   return (
-    <div className="flex flex-col items-center justify-center pt-2 pb-1 shrink-0 text-center">
+    <div className="flex flex-col items-center justify-center pt-1 pb-0.5 shrink-0 text-center">
       {/* Centered Avatar - Fully visible with no camera icon covering it */}
       <div className="relative">
         <div
-          className={`w-24 h-24 sm:w-26 sm:h-26 rounded-[28px] ${
+          className={`w-20 h-20 sm:w-22 sm:h-22 rounded-[28px] ${
             isPaper
               ? "bg-[#FAF8F5] border-2 border-[#2A2420] shadow-[3px_3px_0px_#2A2420]"
               : isDark
@@ -54,10 +54,10 @@ export default function ProfileHero({
       </div>
 
       {/* User Info Under Avatar */}
-      <div className="mt-3 space-y-1 w-full max-w-sm px-2">
+      <div className="mt-2 space-y-0.5 w-full max-w-sm px-2">
         <div className="flex items-center justify-center gap-1.5 flex-wrap">
           <h2
-            className={`text-xl sm:text-2xl font-black tracking-tight leading-tight ${
+            className={`text-lg sm:text-xl font-black tracking-tight leading-tight ${
               isPaper ? "text-[#2A2420]" : isDark ? "text-white" : "text-zinc-900"
             }`}
           >
@@ -85,7 +85,7 @@ export default function ProfileHero({
 
         {/* Edit Profile Button */}
         {!isEditingProfile && (
-          <div className="pt-2 flex justify-center">
+          <div className="pt-1.5 flex justify-center">
             <button
               onClick={onStartEdit}
               aria-label="Edit Profile"

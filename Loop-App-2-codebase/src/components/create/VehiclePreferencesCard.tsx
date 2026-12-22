@@ -39,7 +39,7 @@ export default function VehiclePreferencesCard({
     <>
       {/* Offering a Ride Toggle Card with Compact Vehicle Pills */}
       <div
-        className={`p-4 sm:p-4.5 px-4.5 ${cardBg} ${
+        className={`p-3.5 px-4 ${cardBg} ${
           isPaper
             ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
             : `border ${border}`
@@ -87,7 +87,7 @@ export default function VehiclePreferencesCard({
                 setLimit(4);
               }
             }}
-            className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+            className={`relative w-12 h-7 rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
               isDriver
                 ? isPaper
                   ? "bg-[#FFC554] border border-[#2A2420]"
@@ -133,6 +133,7 @@ export default function VehiclePreferencesCard({
                 <button
                   key={v.type}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => {
                     setVehicleType(v.type);
                     if (v.type === "scooter" || v.type === "bike") {
@@ -141,7 +142,7 @@ export default function VehiclePreferencesCard({
                       setLimit(3);
                     }
                   }}
-                  className={`flex-1 h-9 sm:h-10 rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs cursor-pointer ${
+                  className={`flex-1 h-11 min-h-[44px] rounded-xl border flex items-center justify-center gap-1.5 active:scale-95 transition-all text-xs cursor-pointer ${
                     isSelected
                       ? isPaper
                         ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420] font-black"
@@ -194,6 +195,7 @@ export default function VehiclePreferencesCard({
               <button
                 key={n}
                 type="button"
+                aria-pressed={limit === n}
                 onClick={() => setLimit(n)}
                 className={`flex-1 h-11 sm:h-12 rounded-2xl border font-black text-sm sm:text-base active:scale-95 transition-all cursor-pointer ${
                   limit === n
@@ -262,6 +264,7 @@ export default function VehiclePreferencesCard({
                 <button
                   key={n}
                   type="button"
+                  aria-pressed={limit === n}
                   onClick={() => setLimit(n)}
                   className={`flex-1 h-11 sm:h-12 rounded-2xl border font-black text-sm sm:text-base active:scale-95 transition-all cursor-pointer ${
                     limit === n
@@ -284,6 +287,7 @@ export default function VehiclePreferencesCard({
                 <button
                   key={n}
                   type="button"
+                  aria-pressed={limit === n}
                   onClick={() => setLimit(n)}
                   className={`flex-1 h-11 sm:h-12 rounded-2xl border font-black text-sm sm:text-base active:scale-95 transition-all cursor-pointer ${
                     limit === n
@@ -308,7 +312,7 @@ export default function VehiclePreferencesCard({
       {/* Female Only Option */}
       <div
         onClick={onToggleFemaleOnly}
-        className={`flex items-center justify-between p-3.5 px-4 ${cardBg} ${
+        className={`flex items-center justify-between p-3 px-4 ${cardBg} ${
           isPaper
             ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
             : `border ${border}`
@@ -340,7 +344,7 @@ export default function VehiclePreferencesCard({
             e.stopPropagation();
             onToggleFemaleOnly();
           }}
-          className={`w-12 h-7 rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer ${
+          className={`relative w-12 h-7 rounded-full p-0.5 transition-colors duration-200 shrink-0 cursor-pointer after:absolute after:-inset-y-2 after:inset-x-0 after:content-[''] ${
             isFemaleOnly ? "bg-pink-500" : isDark ? "bg-zinc-800" : "bg-zinc-300"
           }`}
           role="switch"

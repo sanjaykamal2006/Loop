@@ -100,7 +100,6 @@ function AppContent() {
     setShowCreatorModal,
     showBuyCoffeeModal,
     setShowBuyCoffeeModal,
-    triggerSos,
   } = useLoop();
   const { isDark, isPaper, bg, text } = theme;
 
@@ -170,8 +169,10 @@ function AppContent() {
         <div className={`dot-matrix-bg transition-colors duration-1000 ${isDark ? "text-white" : "text-black"}`} />
       )}
 
-      {/* When in past-loops, the view manages its own top bar / back button */}
-      {view !== "past-loops" && <AppHeader />}
+      {/* Always rendered: AppHeader carries the small top SOS icon
+          (past-loops/trusted-vehicles get a compact SOS-only row
+          above their own title bars). */}
+      <AppHeader />
 
 
       {/* Chat gets its own full-height container with native Apple push/pop physics */}
@@ -183,7 +184,7 @@ function AppContent() {
         <main
           data-app-scroll
           key={`view-${view}`}
-          className={`flex-1 relative z-0 px-4 sm:px-5 scrollbar-hide flex flex-col ${navState.animClass} overflow-y-auto overflow-x-hidden w-full max-w-full pb-24 ${view === "past-loops" ? "pt-5" : ""}`}
+          className={`flex-1 relative z-0 px-4 sm:px-5 scrollbar-hide flex flex-col ${navState.animClass} overflow-y-auto overflow-x-hidden w-full max-w-full pb-24`}
         >
           {view === "home" && <HomeView />}
           {view === "create" && <CreateView />}
@@ -195,20 +196,8 @@ function AppContent() {
         </main>
       )}
 
-      {/* SOS reachable from every screen, not only ride/chat
-          (FRESH4 major 10). Ride/chat keep their own in-context SOS
-          buttons, so the floating one hides there to avoid duplicates. */}
-      {view !== "chat" && view !== "ride-details" && (
-        <button
-          type="button"
-          data-testid="global-sos-btn"
-          aria-label="Emergency SOS — message your emergency contact"
-          onClick={() => triggerSos()}
-          className="absolute right-4 bottom-24 z-40 min-w-[52px] min-h-[52px] px-3 rounded-full bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-red-700/30 active:scale-95 transition-transform cursor-pointer"
-        >
-          SOS
-        </button>
-      )}
+      {/* No floating SOS: it is a small icon in AppHeader's top row
+          (ride-details/chat keep their own in-context SOS). */}
       <BottomNav />
       <NotificationOptInPrompt />
       <GenderModal />

@@ -3,14 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { getDepartureDateBadge, getLocalTodayStr, getLocalTomorrowStr } from "@/lib/dateFormatter";
-import { CarFront, IndianRupee, ListChecks, MapPin, Search, ShieldAlert, X, Repeat } from "lucide-react";
+import { MapPin, Search, ShieldAlert, X, Repeat } from "lucide-react";
 import { VehicleTypeIcon } from "@/components/ui/VehicleIcons";
 import { triggerHaptic, haptic } from "@/lib/haptics";
 import { HandDrawnArrow, WashiTape, HandDrawnSearch } from "@/components/ui/HandDrawnIcons";
 import PullToRefresh from "@/components/ui/PullToRefresh";
 import RouteAlertsPanel from "./RouteAlertsPanel";
+import { ROUTE_ALERTS_TOGGLE_EVENT } from "./AppHeader";
 import TrustBanner from "./TrustBanner";
-import ExpectedFaresModal from "./ExpectedFaresModal";
 import type { Loop } from "@/lib/types";
 import {
   applyLoopFilters,
@@ -303,7 +303,17 @@ export default function HomeView() {
   const { border, cardBg, mutedText, isDark, isPaper } = theme;
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [showFares, setShowFares] = useState(false);
+  // Home is just two tabs: My Rides (hosted/joined) and All Rides.
+  const [homeTab, setHomeTab] = useState<"all" | "my">("all");
+  // Route alerts live behind the small bell icon in the header
+  // (AppHeader dispatches this event); the panel only takes space
+  // on Home while it is open.
+  const [showRouteAlerts, setShowRouteAlerts] = useState(false);
+  useEffect(() => {
+    const toggle = () => setShowRouteAlerts((v) => !v);
+    window.addEventListener(ROUTE_ALERTS_TOGGLE_EVENT, toggle);
+    return () => window.removeEventListener(ROUTE_ALERTS_TOGGLE_EVENT, toggle);
+  }, []);
   const [emergencyDismissed, setEmergencyDismissed] = useState(() => {
     try {
       return typeof window !== "undefined" &&
@@ -531,6 +541,13 @@ export default function HomeView() {
   // view never shows rides the filter excludes, wherever they came from.
   const feedLoops = applyLoopFilters(unfilteredFeedLoops, filters);
 
+  const myRideIds = new Set([...userJoinedLoops, ...userLoops]);
+  const myLiveCount = openLoops.filter((l) => myRideIds.has(l.id)).length;
+  // Search/filters run first, then the tab narrows to my rides, so
+  // searching inside My Rides only searches my rides.
+  const tabLoops =
+    homeTab === "my" ? feedLoops.filter((l) => myRideIds.has(l.id)) : feedLoops;
+
   const isColdLoading = neverFetched && !loopsFetchFailed;
   const searchActive = Boolean(searchQuery.trim());
 
@@ -586,7 +603,7 @@ export default function HomeView() {
             {/* "shown", not a total: filters/search only cover rides
                 already loaded (plus the capped server search), so this
                 count must not read as every matching ride. */}
-            {feedLoops.length} shown
+            {tabLoops.length} shown
           </span>
           {searchActive && (
           <button
@@ -623,25 +640,6 @@ export default function HomeView() {
   const tomorrowStr = getLocalTomorrowStr();
   const filterBar = (
     <div data-testid="home-filters" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5" role="group" aria-label="Filter rides">
-      {(
-        [
-          { value: null, label: "All vehicles" },
-          { value: "car", label: "Car / Cab" },
-          { value: "auto", label: "Auto" },
-          { value: "bike", label: "Bike" },
-          { value: "scooter", label: "Scooter" },
-        ] as const
-      ).map((opt) => (
-        <button
-          key={opt.label}
-          type="button"
-          aria-pressed={filters.vehicle === opt.value}
-          onClick={() => { triggerHaptic(6); setFilters((f) => ({ ...f, vehicle: opt.value })); }}
-          className={chipClass(filters.vehicle === opt.value)}
-        >
-          {opt.label}
-        </button>
-      ))}
       <button
         type="button"
         aria-pressed={filters.femaleOnly}
@@ -693,56 +691,85 @@ export default function HomeView() {
     </div>
   );
 
-  const myRideIds = new Set([...userJoinedLoops, ...userLoops]);
-  const nextRide = openLoops
-    .filter((l) => myRideIds.has(l.id))
-    .sort((a, b) => new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime())[0];
-
-  const quickBtnClass = `flex-1 min-h-[52px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-1 text-[10px] font-black uppercase tracking-wider active:scale-[0.97] transition-transform cursor-pointer ${
-    isPaper
-      ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-      : `${cardBg} border ${border} ${isDark ? "text-zinc-100" : "text-stone-800"}`
-  }`;
-  const quickActions = (
-    <div className="flex gap-2" role="group" aria-label="Quick actions">
-      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setView("past-loops"); }}>
-        <ListChecks size={17} strokeWidth={2.5} />
-        <span>My Rides</span>
-      </button>
-      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setView("trusted-vehicles"); }}>
-        <CarFront size={17} strokeWidth={2.5} />
-        <span>Drivers</span>
-      </button>
-      <button type="button" className={quickBtnClass} onClick={() => { haptic.tap(); setShowFares(true); }}>
-        <IndianRupee size={17} strokeWidth={2.5} />
-        <span>Expected Fares</span>
-      </button>
+  const homeTabs = (
+    <div
+      role="tablist"
+      aria-label="Ride lists"
+      className={`flex gap-1 p-1 rounded-full ${
+        isPaper
+          ? "bg-[#FAF8F5] border-2 border-[#2A2420]"
+          : `${cardBg} border ${border}`
+      }`}
+    >
+      {(
+        [
+          { id: "my", label: "My Rides" },
+          { id: "all", label: "All Rides" },
+        ] as const
+      ).map((tab) => {
+        const active = homeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            data-testid={`home-tab-${tab.id}`}
+            onClick={() => { triggerHaptic(6); setHomeTab(tab.id); }}
+            className={`flex-1 min-h-[40px] rounded-full text-xs font-black uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer ${
+              active
+                ? isPaper
+                  ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
+                  : isDark
+                  ? "bg-[#FFC554] text-black"
+                  : "bg-[#881337] text-white"
+                : isPaper
+                ? "text-[#2A2420]"
+                : isDark
+                ? "text-zinc-400"
+                : "text-stone-600"
+            }`}
+          >
+            {tab.label}
+            {tab.id === "my" && myLiveCount > 0 ? ` (${myLiveCount})` : ""}
+          </button>
+        );
+      })}
     </div>
   );
 
-  const nextRideCard = nextRide && !searchActive && !filtersActive ? (
-    <div className="space-y-1.5">
-      <p className={`text-[10px] font-black uppercase tracking-wider px-1 ${mutedText}`}>
-        Your next ride
-      </p>
-      <LoopCard
-        loop={nextRide}
-        index={0}
-        isJoined={userJoinedLoops.includes(nextRide.id)}
-        isHost={userLoops.includes(nextRide.id)}
-        isDark={isDark}
-        isPaper={isPaper}
-        cardBg={cardBg}
-        border={border}
-        timeFormatted={formatTime(nextRide.departure_time)}
-        onSelect={() => {
-          haptic.tap();
-          setSelectedLoop(nextRide);
-          setView("ride-details");
-        }}
-      />
-    </div>
-  ) : null;
+  const myRidesEmpty =
+    homeTab === "my" && tabLoops.length === 0 && !searchActive && !filtersActive && !isColdLoading ? (
+      <div className="flex flex-col items-center justify-center text-center space-y-3 py-10" data-testid="my-rides-empty">
+        <p className="text-sm font-black uppercase tracking-[0.2em]">No rides yet</p>
+        <p className={`text-xs ${mutedText} max-w-[260px]`}>
+          Rides you host or join will show here. Browse all rides to find one,
+          or check your past rides.
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHomeTab("all")}
+            className={`min-h-[44px] px-4 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer ${
+              isPaper
+                ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
+                : isDark
+                ? "bg-[#FFC554] text-black"
+                : "bg-[#881337] text-white"
+            }`}
+          >
+            Browse all rides
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("past-loops")}
+            className={`min-h-[44px] px-4 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer ${cardBg} border ${border}`}
+          >
+            Past rides
+          </button>
+        </div>
+      </div>
+    ) : null;
 
   const emergencyPrompt =
     (emergencyContacts?.length ?? 0) === 0 && !emergencyDismissed ? (
@@ -792,13 +819,12 @@ export default function HomeView() {
       </div>
     ) : null;
 
+  // Safety/trust notices only — drivers and expected fares live under
+  // Profile (Trusted Drivers, with its Fares pill), not on Home.
   const homeTop = (
     <>
       <TrustBanner />
       {emergencyPrompt}
-      {quickActions}
-      {nextRideCard}
-      <ExpectedFaresModal isOpen={showFares} onClose={() => setShowFares(false)} />
     </>
   );
 
@@ -821,9 +847,7 @@ export default function HomeView() {
       </button>
     ) : null;
 
-  const feedCards = feedLoops
-    .filter((loop) => !(nextRideCard && loop.id === nextRide?.id))
-    .map((loop, idx) => (
+  const feedCards = tabLoops.map((loop, idx) => (
     <LoopCard
       key={loop.id}
       loop={loop}
@@ -846,7 +870,7 @@ export default function HomeView() {
   // Search no-matches vs search error are different states: an error must
   // never read as "no rides exist".
   const searchEmptyState =
-    feedLoops.length === 0 && (searchActive || filtersActive) && !isSearching && !isColdLoading ? (
+    tabLoops.length === 0 && (searchActive || filtersActive) && !isSearching && !isColdLoading ? (
       <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
         <div className={`w-12 h-12 rounded-full ${isPaper ? "bg-[#FAF8F5] border-2 border-[#2A2420] text-[#2A2420]" : isDark ? "bg-white/5 border border-white/10 text-[#FFC554]/70" : "bg-black/5 border border-black/10 text-[#881337]/70"} flex items-center justify-center`}>
           <Search size={22} strokeWidth={1.75} />
@@ -866,9 +890,9 @@ export default function HomeView() {
                 Try another destination, pickup, purpose, or vehicle (cab, auto, bike…). Host names only match rides already loaded.
               </>
             ) : searchStatus === "error" ? (
-              <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none match the filters. Rides with no vehicle set don&apos;t appear under a vehicle filter — pull to refresh, load more below, or clear the filters.</>
+              <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none match the filters. Pull to refresh, load more below, or clear the filters.</>
             ) : (
-              <>No live rides you can see match the current filters. Rides with no vehicle set don&apos;t appear under a vehicle filter — clear the filters, try another date, or start the ride below.</>
+              <>No live rides you can see match the current filters. Clear the filters, try another date, or start the ride below.</>
             )}
           </p>
         </div>
@@ -963,17 +987,20 @@ export default function HomeView() {
     return (
       <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
         <div className="w-full max-w-full overflow-x-hidden flex flex-col space-y-3 px-2 py-4 pb-8">
-          {staleBanner}
-          {homeTop}
           {searchBar}
+          {homeTabs}
           {filterBar}
           {searchStatusLine}
-          <RouteAlertsPanel />
+          {showRouteAlerts && <RouteAlertsPanel />}
+          {staleBanner}
+          {homeTop}
           {searchActive || filtersActive ? (
             <>
               {searchEmptyState}
               {feedCards}
             </>
+          ) : myRidesEmpty ? (
+            myRidesEmpty
           ) : isColdLoading ? (
             <div role="status" data-testid="home-loading" className="flex flex-col items-center justify-center min-h-[40vh] text-center space-y-3">
               <p className="text-sm font-black uppercase tracking-[0.2em]">Loading rides…</p>
@@ -1072,14 +1099,16 @@ export default function HomeView() {
   return (
     <PullToRefresh onRefresh={handleRefresh} isDark={isDark} isPaper={isPaper}>
       <div className="w-full max-w-full overflow-x-hidden space-y-3 pt-1 pb-8">
-      {staleBanner}
-      {homeTop}
       {searchBar}
+      {homeTabs}
       {filterBar}
       {searchStatusLine}
-      <RouteAlertsPanel />
+      {showRouteAlerts && <RouteAlertsPanel />}
+      {staleBanner}
+      {homeTop}
 
       {searchEmptyState}
+      {myRidesEmpty}
       {feedCards}
       {loadMoreButton}
       </div>

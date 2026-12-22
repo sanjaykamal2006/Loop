@@ -14,7 +14,6 @@ import ModalPortal from "@/components/ui/ModalPortal";
 import RouteSelectorCard from "@/components/create/RouteSelectorCard";
 import ScheduleSelectorCard from "@/components/create/ScheduleSelectorCard";
 import VehiclePreferencesCard from "@/components/create/VehiclePreferencesCard";
-import PurposeFareCard, { type PreferredVehicle } from "@/components/create/PurposeFareCard";
 import type { Loop } from "@/lib/types";
 import {
   ADVANCE_LIMIT_MESSAGE,
@@ -74,14 +73,15 @@ export default function CreateView() {
   const [isFemaleOnly, setIsFemaleOnly] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
   const [vehicleType, setVehicleType] = useState<"scooter" | "bike" | "car">("bike");
-  const [purpose, setPurpose] = useState("");
-  const [fare, setFare] = useState("");
-  const [preferredVehicle, setPreferredVehicle] = useState<PreferredVehicle>(null);
+  // Purpose / vehicle-to-share / expected fare are no longer asked at
+  // creation (UI cleanup). New pooled rides insert null for all three
+  // (see insert below); existing rides keep whatever they already
+  // have, and editing a ride does not touch those columns.
   const [isCreatingLoop, setIsCreatingLoop] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   // Field-level validation: every problem is highlighted in place and
   // the first one is scrolled into view, instead of a lone toast.
-  type CreateField = "start" | "dest" | "date" | "time" | "purpose" | "fare";
+  type CreateField = "start" | "dest" | "date" | "time";
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<CreateField, string>>>({});
   // Similar-ride warning: first submit with a matching live ride shows
   // them and stops; submitting again (same route/time) creates anyway.
@@ -92,14 +92,13 @@ export default function CreateView() {
 
   const isDraftDirty = Boolean(
     startPoint.trim() || dest.trim() || hour || minute || travelDate ||
-    purpose.trim() || fare.trim() || preferredVehicle || isFemaleOnly || isDriver
+    isFemaleOnly || isDriver
   );
 
   const discardDraft = () => {
     setShowDiscardConfirm(false);
     setStartPoint(""); setDest(""); setHour(""); setMinute("");
-    setTravelDate(""); setPurpose(""); setFare("");
-    setPreferredVehicle(null); setIsFemaleOnly(false);
+    setTravelDate(""); setIsFemaleOnly(false);
     setIsDriver(false); setIsReturnTrip(false);
     setFieldErrors({});
     setCreatePrefill(null);
@@ -210,9 +209,6 @@ export default function CreateView() {
     }
     const formattedStart = formatLocation(startPoint);
     const formattedDest = formatLocation(dest);
-    const trimmedPurpose = purpose.trim();
-    const parsedFare = fare.trim() === "" ? null : Number(fare);
-
     // Collect every field problem at once, highlight them in place and
     // scroll to the first (topmost) one.
     const errors: Partial<Record<CreateField, string>> = {};
@@ -223,17 +219,10 @@ export default function CreateView() {
     }
     if (!travelDate) errors.date = "Date of Travel is required";
     if (!hour.trim() || !minute.trim()) errors.time = "Time of Travel is required";
-    if (!isReturnTrip && trimmedPurpose.toLowerCase() === "return") {
-      errors.purpose = "\"Return\" is reserved for return rides — describe the trip instead";
-    }
     // Broadcast fields are visible to every signed-in user (DB CHECK
-    // 20261127): no phone numbers or emails in route/purpose.
+    // 20261127): no phone numbers or emails in the route.
     if (containsBroadcastPii(formattedStart)) errors.start = BROADCAST_PII_MESSAGE;
     if (containsBroadcastPii(formattedDest)) errors.dest = BROADCAST_PII_MESSAGE;
-    if (containsBroadcastPii(trimmedPurpose)) errors.purpose = BROADCAST_PII_MESSAGE;
-    if (!isDriver && parsedFare !== null && (!Number.isInteger(parsedFare) || parsedFare < 0 || parsedFare > 20000)) {
-      errors.fare = "Fare must be a whole amount between ₹0 and ₹20,000";
-    }
 
     let departure: Date | null = null;
     if (travelDate && hour.trim() && minute.trim()) {
@@ -245,7 +234,7 @@ export default function CreateView() {
       }
     }
 
-    const fieldOrder: CreateField[] = ["start", "dest", "date", "time", "purpose", "fare"];
+    const fieldOrder: CreateField[] = ["start", "dest", "date", "time"];
     const firstError = fieldOrder.find((f) => errors[f]);
     if (firstError) {
       setFieldErrors(errors);
@@ -305,13 +294,16 @@ export default function CreateView() {
           participants_limit: finalLimit,
           is_female_only: isFemaleOnly,
           is_driver_offering: isDriver,
-          // Driver: their own vehicle. Pooled ride: the vehicle the
-          // host wants to share (null = any), so search/filter work.
-          vehicle_type: isDriver ? vehicleType : preferredVehicle,
-          total_fare: isDriver ? null : parsedFare,
+          // Driver: their own vehicle. Pooled ride: no vehicle is
+          // asked for any more, so null (= any) — same default the
+          // old optional picker produced when left on "Any".
+          vehicle_type: isDriver ? vehicleType : null,
+          total_fare: null,
           expires_at: expiresAt.toISOString(),
           status: "open",
-          purpose: isReturnTrip ? "return" : trimmedPurpose || null,
+          // "return" stays as the internal return-ride marker; a
+          // normal ride no longer collects a purpose.
+          purpose: isReturnTrip ? "return" : null,
         })
         .select()
         .single();
@@ -368,7 +360,6 @@ export default function CreateView() {
           setHour("");
           setMinute("");
           setTravelDate("");
-          setPurpose(""); setFare(""); setPreferredVehicle(null);
           setIsDriver(false);
           setIsReturnTrip(false);
           setCreatePrefill(null);
@@ -400,7 +391,6 @@ export default function CreateView() {
           setHour("");
           setMinute("");
           setTravelDate("");
-          setPurpose(""); setFare(""); setPreferredVehicle(null);
           setIsDriver(false);
           setCreatePrefill(null);
           fetchLoops(true);
@@ -415,7 +405,7 @@ export default function CreateView() {
   };
 
   return (
-    <div className="space-y-3 sm:space-y-3.5 pt-1.5 pb-2">
+    <div className="space-y-2.5 pt-1.5 pb-2">
       {/* Return Trip Banner */}
       {isReturnTrip && (
         <div className="flex items-center justify-between px-3.5 py-2.5 rounded-[18px] bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 text-xs font-bold animate-fade-in shadow-sm">
@@ -490,25 +480,6 @@ export default function CreateView() {
         isPaper={isPaper}
       />
 
-      {/* Purpose / preferred vehicle / expected fare */}
-      <PurposeFareCard
-        purpose={purpose}
-        setPurpose={(v) => { setPurpose(v); clearFieldError("purpose"); }}
-        fare={fare}
-        setFare={(v) => { setFare(v); clearFieldError("fare"); }}
-        preferredVehicle={preferredVehicle}
-        setPreferredVehicle={setPreferredVehicle}
-        isDriver={isDriver}
-        isReturnTrip={isReturnTrip}
-        purposeError={fieldErrors.purpose}
-        fareError={fieldErrors.fare}
-        cardBg={cardBg}
-        border={border}
-        mutedText={mutedText}
-        isDark={isDark}
-        isPaper={isPaper}
-      />
-
       {similarRides.length > 0 && (
         <div
           role="alert"
@@ -546,11 +517,13 @@ export default function CreateView() {
         </div>
       )}
 
-      {/* Submit Button */}
+      {/* Submit + Cancel on one row: both stay 48px tall, and the
+          form fits one screen at 390px without a second button row. */}
+      <div className="flex gap-2.5">
       <button
         onClick={createLoop}
         disabled={isCreatingLoop}
-        className={`w-full h-13 sm:h-14 ${
+        className={`flex-1 min-w-0 h-12 ${
           isPaper
             ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] hover:brightness-105"
             : isDark
@@ -571,10 +544,11 @@ export default function CreateView() {
         type="button"
         onClick={handleCancelDraft}
         disabled={isCreatingLoop}
-        className={`w-full min-h-[44px] rounded-[22px] border ${border} ${cardBg} text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer ${isDark ? "text-zinc-300" : "text-stone-700"}`}
+        className={`w-24 shrink-0 h-12 min-h-[44px] rounded-[22px] border ${border} ${cardBg} text-xs font-black uppercase tracking-wider active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer ${isDark ? "text-zinc-300" : "text-stone-700"}`}
       >
         Cancel
       </button>
+      </div>
 
       {showDiscardConfirm && (
         <ModalPortal><div

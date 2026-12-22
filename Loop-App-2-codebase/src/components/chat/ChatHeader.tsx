@@ -66,120 +66,128 @@ export function ChatHeader({
 
   return (
     <>
-      {/* Roster & Controls Header */}
-      <div className={`px-4 py-3 border-b ${border} ${cardBg} z-20 shadow-sm shrink-0`}>
-        <div className="flex items-center gap-2.5 overflow-x-auto scrollbar-hide py-0.5">
-          {members.map((m) => {
-            const isMe = m.user_id === sessionUserId;
-            const memberAvatar = isMe ? (currentProfile.avatar_url || m.profiles?.avatar_url) : m.profiles?.avatar_url;
-            const memberName = isMe ? (currentProfile.display_name || m.profiles?.display_name || "You") : (m.profiles?.display_name || "Member");
+      {/* Roster & Controls Header: one compact row. The roster
+          scrolls on the left; SOS / share location / invite / ride
+          info are small 44px icon buttons on the right instead of
+          three big full-width buttons. SOS keeps a visible "SOS"
+          label and sits first among the actions — never the big
+          rightmost button — while the (i) info button stays last. */}
+      <div className={`px-3 sm:px-4 py-2 border-b ${border} ${cardBg} z-20 shadow-sm shrink-0`}>
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto scrollbar-hide py-0.5">
+            {members.map((m) => {
+              const isMe = m.user_id === sessionUserId;
+              const memberAvatar = isMe ? (currentProfile.avatar_url || m.profiles?.avatar_url) : m.profiles?.avatar_url;
+              const memberName = isMe ? (currentProfile.display_name || m.profiles?.display_name || "You") : (m.profiles?.display_name || "Member");
 
-            return (
-              <button
-                key={m.user_id}
-                type="button"
-                aria-label={`View profile of ${memberName}`}
-                onClick={() =>
-                  onSelectUser({
-                    user_id: m.user_id,
-                    display_name: memberName,
-                    avatar_url: memberAvatar,
-                    reg_no: isMe ? currentProfile.reg_no : undefined,
-                    gender: isMe ? currentProfile.gender : m.profiles?.gender,
-                    bio: isMe ? currentProfile.bio : m.profiles?.bio,
-                    phone_number: isMe ? currentProfile.phone_number : m.profiles?.phone_number,
-                    is_student_verified: isMe ? currentProfile.is_student_verified : m.profiles?.is_student_verified,
-                  })
-                }
-                className="cursor-pointer active:scale-90 transition-transform group shrink-0 w-11 h-11 flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]"
-                title={memberName}
-              >
-                <FastAvatar
-                  src={memberAvatar}
-                  name={memberName}
-                  sizeClassName="w-10 h-10"
-                  borderClassName="border-2 border-white/20 shadow-md"
-                  priority={true}
-                  initialsClassName={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"} tracking-tight`}
-                  fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"}
-                />
-              </button>
-            );
-          })}
-          {/* Info Button to go back to Ride Details */}
-          <button
-            type="button"
-            onClick={onViewRideDetails}
-            aria-label="View ride details"
-            className={`w-11 h-11 flex items-center justify-center rounded-full active:scale-90 transition-all shrink-0 ml-1 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
-              isDark
-                ? "bg-white/10 hover:bg-white/15 border border-white/10 text-white"
-                : "bg-black/5 hover:bg-black/10 border border-black/10 text-black"
-            }`}
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+              return (
+                <button
+                  key={m.user_id}
+                  type="button"
+                  aria-label={`View profile of ${memberName}`}
+                  onClick={() =>
+                    onSelectUser({
+                      user_id: m.user_id,
+                      display_name: memberName,
+                      avatar_url: memberAvatar,
+                      reg_no: isMe ? currentProfile.reg_no : undefined,
+                      gender: isMe ? currentProfile.gender : m.profiles?.gender,
+                      bio: isMe ? currentProfile.bio : m.profiles?.bio,
+                      phone_number: isMe ? currentProfile.phone_number : m.profiles?.phone_number,
+                      is_student_verified: isMe ? currentProfile.is_student_verified : m.profiles?.is_student_verified,
+                    })
+                  }
+                  className="cursor-pointer active:scale-90 transition-transform group shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]"
+                  title={memberName}
+                >
+                  <FastAvatar
+                    src={memberAvatar}
+                    name={memberName}
+                    sizeClassName="w-10 h-10"
+                    borderClassName="border-2 border-white/20 shadow-md"
+                    priority={true}
+                    initialsClassName={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"} tracking-tight`}
+                    fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Chat actions">
+            <button
+              type="button"
+              onClick={onTriggerSos}
+              aria-label="SOS help — emergency message to your contact"
+              title={!hasEmergencyContacts ? "Add an emergency contact to enable SOS help" : "SOS help"}
+              className="min-h-11 min-w-[44px] px-2.5 rounded-full bg-red-600 hover:bg-red-500 text-white text-[11px] font-black tracking-wide flex items-center justify-center gap-1 active:scale-95 shadow-sm shadow-red-600/30 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
             >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 16v-4" />
-              <path d="M12 8h.01" />
-            </svg>
-          </button>
-        </div>
+              <ShieldAlert size={14} strokeWidth={2.6} aria-hidden="true" />
+              <span>SOS</span>
+            </button>
 
-        {/* Plainly labelled actions, each a full 44px touch target */}
-        <div className="flex items-center gap-2 mt-2.5">
-          <button
-            type="button"
-            onClick={onTriggerSos}
-            aria-label="SOS help — emergency message to your contact"
-            title={!hasEmergencyContacts ? "Add an emergency contact to enable SOS help" : "SOS help"}
-            className="min-h-11 flex-1 px-3 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-black tracking-wide flex items-center justify-center gap-1.5 active:scale-95 shadow-sm shadow-red-600/30 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
-          >
-            <ShieldAlert size={15} strokeWidth={2.6} aria-hidden="true" />
-            <span>SOS help</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsShareLocationConfirmOpen(true)}
+              disabled={isSharingLocation}
+              aria-label="Share location"
+              title="Share location"
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
+                isDark
+                  ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/30 hover:bg-[#FFC554]/25"
+                  : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25 hover:bg-[#881337]/20"
+              } flex items-center justify-center active:scale-95 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]`}
+            >
+              <MapPin size={16} strokeWidth={2.5} aria-hidden="true" className={isSharingLocation ? "animate-pulse" : ""} />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setIsShareLocationConfirmOpen(true)}
-            disabled={isSharingLocation}
-            aria-label="Share location"
-            className={`min-h-11 flex-[1.4] px-3 rounded-full ${
-              isDark
-                ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/30 hover:bg-[#FFC554]/25"
-                : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25 hover:bg-[#881337]/20"
-            } text-xs font-black tracking-wide flex items-center justify-center gap-1.5 active:scale-95 shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554]`}
-          >
-            <MapPin size={14} strokeWidth={2.5} aria-hidden="true" className={isSharingLocation ? "animate-pulse" : ""} />
-            <span>{isSharingLocation ? "Sharing…" : "Share location"}</span>
-          </button>
+            <button
+              type="button"
+              onClick={onShareInvite}
+              aria-label="Invite people to this ride"
+              title="Invite people to this ride"
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-emerald-500/15 ${isDark ? "text-emerald-400" : "text-emerald-800"} border border-emerald-500/30 flex items-center justify-center active:scale-95 shadow-sm hover:bg-emerald-500/25 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500`}
+            >
+              <Share2 size={16} strokeWidth={2.5} aria-hidden="true" />
+            </button>
 
-          <button
-            type="button"
-            onClick={onShareInvite}
-            aria-label="Invite people to this ride"
-            className={`min-h-11 flex-1 px-3 rounded-full bg-emerald-500/15 ${isDark ? "text-emerald-400" : "text-emerald-800"} border border-emerald-500/30 text-xs font-black tracking-wide flex items-center justify-center gap-1.5 active:scale-95 shadow-sm hover:bg-emerald-500/25 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500`}
-          >
-            <Share2 size={14} strokeWidth={2.5} aria-hidden="true" />
-            <span>Invite</span>
-          </button>
+            {/* Info Button to go back to Ride Details */}
+            <button
+              type="button"
+              onClick={onViewRideDetails}
+              aria-label="View ride details"
+              title="View ride details"
+              className={`w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full active:scale-90 transition-all shrink-0 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFC554] ${
+                isDark
+                  ? "bg-white/10 hover:bg-white/15 border border-white/10 text-white"
+                  : "bg-black/5 hover:bg-black/10 border border-black/10 text-black"
+              }`}
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4" />
+                <path d="M12 8h.01" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* In-Chat Message Search Bar — in flow under the header, so it pushes
           messages down instead of covering them. */}
       {isMessageSearchOpen && (
-        <div className={`px-4 py-2 border-b ${border} ${cardBg} flex items-center gap-2 animate-fade-in shrink-0`}>
+        <div className={`px-3 sm:px-4 py-1.5 border-b ${border} ${cardBg} flex items-center gap-2 animate-fade-in shrink-0`}>
           <div className="relative flex-1">
             <Search size={15} aria-hidden="true" className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
             <input
