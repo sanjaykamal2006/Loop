@@ -70,6 +70,15 @@ describe("ProfileQuickActionsCard (settings)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Split rides, save money/i)).toBeInTheDocument();
   });
+  it("guide and download are the first two settings rows, in that order", () => {
+    renderCard();
+    const section = screen.getByRole("region", { name: /profile settings/i });
+    const rows = Array.from(section.children);
+    expect(rows[0]).toHaveTextContent("How Loop works");
+    expect(rows[1]).toHaveTextContent("Download my data");
+    expect(rows[2]).toHaveTextContent("My Rides");
+  });
+
   it("each feature row keeps its own icon colour (not one accent)", () => {
     renderCard();
     const html = document.body.innerHTML;
