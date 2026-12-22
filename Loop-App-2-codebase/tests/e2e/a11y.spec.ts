@@ -247,12 +247,25 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
       await expect(page.getByText('E2E Student').first()).toBeVisible({ timeout: 10000 });
       await audit(page, 'profile', found);
 
+      // User guide from Profile settings, axe-clean, Esc closes.
+      await page.getByRole('button', { name: /open the user guide/i }).click();
+      await expect(page.getByRole('dialog', { name: /how loop works/i }))
+        .toBeVisible({ timeout: 10000 });
+      await audit(page, 'user-guide', found);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: /how loop works/i }))
+        .toBeHidden({ timeout: 10000 });
+
       // Ride details, opened from the home card.
       await page.getByRole('button', { name: /home tab/i }).click();
       await expect(card).toBeVisible({ timeout: 10000 });
       await card.click();
       await expect(page.getByRole('button', { name: /emergency sos/i }).first())
         .toBeVisible({ timeout: 10000 });
+      // WhatsApp share: wa.me link with the invite, no phone number.
+      const waLink = page.getByRole('link', { name: /share this ride on whatsapp/i });
+      await expect(waLink).toBeVisible({ timeout: 10000 });
+      expect(await waLink.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/);
       await audit(page, 'ride-details', found);
 
       expect(found, JSON.stringify(found, null, 2)).toEqual([]);

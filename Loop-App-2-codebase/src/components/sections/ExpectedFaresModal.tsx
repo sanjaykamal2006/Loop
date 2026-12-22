@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/NativeToast";
-import { IndianRupee, X, Plus, MapPin, ArrowRight, Trash2, TrendingUp, ArrowLeft, Search } from "lucide-react";
+import { IndianRupee, X, Plus, MapPin, ArrowRight, Trash2, TrendingUp, ArrowLeft, Search, Pencil } from "lucide-react";
 import type { ExpectedFare } from "@/lib/types";
 import { VehicleTypeIcon, AutoIcon, BikeIcon, ShareAutoIcon, CarIcon } from "@/components/ui/VehicleIcons";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
@@ -25,7 +25,8 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   const { session, theme } = useLoop();
   const { isDark, border, cardBg, mutedText, modalBackdrop } = theme;
 
-  const [viewMode, setViewMode] = useState<"list" | "add">("list");
+  const [viewMode, setViewMode] = useState<"list" | "add" | "edit">("list");
+  const [editingFare, setEditingFare] = useState<ExpectedFare | null>(null);
   const [fares, setFares] = useState<ExpectedFare[]>([]);
   // Own fares are fetched directly (owner-only table policy) so they are
   // always visible/deletable even when the community board's newest-200
@@ -104,6 +105,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
   useEffect(() => {
     if (isOpen) {
       setViewMode("list");
+      setEditingFare(null);
       fetchFares();
     }
   }, [isOpen, fetchFares]);
@@ -171,6 +173,130 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
     }
   };
 
+  const startEditFare = (fare: ExpectedFare) => {
+    setEditingFare(fare);
+    setFromLoc(fare.from_location || "Campus");
+    setToLoc(fare.to_location || "");
+    setFareAmount(String(fare.expected_fare ?? ""));
+    setVType(
+      fare.vehicle_type === "bike" ||
+        fare.vehicle_type === "share_auto" ||
+        fare.vehicle_type === "cab"
+        ? fare.vehicle_type
+        : "auto"
+    );
+    setViewMode("edit");
+  };
+
+  const cancelForm = () => {
+    setEditingFare(null);
+    setViewMode("list");
+    setFromLoc("Campus");
+    setToLoc("");
+    setFareAmount("");
+    setVType("auto");
+  };
+
+  /**
+   * Edit = insert the corrected entry, then delete the old one.
+   * expected_fares has no UPDATE policy (owner insert/delete only),
+   * and this round ships without a migration, so a direct update
+   * would be denied by RLS on production. Insert-first keeps the old
+   * entry safe if the save fails; at the per-user cap the old entry
+   * is deleted first and restored if the insert then fails. The
+   * replacement is a new entry (new id, newest on the board).
+   */
+  const handleEditFare = async () => {
+    if (!editingFare) return;
+    const num = Number(fareAmount);
+    const validationError = validateExpectedFare({
+      fromLocation: fromLoc.trim() || "Campus",
+      toLocation: toLoc,
+      amount: fareAmount.trim() ? num : NaN,
+    });
+    if (validationError) return toast.error(validationError);
+
+    const values = {
+      user_id: session?.user?.id,
+      from_location: fromLoc.trim() || "Campus",
+      to_location: toLoc.trim(),
+      expected_fare: num,
+      vehicle_type: vType,
+    };
+    const insertEntry = (row: typeof values) =>
+      supabase
+        .from("expected_fares")
+        .insert(row)
+        .select("id, user_id, from_location, to_location, expected_fare, vehicle_type, created_at")
+        .single();
+    const deleteEntry = (id: string) =>
+      supabase.from("expected_fares").delete().eq("id", id);
+
+    setIsSubmitting(true);
+    try {
+      const atCap = myFares.length >= MAX_EXPECTED_FARES_PER_USER;
+      if (atCap) {
+        const { error: deleteError } = await deleteEntry(editingFare.id);
+        if (deleteError) throw deleteError;
+        const { data, error } = await insertEntry(values);
+        if (error || !data) {
+          // Restore the original entry so an edit never loses it.
+          await insertEntry({
+            user_id: session?.user?.id,
+            from_location: editingFare.from_location,
+            to_location: editingFare.to_location,
+            expected_fare: editingFare.expected_fare,
+            vehicle_type: (editingFare.vehicle_type ?? "auto") as typeof vType,
+          });
+          throw error ?? new Error("edit insert failed");
+        }
+        const ownFare = {
+          ...(data as unknown as ExpectedFare),
+          profiles: { display_name: "You", avatar_url: undefined },
+        } as ExpectedFare;
+        setFares((prev) => [ownFare, ...prev.filter((f) => f.id !== editingFare.id)]);
+        setMyFares((prev) => [ownFare, ...prev.filter((f) => f.id !== editingFare.id)]);
+      } else {
+        const { data, error } = await insertEntry(values);
+        if (error || !data) throw error ?? new Error("edit insert failed");
+        const ownFare = {
+          ...(data as unknown as ExpectedFare),
+          profiles: { display_name: "You", avatar_url: undefined },
+        } as ExpectedFare;
+        const { error: deleteError } = await deleteEntry(editingFare.id);
+        if (deleteError) {
+          // Roll the new entry back; if even that fails, keep both
+          // visible and tell the user plainly.
+          const { error: rollbackError } = await deleteEntry(ownFare.id);
+          if (rollbackError) {
+            setFares((prev) => [ownFare, ...prev]);
+            setMyFares((prev) => [ownFare, ...prev]);
+            toast.error(
+              "Saved as a new entry, but the old one could not be removed — delete it from your fares."
+            );
+            cancelForm();
+            return;
+          }
+          throw deleteError;
+        }
+        setFares((prev) => [ownFare, ...prev.filter((f) => f.id !== editingFare.id)]);
+        setMyFares((prev) => [ownFare, ...prev.filter((f) => f.id !== editingFare.id)]);
+      }
+      toast.success("Expected fare updated!");
+      cancelForm();
+    } catch (err) {
+      logger.error("handleEditFare error:", err);
+      toast.error(
+        mapDbConstraintError(
+          err as { message?: string },
+          "Failed to save fare. Please try again."
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const renderVehicleIcon = (type?: string, className = "w-4 h-4") => {
     return <VehicleTypeIcon vehicleType={type} size={14} className={className} strokeWidth={2.2} />;
   };
@@ -195,40 +321,49 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
     return (
       <div
         key={f.id}
-        className={`p-3.5 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl flex items-center justify-between gap-3 shadow-sm`}
+        className={`p-3.5 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl shadow-sm space-y-2`}
       >
-        <div className="space-y-1.5 min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-xs font-black">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-black min-w-0 flex-1">
             <MapPin size={12} className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`} />
             <span className="truncate">{f.from_location}</span>
             <ArrowRight size={11} className="shrink-0 opacity-40" />
             <span className={`truncate ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>{f.to_location}</span>
           </div>
-          <div className="flex items-center gap-2 text-[10px] font-bold opacity-60 uppercase tracking-wider">
-            <div className="flex items-center gap-1">
-              {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`)}
-              <span>{f.vehicle_type || "Auto"}</span>
-            </div>
-            <span>•</span>
-            <span>By {isOwner ? "You" : f.profiles?.display_name || "Loop member"}</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-3 py-1 rounded-full text-xs font-black shadow-sm ${
+          <span className={`px-3 py-1 rounded-full text-xs font-black shadow-sm shrink-0 ${
             isDark
               ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/30"
               : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/25"
           }`}>
             ₹{f.expected_fare}
           </span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[10px] font-bold opacity-60 uppercase tracking-wider min-w-0">
+            <div className="flex items-center gap-1 shrink-0">
+              {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`)}
+              <span>{f.vehicle_type || "Auto"}</span>
+            </div>
+            <span aria-hidden="true">•</span>
+            <span className="truncate">By {isOwner ? "You" : f.profiles?.display_name || "Loop member"}</span>
+          </div>
           {isOwner && (
-            <button
-              onClick={() => handleDeleteFare(f.id)}
-              aria-label={`Delete fare to ${f.to_location}`}
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors`}
-            >
-              <Trash2 size={14} />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0 -my-1.5 -mr-1.5">
+              <button
+                onClick={() => startEditFare(f)}
+                aria-label={`Edit fare to ${f.to_location}`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-[#FFC554] flex items-center justify-center active:scale-90 transition-colors cursor-pointer`}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                onClick={() => handleDeleteFare(f.id)}
+                aria-label={`Delete fare to ${f.to_location}`}
+                className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} text-zinc-400 hover:text-red-400 flex items-center justify-center active:scale-90 transition-colors cursor-pointer`}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -369,21 +504,21 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
         )}
 
         {/* ================= VIEW 2: DEDICATED ADD FARE SCREEN ================= */}
-        {viewMode === "add" && (
+        {(viewMode === "add" || viewMode === "edit") && (
           <div className="flex flex-col min-h-0">
             {/* Header with Back button */}
             <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
               <div className="flex items-center gap-2.5">
                 <button
-                  onClick={() => setViewMode("list")}
+                  onClick={cancelForm}
                   aria-label="Back to fares list"
                   className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${isDark ? "bg-white/10" : "bg-black/5"} flex items-center justify-center active:scale-90 transition-transform`}
                 >
                   <ArrowLeft size={16} />
                 </button>
                 <div>
-                  <h2 className="text-base font-black uppercase tracking-tight">Add Expected Fare</h2>
-                  <p className={`text-[10px] font-bold ${mutedText}`}>Share your travel route experience</p>
+                  <h2 className="text-base font-black uppercase tracking-tight">{viewMode === "edit" ? "Edit Expected Fare" : "Add Expected Fare"}</h2>
+                  <p className={`text-[10px] font-bold ${mutedText}`}>{viewMode === "edit" ? "Fix your fare entry" : "Share your travel route experience"}</p>
                 </div>
               </div>
               <button
@@ -474,16 +609,18 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               </div>
             </div>
 
-            <p className={`text-[11px] font-semibold ${mutedText}`}>
-              You can keep up to {MAX_EXPECTED_FARES_PER_USER} fare entries — delete an old one to add more.
-            </p>
+            {viewMode === "add" && (
+              <p className={`text-[11px] font-semibold ${mutedText}`}>
+                You can keep up to {MAX_EXPECTED_FARES_PER_USER} fare entries — delete an old one to add more.
+              </p>
+            )}
             </div>
 
             {/* Action Buttons: pinned below the scroll area so Save/Cancel
                 are never clipped by the bottom nav or a short viewport. */}
             <div className="pt-3 border-t border-white/10 shrink-0 space-y-2">
               <button
-                onClick={handleAddFare}
+                onClick={viewMode === "edit" ? handleEditFare : handleAddFare}
                 disabled={isSubmitting}
                 className={`w-full py-3.5 ${
                   isDark
@@ -491,10 +628,10 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                     : "bg-[#FFC554] text-black shadow-[#FFC554]/20"
                 } font-black text-xs uppercase tracking-wider rounded-2xl active:scale-[0.98] shadow-lg disabled:opacity-50 transition-transform`}
               >
-                {isSubmitting ? "Saving..." : "Save Expected Fare"}
+                {isSubmitting ? "Saving..." : viewMode === "edit" ? "Save Changes" : "Save Expected Fare"}
               </button>
               <button
-                onClick={() => setViewMode("list")}
+                onClick={cancelForm}
                 className={`w-full py-3 ${cardBg} border ${border} rounded-2xl font-black text-xs uppercase tracking-wider active:scale-[0.98] transition-transform`}
               >
                 Cancel

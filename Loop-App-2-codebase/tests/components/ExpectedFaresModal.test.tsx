@@ -14,7 +14,7 @@ vi.mock("@/components/ui/NativeToast", () => ({
 }));
 vi.mock("@/lib/haptics", () => ({ triggerHaptic: vi.fn() }));
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), inserts: [] as any[], deletes: [] as string[] }));
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: mocks.rpc, from: mocks.from } }));
 
 const rpcRows = [
@@ -46,6 +46,8 @@ const baseContext = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.inserts = [];
+  mocks.deletes = [];
   mocks.rpc.mockResolvedValue({ data: rpcRows, error: null });
   mocks.from.mockImplementation(() => {
     const q: any = {
@@ -64,10 +66,13 @@ beforeEach(() => {
           ],
           error: null,
         }).then(resolve),
-      insert: vi.fn(() => q),
+      insert: vi.fn((row: any) => { mocks.inserts.push(row); return q; }),
       single: vi.fn(() => Promise.resolve({ data: insertData, error: null })),
       delete: vi.fn(() => ({
-        eq: vi.fn(() => Promise.resolve({ data: null, error: null })),
+        eq: vi.fn((_col: string, id: string) => {
+          mocks.deletes.push(id);
+          return Promise.resolve({ data: null, error: null });
+        }),
       })),
     };
     return q;
@@ -92,6 +97,8 @@ describe("ExpectedFaresModal", () => {
     expect(screen.getByText("By You")).toBeInTheDocument();
     expect(screen.getByText("By Priya")).toBeInTheDocument();
     expect(screen.getAllByLabelText(/Delete fare to/)).toHaveLength(1);
+    // Owner entries are editable; other members' entries are not.
+    expect(screen.getAllByLabelText(/Edit fare to/)).toHaveLength(1);
     expect(screen.getByText("Your fares")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_expected_fares");
   });
@@ -244,5 +251,53 @@ describe("ExpectedFaresModal", () => {
     });
     fireEvent.click(screen.getByText("Save Expected Fare"));
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/maximum/i));
+  });
+
+  it("edits an owned fare: prefilled form, same validation, insert-new + delete-old", async () => {
+    const { toast } = await import("@/components/ui/NativeToast");
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    await screen.findByText("Vijayawada Station");
+
+    fireEvent.click(screen.getByLabelText(/Edit fare to Vijayawada Station/));
+    expect(screen.getByText("Edit Expected Fare")).toBeInTheDocument();
+    // Prefilled from the entry.
+    expect(screen.getByPlaceholderText("e.g. Railway Station / Airport")).toHaveValue("Vijayawada Station");
+    expect(screen.getByPlaceholderText("e.g. 150 (standard rate)")).toHaveValue(50);
+
+    // Same validation as add: blank destination writes nothing.
+    fireEvent.change(screen.getByPlaceholderText("e.g. Railway Station / Airport"), { target: { value: "" } });
+    fireEvent.click(screen.getByText("Save Changes"));
+    expect(toast.error).toHaveBeenCalledWith("Please enter a destination");
+    expect(mocks.inserts).toHaveLength(0);
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. Railway Station / Airport"), { target: { value: "Amaravati" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 150 (standard rate)"), { target: { value: "60" } });
+    fireEvent.click(screen.getByText("Save Changes"));
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith("Expected fare updated!");
+    });
+    expect(mocks.inserts).toEqual([
+      expect.objectContaining({
+        user_id: "u1", from_location: "Campus", to_location: "Amaravati",
+        expected_fare: 60, vehicle_type: "auto",
+      }),
+    ]);
+    // Old entry removed after the new one saved (no UPDATE policy).
+    expect(mocks.deletes).toEqual(["f-1"]);
+    expect(await screen.findByText("₹60")).toBeInTheDocument();
+    expect(screen.queryByText("₹50")).not.toBeInTheDocument();
+  });
+
+  it("cancel on the edit form writes nothing and returns to the list", async () => {
+    render(<ExpectedFaresModal isOpen onClose={vi.fn()} />);
+    await screen.findByText("Vijayawada Station");
+    fireEvent.click(screen.getByLabelText(/Edit fare to Vijayawada Station/));
+    fireEvent.change(screen.getByPlaceholderText("e.g. 150 (standard rate)"), { target: { value: "999" } });
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(await screen.findByText("Your fares")).toBeInTheDocument();
+    expect(mocks.inserts).toHaveLength(0);
+    expect(mocks.deletes).toHaveLength(0);
+    expect(screen.getByText("₹50")).toBeInTheDocument();
   });
 });

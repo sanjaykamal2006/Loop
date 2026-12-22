@@ -31,10 +31,15 @@ describe("global focus styles", () => {
     expect(css).not.toMatch(/outline:\s*2px solid #ffc554/i);
   });
 
-  it("keyboard focus is a visible neutral outline; typing gets a quiet 1px line", () => {
+  it("keyboard focus is a visible neutral outline; typing has no inner rectangle", () => {
     expect(focusSection).toContain("outline: 2px solid var(--loop-focus)");
-    expect(focusSection).toContain("outline: 1px solid var(--loop-focus)");
+    // The inner input must not draw its own outline (double rectangle
+    // with the wrapper border); focus lives on the border + soft ring.
+    expect(focusSection).not.toContain("outline: 1px solid var(--loop-focus)");
+    expect(focusSection).toContain("outline: none");
     expect(focusSection).toContain("border-color: var(--loop-focus)");
+    expect(focusSection).toContain("box-shadow: 0 0 0 3px var(--loop-focus-soft)");
+    expect(focusSection).toContain(".border:has(> input:focus)");
     // Yellow focus-ring utilities are neutralised via the ring token.
     expect(focusSection).toContain("--tw-ring-color: var(--loop-focus-soft)");
   });

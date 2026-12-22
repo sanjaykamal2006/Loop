@@ -285,27 +285,42 @@ html.theme-paper {
 }
 
 /* Text entry (inputs, chat composer, search): browsers match
-   :focus-visible while typing, so the old 2px yellow offset outline
-   read as a thick yellow bar. Use a quiet 1px neutral line instead —
-   still clearly visible against every theme — and neutralise the
-   yellow focus border/ring utilities. */
+   :focus-visible while typing. The field itself gets NO outline —
+   an outline on the inner input plus the wrapper's border drew an
+   ugly double rectangle. Focus shows on the field's own border
+   (standalone fields) or on the bordered wrapper around it, with a
+   soft neutral ring following that rounded shape. Still clearly
+   visible in every theme, never a yellow bar. */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
 textarea:focus,
 select:focus {
-  outline: 1px solid var(--loop-focus);
-  outline-offset: 0;
+  outline: none;
   border-color: var(--loop-focus);
   box-shadow: none;
+  --tw-ring-color: transparent;
 }
 
-/* Containers that wrap a text field (home search bar, chat composer):
-   their focus-within yellow border/ring becomes the same neutral line.
-   Direct-parent only, so ancestor cards don't light up. */
-:has(> input:focus),
-:has(> textarea:focus),
-:has(> select:focus) {
+/* Standalone bordered fields: soft ring outside their own border. */
+input.border:focus,
+textarea.border:focus,
+select.border:focus {
+  box-shadow: 0 0 0 3px var(--loop-focus-soft);
+}
+
+/* Bordered containers wrapping a text field (search bars, fare and
+   profile fields, chat composer): the wrapper takes the focus border
+   + soft ring instead of the inner input. Restricted to wrappers
+   that already carry a border, so plain layout parents of standalone
+   fields never light up. Direct-parent only. */
+.border:has(> input:focus),
+.border:has(> textarea:focus),
+.border:has(> select:focus),
+.border-2:has(> input:focus),
+.border-2:has(> textarea:focus),
+.border-2:has(> select:focus) {
   border-color: var(--loop-focus);
-  --tw-ring-color: var(--loop-focus-soft);
+  box-shadow: 0 0 0 3px var(--loop-focus-soft);
+  --tw-ring-color: transparent;
 }
 
 /* Respect users who ask for less motion. */

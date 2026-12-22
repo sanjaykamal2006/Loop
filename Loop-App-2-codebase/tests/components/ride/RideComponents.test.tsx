@@ -115,6 +115,7 @@ describe('Ride Subcomponents', () => {
           onJoin={vi.fn()}
           onEnterChat={onEnterChat}
           onShareLoop={onShareLoop}
+          whatsappShareUrl="https://wa.me/?text=ride%20invite"
           onOpenEditModal={onOpenEditModal}
           onPlanReturnRide={vi.fn()}
           onTriggerSos={vi.fn()}
@@ -127,6 +128,10 @@ describe('Ride Subcomponents', () => {
 
       expect(screen.getByRole('button', { name: /open chat/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /share ride link/i })).toBeInTheDocument();
+      const wa = screen.getByRole('link', { name: /share this ride on whatsapp/i });
+      expect(wa).toHaveAttribute('href', 'https://wa.me/?text=ride%20invite');
+      expect(wa).toHaveAttribute('target', '_blank');
+      expect(wa).toHaveAttribute('rel', expect.stringContaining('noopener'));
       expect(screen.getByRole('button', { name: /edit ride details/i })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /open chat/i }));

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { getWhatsAppUrl, isMobileDevice, openWhatsApp } from "@/lib/whatsapp";
+import { getWhatsAppUrl, isMobileDevice, openWhatsApp, buildWhatsAppShareUrl } from "@/lib/whatsapp";
 
 describe("whatsapp utility", () => {
 
@@ -44,6 +44,21 @@ describe("whatsapp utility", () => {
       });
 
       expect(url).toBe("whatsapp://send?text=Join%20my%20loop%20ride");
+    });
+  });
+
+  describe("buildWhatsAppShareUrl", () => {
+    it("builds a wa.me share link with encoded text and no phone number", () => {
+      const url = buildWhatsAppShareUrl(
+        "LOOP ride Campus -> Station\nJoin: https://loop.example/?loop=abc"
+      );
+      expect(url).toBe(
+        "https://wa.me/?text=" +
+          encodeURIComponent(
+            "LOOP ride Campus -> Station\nJoin: https://loop.example/?loop=abc"
+          )
+      );
+      expect(url).not.toMatch(/wa\.me\/\d/);
     });
   });
 

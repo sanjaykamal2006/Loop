@@ -9,7 +9,6 @@ import { Repeat } from "lucide-react";
 import { getLocalTodayStr, buildDepartureDate } from "@/lib/dateFormatter";
 import { triggerHaptic, haptic } from "@/lib/haptics";
 import { formatLocation } from "@/lib/locationFormatter";
-import ReturnTripModal, { PrimaryLoopDetails } from "./ReturnTripModal";
 import ModalPortal from "@/components/ui/ModalPortal";
 import RouteSelectorCard from "@/components/create/RouteSelectorCard";
 import ScheduleSelectorCard from "@/components/create/ScheduleSelectorCard";
@@ -62,13 +61,10 @@ export default function CreateView() {
   }, []);
   const [travelDate, setTravelDate] = useState("");
   const [isReturnTrip, setIsReturnTrip] = useState(false);
-  const [createdLoopInfo, setCreatedLoopInfo] = useState<PrimaryLoopDetails | null>(null);
-  const [createdLoop, setCreatedLoop] = useState<Loop | null>(null);
   const landInRide = (loop: Loop) => {
     setSelectedLoop(loop);
     setView("ride-details");
   };
-  const [showReturnModal, setShowReturnModal] = useState(false);
   const [limit, setLimit] = useState(4);
   const [isFemaleOnly, setIsFemaleOnly] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
@@ -340,7 +336,6 @@ export default function CreateView() {
           },
         } as Loop;
         registerCreatedLoop?.(created, { joined: enrolled });
-        setCreatedLoop(created);
 
         // Fire-and-forget route-alert dispatch. The server verifies
         // the caller just created this ride and derives matching
@@ -353,49 +348,28 @@ export default function CreateView() {
         // notification opt-in prompt may show.
         markNotificationPromptPending(session.user.id);
 
-        if (isReturnTrip) {
-          toast.success("Return ride created successfully");
-          setStartPoint("");
-          setDest("");
-          setHour("");
-          setMinute("");
-          setTravelDate("");
-          setIsDriver(false);
-          setIsReturnTrip(false);
-          setCreatePrefill(null);
-          landInRide(created);
-          fetchLoops(true);
-          fetchUserMemberships(true);
-          haptic.success();
-        } else {
-          haptic.success();
-          toast.success(isDriver ? "Ride offer created!" : "Loop created!");
-          const primaryInfo: PrimaryLoopDetails = {
-            id: data.id,
-            startPoint: formattedStart,
-            destination: formattedDest,
-            travelDate,
-            hour,
-            minute,
-            ampm,
-            limit: finalLimit,
-            isFemaleOnly,
-            isDriver,
-            vehicleType: isDriver ? vehicleType : null,
-          };
-          setCreatedLoopInfo(primaryInfo);
-          setShowReturnModal(true);
-
-          setStartPoint("");
-          setDest("");
-          setHour("");
-          setMinute("");
-          setTravelDate("");
-          setIsDriver(false);
-          setCreatePrefill(null);
-          fetchLoops(true);
-          fetchUserMemberships(true);
-        }
+        // No return-ride popup after creating (owner, UI5): land
+        // straight in the new ride. Planning a return ride lives in
+        // ride details ("Plan Return Ride", host only).
+        haptic.success();
+        toast.success(
+          isReturnTrip
+            ? "Return ride created successfully"
+            : isDriver
+            ? "Ride offer created!"
+            : "Loop created!"
+        );
+        setStartPoint("");
+        setDest("");
+        setHour("");
+        setMinute("");
+        setTravelDate("");
+        setIsDriver(false);
+        setIsReturnTrip(false);
+        setCreatePrefill(null);
+        landInRide(created);
+        fetchLoops(true);
+        fetchUserMemberships(true);
       }
     } catch {
       toast.error("Something went wrong. Please try again.");
@@ -593,19 +567,6 @@ export default function CreateView() {
         </div></ModalPortal>
       )}
 
-      {/* Return Trip Modal */}
-      <ReturnTripModal
-        isOpen={showReturnModal}
-        onClose={(returnLoop) => {
-          setShowReturnModal(false);
-          // Land in a ride either way: the return ride if one was
-          // created, otherwise the ride just created.
-          const target = returnLoop || createdLoop;
-          if (target) landInRide(target);
-          else setView("home");
-        }}
-        primaryLoop={createdLoopInfo}
-      />
     </div>
   );
 }
