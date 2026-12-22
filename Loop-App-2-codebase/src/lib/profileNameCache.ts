@@ -4,7 +4,7 @@ import { clearLoopDisplayCache, fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { logger } from "@/lib/logger";
 
 /**
- * Dedupes display-name lookups fired by realtime message handlers: the same
+ * Dedupes display-name lookups fired by message handlers: the same
  * incoming INSERT used to be profile-fetched once by the unread handler
  * (useLoopDirectory) and again by the chat-list preview handler
  * (ChatListView). With this cache every sender id costs at most one profile

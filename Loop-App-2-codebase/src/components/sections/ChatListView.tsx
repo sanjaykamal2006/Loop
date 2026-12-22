@@ -7,10 +7,22 @@ import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { MessageSquare, ChevronRight, Bus, Plane, Train, Search, X, MapPin } from "lucide-react";
 import { AutoRickshawIcon, ScooterIcon, MotorcycleIcon, CarIcon, ShareAutoIcon } from "@/components/ui/VehicleIcons";
-import type { Database } from "@/lib/database.types";
-import { getProfileDisplayName } from "@/lib/profileNameCache";
 import { fetchDisplayProfiles } from "@/lib/loopDisplay";
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import { startVisibilityPolling } from "@/lib/polling";
+
+/**
+ * Chat-list preview poll cadence (chat-only realtime): previews used
+ * to update over a realtime channel, which held a socket for anyone
+ * sitting on this screen. Now one messages query (+ cached sender
+ * profiles) every 25s + 0–5s jitter while visible — a new preview
+ * lands within 30s worst case, instantly on return-to-tab/focus,
+ * and the unread dot (directory poll, same cadence) plus push cover
+ * the "something arrived" signal. Deleted/edited previews reconcile
+ * on the same tick: fetchRecentMessages adopts a complete page
+ * wholesale, so a deleted preview cannot linger past one poll.
+ */
+export const CHAT_LIST_POLL_MS = 25_000;
+export const CHAT_LIST_POLL_JITTER_MS = 5_000;
 
 function formatDepartureDate(departureIso: string): string {
   try {
@@ -84,7 +96,7 @@ function getDestinationIcon(dest: string, vehicleType?: string | null) {
 }
 
 interface RecentMsgData {
-  /** Message id, so a realtime DELETE can purge exactly this preview. */
+  /** Message id of the previewed message. */
   id?: string;
   content: string;
   created_at: string;
@@ -116,7 +128,6 @@ function formatRecentMessagePreview(msg?: RecentMsgData, currentUserId?: string)
 export default function ChatListView() {
   const {
     session,
-    profile,
     chatLoops,
     userJoinedLoops,
     setSelectedLoop,
@@ -235,160 +246,33 @@ export default function ChatListView() {
     }
   }, [userJoinedLoops, recentMessagesCacheKey]);
 
-  // Latest-fetch refs: keep the realtime subscription alive across re-renders.
-  // fetchRecentMessages previously regenerated on every recentMessages update,
-  // which tore down and reconnected this channel per message (missed events).
-  // Only the account/cache key may re-subscribe.
+  // Latest-fetch ref: the poller below must not restart its cadence
+  // every time fetchRecentMessages identity changes (joined loops,
+  // cache key). It always calls the newest fetch through this ref.
   const fetchRecentMessagesRef = useRef(fetchRecentMessages);
   useEffect(() => {
     fetchRecentMessagesRef.current = fetchRecentMessages;
   }, [fetchRecentMessages]);
 
-  const sessionRef = useRef(session);
-  const profileRef = useRef(profile);
-  useEffect(() => {
-    sessionRef.current = session;
-    profileRef.current = profile;
-  }, [session, profile]);
-
-  // Previews need one refetch whenever the joined-loop membership actually
-  // changes (rare) — not on every render (which used to churn the channel).
+  // Previews need one refetch whenever the joined-loop membership
+  // actually changes (rare) — not on every render.
   const joinedLoopsKey = userJoinedLoops.join(",");
   useEffect(() => {
     fetchRecentMessagesRef.current();
   }, [joinedLoopsKey, recentMessagesCacheKey, session?.user?.id]);
 
-  useEffect(() => {
-    fetchRecentMessagesRef.current();
-
-    let channel: RealtimeChannel | null = null;
-
-    const subscribeChannel = () => {
-      if (channel) return;
-      channel = supabase
-        .channel("chat-list-recent-messages")
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "messages" },
-          async (payload) => {
-            const msg = payload.new as Partial<Database['public']['Tables']['messages']['Row']>;
-            const loopId = msg.loop_id;
-            if (!loopId || !msg.content) return;
-
-            const currentUserId = sessionRef.current?.user?.id;
-            const isMe = Boolean(currentUserId) && msg.user_id === currentUserId;
-
-            // Decorate the sender name ONCE before painting — a single state
-            // update + a single localStorage write per event (was: two paints
-            // and two or three identical writes per message).
-            let senderName = isMe ? (profileRef.current?.display_name || "You") : "";
-            if (!isMe && msg.user_id) {
-              // Shared TTL cache — the unread handler (useLoopDirectory) may
-              // have just fetched the same sender profile for this event.
-              senderName = (await getProfileDisplayName(msg.user_id)) || "";
-            }
-
-            setRecentMessages((prev) => {
-              // Drop late/out-of-order events older than the preview we hold.
-              const cur = prev[loopId];
-              const incomingAt = new Date(msg.created_at || 0).getTime();
-              if (cur && cur.created_at && new Date(cur.created_at).getTime() > incomingAt) return prev;
-              const next = {
-                ...prev,
-                [loopId]: {
-                  id: msg.id,
-                  content: msg.content || "",
-                  created_at: msg.created_at || "",
-                  user_id: msg.user_id || "",
-                  sender_name: senderName,
-                },
-              };
-              if (typeof window !== "undefined" && recentMessagesCacheKey) {
-                try {
-                  localStorage.setItem(recentMessagesCacheKey, JSON.stringify(next));
-                } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
-              }
-              return next;
-            });
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "DELETE", schema: "public", table: "messages" },
-          (payload) => {
-            // Deleted preview message must not linger in the list or its
-            // localStorage cache. Purge it if it is the preview we hold,
-            // then force a refetch so the previous message (if any)
-            // becomes the preview.
-            const deletedId = (payload.old as { id?: string } | null)?.id;
-            if (deletedId) {
-              setRecentMessages((prev) => {
-                const entry = Object.entries(prev).find(([, v]) => v.id === deletedId);
-                if (!entry) return prev;
-                const next = { ...prev };
-                delete next[entry[0]];
-                if (typeof window !== "undefined" && recentMessagesCacheKey) {
-                  try {
-                    localStorage.setItem(recentMessagesCacheKey, JSON.stringify(next));
-                  } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
-                }
-                return next;
-              });
-            }
-            void fetchRecentMessagesRef.current(true);
-          }
-        )
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "messages" },
-          (payload) => {
-            const msg = payload.new as Partial<Database['public']['Tables']['messages']['Row']>;
-            if (!msg.id || !msg.loop_id) return;
-            setRecentMessages((prev) => {
-              const cur = prev[msg.loop_id as string];
-              if (!cur || cur.id !== msg.id) return prev;
-              const next = {
-                ...prev,
-                [msg.loop_id as string]: { ...cur, content: msg.content || "" },
-              };
-              if (typeof window !== "undefined" && recentMessagesCacheKey) {
-                try {
-                  localStorage.setItem(recentMessagesCacheKey, JSON.stringify(next));
-                } catch (err) { logger.error("src/components/sections/ChatListView.tsx: swallowed non-fatal error", err); }
-              }
-              return next;
-            });
-          }
-        )
-        .subscribe();
-    };
-
-    const unsubscribeChannel = () => {
-      if (channel) {
-        supabase.removeChannel(channel);
-        channel = null;
-      }
-    };
-
-    if (typeof document === "undefined" || document.visibilityState === "visible") {
-      subscribeChannel();
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        unsubscribeChannel();
-      } else if (document.visibilityState === "visible") {
-        subscribeChannel();
-        fetchRecentMessagesRef.current();
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      unsubscribeChannel();
-    };
-  }, [session?.user?.id, recentMessagesCacheKey]);
+  // Poll previews while this screen is mounted (see CHAT_LIST_POLL_MS).
+  // Force past the 15s SWR throttle: the poll cadence is the throttle.
+  // Paused while hidden; return-to-tab and window focus refresh
+  // immediately via the polling helper.
+  useEffect(
+    () =>
+      startVisibilityPolling(() => fetchRecentMessagesRef.current(true), {
+        intervalMs: CHAT_LIST_POLL_MS,
+        jitterMs: CHAT_LIST_POLL_JITTER_MS,
+      }),
+    [session?.user?.id, recentMessagesCacheKey]
+  );
 
   const filteredLoops = joinedLoops.filter((loop) => {
     if (!searchQuery.trim()) return true;

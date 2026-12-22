@@ -12,13 +12,15 @@ import { startVisibilityPolling } from "@/lib/polling";
 import { toast } from "@/components/ui/NativeToast";
 
 /**
- * Waitlist-offer badge re-check cadence. Was 30s (2 queries/min/user
- * forever, even backgrounded); the offer is held 15 minutes and push +
- * the Home banner are the fast paths, so 2min + jitter (paused while
- * hidden, refreshed on return and on every tab switch) still surfaces
- * it with ~13 minutes to spare at a quarter of the queries.
+ * Waitlist-offer badge re-check cadence (chat-only realtime). One
+ * small query every 25s + 0–5s jitter while visible, so a held seat
+ * badges within 30s worst case (push is the instant path; the offer
+ * is held 15 minutes). Paused while hidden and on the chat /
+ * ride-details screens where the badge is not rendered — returning
+ * to a tabbed screen re-checks immediately (effect deps below).
  */
-export const WAITLIST_BADGE_POLL_MS = 120_000;
+export const WAITLIST_BADGE_POLL_MS = 25_000;
+export const WAITLIST_BADGE_POLL_JITTER_MS = 5_000;
 
 /**
  * Which tab reads as active for each screen. Detail screens highlight
@@ -50,6 +52,9 @@ export default function BottomNav() {
   const userId = session?.user?.id;
   React.useEffect(() => {
     if (!userId) return;
+    // Badge is not rendered on these screens; ride-details polls its
+    // own waitlist status, and leaving chat re-runs this effect.
+    if (view === "chat" || view === "ride-details") return;
     let cancelled = false;
     const check = async () => {
       try {
@@ -66,6 +71,7 @@ export default function BottomNav() {
     };
     const stopPolling = startVisibilityPolling(() => check(), {
       intervalMs: WAITLIST_BADGE_POLL_MS,
+      jitterMs: WAITLIST_BADGE_POLL_JITTER_MS,
       runImmediately: true,
     });
     return () => {

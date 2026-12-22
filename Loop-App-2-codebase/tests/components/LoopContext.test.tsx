@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
+  sendLocalNotification: vi.fn(async () => true),
 }));
 
 vi.mock("@/components/ui/NativeToast", () => ({
@@ -17,6 +18,10 @@ vi.mock("@/components/ui/NativeToast", () => ({
 
 vi.mock("@/lib/supabase", () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
+}));
+
+vi.mock("@/lib/notifications", () => ({
+  sendLocalNotification: mocks.sendLocalNotification,
 }));
 
 vi.mock("@/lib/hooks/useAuthSession", () => ({
@@ -97,6 +102,9 @@ function Probe() {
       <button onClick={() => ctx.setShowTermsModal(true)}>terms</button>
       <button onClick={() => ctx.toggleMessageSearch()}>search</button>
       <button onClick={() => ctx.markLoopAsRead("loop-1")}>read</button>
+      <button onClick={() => void ctx.reconcileUnread({ notifyNew: true })}>
+        reconcile-notify
+      </button>
     </div>
   );
 }
@@ -513,6 +521,69 @@ describe("LoopContext", () => {
     } finally {
       // @ts-expect-error test cleanup of the stubbed serviceWorker
       delete navigator.serviceWorker;
+    }
+  });
+  it("unread poll alerts only for newly unread rides, generic copy only", async () => {
+    let serverUnread: { loop_id: string }[] = [{ loop_id: "loop-old" }];
+    mocks.rpc.mockImplementation((name: string) =>
+      Promise.resolve(
+        name === "get_unread_loop_ids"
+          ? { data: serverUnread, error: null }
+          : { data: null, error: null }
+      )
+    );
+    const realNow = Date.now;
+    let nowOffset = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + nowOffset);
+    try {
+      render(
+        <LoopProvider session={session}>
+          <Probe />
+        </LoopProvider>
+      );
+      // First reconcile: baseline only — pre-existing unread must
+      // not alert on app open.
+      fireEvent.click(screen.getByText("reconcile-notify"));
+      await waitFor(() =>
+        expect(screen.getByTestId("unread").textContent).toBe("loop-old")
+      );
+      expect(mocks.sendLocalNotification).not.toHaveBeenCalled();
+
+      // Throttle: an immediate second reconcile does not re-query.
+      const rpcCalls = mocks.rpc.mock.calls.length;
+      fireEvent.click(screen.getByText("reconcile-notify"));
+      expect(mocks.rpc.mock.calls.length).toBe(rpcCalls);
+
+      // A message lands in another ride; next poll tick alerts once,
+      // with no sender name and no message text.
+      serverUnread = [{ loop_id: "loop-old" }, { loop_id: "loop-new" }];
+      nowOffset += 30_000;
+      fireEvent.click(screen.getByText("reconcile-notify"));
+      await waitFor(() =>
+        expect(mocks.sendLocalNotification).toHaveBeenCalledTimes(1)
+      );
+      expect(mocks.sendLocalNotification).toHaveBeenCalledWith(
+        "New message in your ride chat",
+        expect.objectContaining({
+          body: "Open LOOP to read it.",
+          tag: "loop-msg-loop-new",
+        }),
+        "user-1"
+      );
+      expect(screen.getByTestId("unread").textContent).toBe("loop-old,loop-new");
+
+      // Same set again: no repeat alert.
+      nowOffset += 30_000;
+      fireEvent.click(screen.getByText("reconcile-notify"));
+      await waitFor(() =>
+        expect(
+          mocks.rpc.mock.calls.filter((c: unknown[]) => c[0] === "get_unread_loop_ids")
+            .length
+        ).toBe(3)
+      );
+      expect(mocks.sendLocalNotification).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
     }
   });
 });

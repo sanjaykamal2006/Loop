@@ -12,6 +12,7 @@ import { useAuthSession } from "@/lib/hooks/useAuthSession";
 import { useEmergencySos } from "@/lib/hooks/useEmergencySos";
 import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
+import { sendLocalNotification } from "@/lib/notifications";
 import { UIProvider, useUI } from "@/lib/UIContext";
 import type { LoopFeedFilters, SearchLoopsResult } from "@/lib/loopFeed";
 import { parseAppRoute, buildAppRoute } from "@/lib/appRoute";
@@ -88,7 +89,7 @@ export interface LoopContextValue {
   // Messages & notifications
   unreadLoopIds: string[];
   markLoopAsRead: (loopId: string) => void;
-  reconcileUnread: () => Promise<void>;
+  reconcileUnread: (opts?: { notifyNew?: boolean }) => Promise<void>;
 
   // Return trip prefill
   createPrefill: { startPoint?: string; destination?: string; travelDate?: string; departTime?: string; isReturn?: boolean } | null;
@@ -200,26 +201,57 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     });
   }, []);
 
-  // Ask the DB for the authoritative unread set and adopt it. Called on load
-  // and on every membership refresh; the loop the user is actively reading is
-  // excluded (the same rule the realtime handler applies).
+  // Ask the DB for the authoritative unread set and adopt it. Called on
+  // load, on the unread poll (25s), on return-to-tab/focus, and when
+  // entering Home/Chats; the loop the user is actively reading is
+  // excluded. Chat-only realtime: this poll replaced the global
+  // channel's message handler, so a poll tick that finds a ride newly
+  // unread also raises the same generic local alert the handler used
+  // to (no sender, no message text — lock-screen safe). The first
+  // successful reconcile only sets the baseline: pre-existing unread
+  // must not alert on app open. Throttled so tab-hopping plus the
+  // poll cannot stack RPCs.
   const unreadReconcileBusyRef = useRef(false);
-  const reconcileUnread = useCallback(async () => {
-    if (unreadReconcileBusyRef.current) return;
-    unreadReconcileBusyRef.current = true;
-    try {
-      const { data, error } = await supabase.rpc("get_unread_loop_ids");
-      if (error) {
-        logger.error("unread reconcile failed:", error);
-        return;
+  const lastUnreadReconcileAtRef = useRef(0);
+  const prevServerUnreadRef = useRef<Set<string> | null>(null);
+  const reconcileUnread = useCallback(
+    async (opts?: { notifyNew?: boolean }) => {
+      if (unreadReconcileBusyRef.current) return;
+      const now = Date.now();
+      if (now - lastUnreadReconcileAtRef.current < 5_000) return;
+      lastUnreadReconcileAtRef.current = now;
+      unreadReconcileBusyRef.current = true;
+      try {
+        const { data, error } = await supabase.rpc("get_unread_loop_ids");
+        if (error) {
+          logger.error("unread reconcile failed:", error);
+          return;
+        }
+        const serverUnread = (data as { loop_id: string }[] | null)?.map((r) => r.loop_id) ?? [];
+        const readingId = viewRef.current === "chat" ? selectedLoopRef.current?.id : undefined;
+        const visibleUnread = serverUnread.filter((id) => id !== readingId);
+        const prev = prevServerUnreadRef.current;
+        prevServerUnreadRef.current = new Set(visibleUnread);
+        setUnreadLoopIds(visibleUnread);
+        if (opts?.notifyNew && prev) {
+          const newlyUnread = visibleUnread.filter((id) => !prev.has(id));
+          if (newlyUnread.length > 0) {
+            void sendLocalNotification(
+              "New message in your ride chat",
+              {
+                body: "Open LOOP to read it.",
+                tag: `loop-msg-${newlyUnread[0]}`,
+              },
+              session.user.id
+            );
+          }
+        }
+      } finally {
+        unreadReconcileBusyRef.current = false;
       }
-      const serverUnread = (data as { loop_id: string }[] | null)?.map((r) => r.loop_id) ?? [];
-      const readingId = viewRef.current === "chat" ? selectedLoopRef.current?.id : undefined;
-      setUnreadLoopIds(serverUnread.filter((id) => id !== readingId));
-    } finally {
-      unreadReconcileBusyRef.current = false;
-    }
-  }, []);
+    },
+    [session.user.id]
+  );
 
   const setSelectedLoop = useCallback(
     (loop: Loop | null) => {
@@ -535,9 +567,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     setView,
     selectedLoop,
     setSelectedLoop,
-    setSelectedLoopState,
     setChatSource,
-    setUnreadLoopIds,
     reconcileUnread,
   });
 

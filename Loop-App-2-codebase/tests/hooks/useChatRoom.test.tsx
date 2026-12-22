@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   channel: vi.fn(),
   removeChannel: vi.fn(),
+  getChannels: vi.fn(() => [] as unknown[]),
+  realtimeDisconnect: vi.fn(async () => "ok"),
   rpc: vi.fn(),
 }));
 
@@ -16,6 +18,8 @@ vi.mock("@/lib/supabase", () => ({
     from: mocks.from,
     channel: mocks.channel,
     removeChannel: mocks.removeChannel,
+    getChannels: mocks.getChannels,
+    realtime: { disconnect: mocks.realtimeDisconnect },
     rpc: mocks.rpc,
   },
 }));
@@ -59,6 +63,9 @@ beforeEach(() => {
   orFilters = [];
 
   mocks.rpc.mockResolvedValue({ data: [], error: null });
+  mocks.removeChannel.mockResolvedValue("ok");
+  mocks.getChannels.mockReturnValue([]);
+  mocks.realtimeDisconnect.mockResolvedValue("ok");
 
   const channel: any = {
     on: vi.fn().mockReturnThis(),
@@ -840,5 +847,62 @@ describe("useChatRoom", () => {
     await waitFor(() => expect(rosterQueries()).toBe(baseline + 1), {
       timeout: 4000,
     });
+  });
+  // --- Chat-only realtime: socket lives only inside the chat room ---
+
+  it("leaving the chat removes the channel AND disconnects the socket", async () => {
+    const { result, unmount } = renderRoom();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(mocks.channel).toHaveBeenCalledWith("chat-room-loop-1");
+
+    unmount();
+    await waitFor(() => expect(mocks.realtimeDisconnect).toHaveBeenCalledTimes(1));
+    expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
+  });
+
+  it("switching straight to another chat does not disconnect the new room", async () => {
+    const otherLoop = { ...selectedLoop, id: "loop-2" } as Loop;
+    const { result, rerender } = renderHook(
+      ({ loop }: { loop: Loop }) =>
+        useChatRoom({
+          session,
+          selectedLoop: loop,
+          setSelectedLoop: stableSetSelectedLoop,
+          profile,
+          userJoinedLoops: joinedLoops,
+          userLoops: createdLoops,
+          activeLoops: activeLoopsList,
+          setView: stableSetView,
+        }),
+      { initialProps: { loop: selectedLoop } }
+    );
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    // The new room's channel exists by the time the old removal resolves.
+    mocks.getChannels.mockReturnValue([{ topic: "realtime:chat-room-loop-2" }]);
+    rerender({ loop: otherLoop });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
+    expect(mocks.realtimeDisconnect).not.toHaveBeenCalled();
+  });
+
+  it("disconnects even when the unsubscribe ack never arrives", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.removeChannel.mockReturnValue(new Promise(() => {}));
+      const { unmount } = renderRoom();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      unmount();
+      expect(mocks.realtimeDisconnect).not.toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(mocks.realtimeDisconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

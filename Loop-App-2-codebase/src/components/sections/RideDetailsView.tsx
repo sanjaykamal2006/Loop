@@ -28,9 +28,22 @@ import {
 } from "@/lib/waitlist";
 import { dispatchNotificationPushes } from "@/lib/trust";
 import { fetchLoopRoster, fetchDisplayProfiles } from "@/lib/loopDisplay";
-import { purposeLabel, vehicleLabel } from "@/lib/loopFeed";
+import { LOOP_SELECT_COLUMNS, purposeLabel, vehicleLabel } from "@/lib/loopFeed";
+import { startVisibilityPolling } from "@/lib/polling";
 import { Ban, Undo2 } from "lucide-react";
 import ModalPortal from "@/components/ui/ModalPortal";
+
+/**
+ * Ride-details poll cadence (chat-only realtime): roster, ride row
+ * and waitlist status used to update over a `members-<id>` channel
+ * plus the global channel. Now they poll every 25s + 0–5s jitter
+ * while visible (paused hidden, instant on return/focus): a join,
+ * leave, host edit/cancel or waitlist offer shows within 30s worst
+ * case; push is the instant path for offers/cancels. Own actions
+ * (join/leave/fare/remove/waitlist) still refresh immediately.
+ */
+export const RIDE_DETAILS_POLL_MS = 25_000;
+export const RIDE_DETAILS_POLL_JITTER_MS = 5_000;
 
 interface BannedMember {
   user_id: string;
@@ -302,54 +315,48 @@ export default function RideDetailsView() {
       setIsLoadingMembers(true);
     }
     fetchLoopMembers(loopId);
+  }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers]);
 
-    const memberSub = supabase
-      .channel(`members-${loopId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "loop_members",
-          filter: `loop_id=eq.${loopId}`,
-        },
-        () => {
-          fetchLoopMembers(loopId);
+  // Re-read the ride row itself: host edited/cancelled (or deleted)
+  // the ride under an open details screen. Adopt the new row so
+  // departure/status — and the phone-consent reset an earlier
+  // departure triggers — show on the next poll instead of at manual
+  // reload. A row that is gone (deleted, or no longer visible to
+  // this student) clears the selection; the effect above then
+  // routes Home, same as the old realtime DELETE handler.
+  const refreshLoopRow = useCallback(
+    async (loopId: string) => {
+      const { data, error } = await supabase
+        .from("loops")
+        .select(LOOP_SELECT_COLUMNS)
+        .eq("id", loopId)
+        .maybeSingle();
+      if (error) return;
+      if (!data) {
+        if (selectedLoopRef.current?.id === loopId) setSelectedLoop(null);
+        return;
+      }
+      const prev = selectedLoopRef.current;
+      if (prev && prev.id === loopId) {
+        const row = data as Record<string, unknown>;
+        // Skip the state write (and its cache write + re-render)
+        // when nothing actually changed — most poll ticks.
+        const unchanged = Object.entries(row).every(
+          ([key, value]) =>
+            (prev as unknown as Record<string, unknown>)[key] === value
+        );
+        if (!unchanged) {
+          setSelectedLoop({
+            ...prev,
+            ...row,
+            creator: prev.creator,
+            member_count: prev.member_count,
+          } as typeof prev);
         }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "loops",
-          filter: `id=eq.${loopId}`,
-        },
-        (payload) => {
-          // Host edited/cancelled the ride under an open details screen:
-          // adopt the new row so departure/status (and the phone-consent
-          // reset an earlier departure triggers) show immediately
-          // instead of at the next manual reload.
-          const updated = payload.new as Record<string, unknown> & { id?: string };
-          if (!updated?.id) return;
-          const prev = selectedLoopRef.current;
-          if (prev && prev.id === updated.id) {
-            setSelectedLoop({
-              ...prev,
-              ...updated,
-              creator: prev.creator,
-              member_count: prev.member_count,
-            } as typeof prev);
-          }
-          fetchLoopMembers(loopId);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(memberSub);
-    };
-  }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers, setSelectedLoop]);
+      }
+    },
+    [setSelectedLoop]
+  );
 
 
   const fetchBannedMembers = useCallback(async (loopId: string) => {
@@ -398,6 +405,35 @@ export default function RideDetailsView() {
     if (!selectedLoop?.id) return;
     void refreshWaitlist(selectedLoop.id);
   }, [selectedLoop?.id, loopMembers.length, refreshWaitlist]);
+
+  // Poll roster + ride row + waitlist while details is open (see
+  // RIDE_DETAILS_POLL_MS). Latest-callback refs keep one cadence
+  // across re-renders; only switching rides restarts it.
+  const detailsPollRef = useRef({ fetchLoopMembers, refreshLoopRow, refreshWaitlist });
+  useEffect(() => {
+    detailsPollRef.current = { fetchLoopMembers, refreshLoopRow, refreshWaitlist };
+  }, [fetchLoopMembers, refreshLoopRow, refreshWaitlist]);
+  const detailsLoopId = selectedLoop?.id;
+  useEffect(() => {
+    if (!detailsLoopId) return;
+    return startVisibilityPolling(
+      (reason) => {
+        const poll = detailsPollRef.current;
+        void poll.refreshLoopRow(detailsLoopId);
+        // Mount already fetched roster + waitlist above; the
+        // immediate run only re-reads the ride row, which may have
+        // been edited/cancelled since it was selected.
+        if (reason === "initial") return;
+        void poll.fetchLoopMembers(detailsLoopId);
+        void poll.refreshWaitlist(detailsLoopId);
+      },
+      {
+        intervalMs: RIDE_DETAILS_POLL_MS,
+        jitterMs: RIDE_DETAILS_POLL_JITTER_MS,
+        runImmediately: true,
+      }
+    );
+  }, [detailsLoopId]);
 
   const departureMs = selectedLoop ? new Date(selectedLoop.departure_time).getTime() : NaN;
   const canMarkNoShow = Boolean(
