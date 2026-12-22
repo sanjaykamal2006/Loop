@@ -124,13 +124,11 @@ describe('ProfileView Component', () => {
     expect(screen.queryByText('Institutional email')).not.toBeInTheDocument();
     expect(screen.getByTitle('College email verified')).toBeInTheDocument();
     expect(screen.getByText('SS')).toBeInTheDocument();
-    // Export row in the settings card: one line, honest scope in the
-    // accessible name instead of a big visible description.
+    // Download my data moved to the gear Settings menu (AppHeader);
+    // it must not duplicate in the profile card.
     expect(
-      screen.getByRole('button', {
-        name: /download my data.*other people's data, reactions and push-notification keys are not included/i,
-      })
-    ).toBeInTheDocument();
+      screen.queryByRole('button', { name: /download my data/i })
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/JSON of your own data: profile/i)).not.toBeInTheDocument();
     expect(screen.getByText('CS Student')).toBeInTheDocument(); // bio text
   });
@@ -292,7 +290,8 @@ describe('ProfileView Component', () => {
     expect(screen.getByRole('button', { name: 'Female' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('button', { name: /prefer not to say/i })).not.toBeInTheDocument();
 
-    // All features still reachable from the one settings card.
+    // Card features reachable here; guide + download live in the
+    // gear Settings menu instead (owner correction).
     const settings = screen.getByRole('region', { name: /profile settings/i });
     expect(settings).toContainElement(screen.getByRole('button', { name: /my rides/i }));
     expect(settings).toContainElement(screen.getByRole('button', { name: /trusted drivers/i }));
@@ -301,7 +300,8 @@ describe('ProfileView Component', () => {
     );
     expect(settings).toContainElement(screen.getByText('Blocked people'));
     expect(settings).toContainElement(screen.getByText('None'));
-    expect(settings).toContainElement(screen.getByRole('button', { name: /download my data/i }));
+    expect(screen.queryByRole('button', { name: /download my data/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /how loop works/i })).not.toBeInTheDocument();
     expect(settings).toContainElement(screen.getByRole('switch', { name: /enable notifications/i }));
     // No big visible descriptions under the rows.
     expect(screen.queryByText(/best-effort pushes:/i)).not.toBeInTheDocument();

@@ -170,4 +170,31 @@ describe("RouteSelectorCard common-place picker", () => {
     );
     expect(screen.getByPlaceholderText("Where from?")).toHaveValue("Hostel D");
   });
+
+  it("swap button in the notch between the two boxes fires onSwap", () => {
+    const onSwap = vi.fn();
+    render(
+      <RouteSelectorCard
+        startPoint="VIT-AP Campus"
+        setStartPoint={vi.fn()}
+        dest="Vijayawada Airport"
+        setDest={vi.fn()}
+        onSwap={onSwap}
+        cardBg="bg-zinc-900"
+        border="border-white/10"
+        isDark
+      />
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /swap starting point and destination/i })
+    );
+    expect(onSwap).toHaveBeenCalledTimes(1);
+    // Both endpoints keep their own Common pill.
+    expect(
+      screen.getByRole("button", { name: /starting point common places/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /destination common places/i })
+    ).toBeInTheDocument();
+  });
 });

@@ -2,10 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { BellRing, ChevronLeft, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
+import { BellRing, BookOpen, ChevronLeft, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import ThemeSlider from "@/components/ui/ThemeSlider";
 import ModalPortal from "@/components/ui/ModalPortal";
+import GuideModal from "@/components/sections/GuideModal";
+import { downloadMyData } from "@/lib/exportMyData";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import {
   getDeferredInstallPrompt,
@@ -46,6 +48,12 @@ export default function AppHeader() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [showExportConfirm, setShowExportConfirm] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const exportConfirmRef = useModalA11y(showExportConfirm, () =>
+    setShowExportConfirm(false)
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const installHelpRef = useModalA11y(showInstallHelp, () => setShowInstallHelp(false));
 
@@ -282,7 +290,7 @@ export default function AppHeader() {
                 />
 
                 <div
-                  role="menu"
+                  role="dialog"
                   aria-label="Settings"
                   className={`absolute right-0 top-12 w-68 max-w-[calc(100vw-2.5rem)] p-2.5 ${cardBg} ${
                     isPaper
@@ -303,6 +311,43 @@ export default function AppHeader() {
                       <X size={16} />
                     </button>
                   </div>
+
+
+                  {/* Guide + Download my data first (owner order): top
+                      of the gear Settings menu, not the profile card. */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      setShowGuide(true);
+                    }}
+                    aria-label="Open the user guide: how Loop works"
+                    className={`flex min-h-[44px] items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
+                  >
+                    <BookOpen size={15} className={isDark && !isPaper ? "text-fuchsia-400" : "text-fuchsia-700"} />
+                    <span>How Loop works</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSettingsMenu(false);
+                      setShowExportConfirm(true);
+                    }}
+                    disabled={exportBusy}
+                    aria-busy={exportBusy}
+                    aria-label="Download my data: JSON of your own data — profile, phone, emergency contacts, rides you hosted, memberships, messages you sent, driver and fare entries, route alerts, reports you filed, people you blocked, warnings and waiting-list entries. Other people's data, reactions and push-notification keys are not included."
+                    className={`flex min-h-[44px] items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait`}
+                  >
+                    <Download size={15} className={isDark && !isPaper ? "text-teal-400" : "text-teal-700"} />
+                    <span>{exportBusy ? "Preparing download…" : "Download my data"}</span>
+                  </button>
+
+                  <div
+                    className={`h-px w-full my-0.5 ${
+                      isPaper ? "bg-[#2A2420]/15" : isDark ? "bg-white/10" : "bg-black/10"
+                    }`}
+                  />
 
                   {/* Theme Appearance 3-Way Slider (Compact) */}
                   <div
@@ -420,6 +465,58 @@ export default function AppHeader() {
         </div>
       )}
     </header>
+    <GuideModal isOpen={showGuide} onClose={() => setShowGuide(false)} />
+    {showExportConfirm && (
+      <ModalPortal>
+        <div className="fixed inset-0 z-[110] bg-black/60 flex items-center justify-center p-4 animate-fade-in">
+          <div
+            ref={exportConfirmRef}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="export-confirm-title"
+            aria-describedby="export-confirm-desc"
+            className={`w-full max-w-sm ${cardBg} border ${border} rounded-[28px] p-5 space-y-4 shadow-2xl`}
+          >
+            <h2
+              id="export-confirm-title"
+              className="text-sm font-black uppercase tracking-wider"
+            >
+              Download your data?
+            </h2>
+            <p
+              id="export-confirm-desc"
+              className={`text-xs font-medium leading-relaxed ${mutedText}`}
+            >
+              A JSON file with your own Loop data will download to this
+              device. It can include your phone number and emergency
+              contacts, so keep the file private.
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShowExportConfirm(false)}
+                className={`min-h-[44px] rounded-[20px] border ${border} text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={exportBusy}
+                onClick={() => {
+                  setShowExportConfirm(false);
+                  setExportBusy(true);
+                  void downloadMyData().finally(() => setExportBusy(false));
+                }}
+                className="min-h-[44px] rounded-[20px] bg-[#FFC554] text-black text-xs font-black uppercase tracking-wider active:scale-[0.98] cursor-pointer disabled:opacity-50"
+              >
+                Download
+              </button>
+            </div>
+          </div>
+        </div>
+      </ModalPortal>
+    )}
     {showInstallHelp && (
       <ModalPortal>
         <div

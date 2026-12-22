@@ -40,7 +40,7 @@ function PlaceField({
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2.5">
       {/* Green start dot / red destination dot, with a soft halo. */}
       <span
         aria-hidden="true"
@@ -132,92 +132,96 @@ export default function RouteSelectorCard({
   startError,
   destError,
 }: RouteSelectorCardProps) {
-  // Page background behind the card, for the swap notch cutout.
-  const pageBg = isPaper ? "bg-[#F8F5EE]" : isDark ? "bg-black" : "bg-[#F2EFE9]";
+  // Owner reference layout: two separate rounded boxes with a clear
+  // gap between them. The circular swap button sits in the gap on
+  // the right, overlapping both boxes; a semicircular notch is
+  // carved into each box corner facing it, with a thin outline ring
+  // around the cutout. Geometry (px): gap 36, swap disc 54 across
+  // (overlaps each box by 9), disc centre 33 from the right edge,
+  // notch radius 31 (4px of page showing between disc and box).
+  // The notch is a radial-gradient mask, so it is truly transparent
+  // and shows the page background (incl. its dot pattern) in every
+  // theme instead of a painted page-coloured circle. Right padding
+  // 66 keeps both Common pills ending before the disc's left edge.
+  const boxClass = (error?: string) =>
+    `relative ${cardBg} ${
+      isPaper
+        ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
+        : `border ${border} shadow-sm`
+    } rounded-[26px] py-3.5 pl-4 pr-[66px] ${error ? "ring-2 ring-red-500/70" : ""}`;
+  const notchMask = (centreY: string): React.CSSProperties => {
+    const mask = `radial-gradient(circle 31px at calc(100% - 33px) ${centreY}, transparent 30px, #000 31px)`;
+    return { maskImage: mask, WebkitMaskImage: mask };
+  };
+  const ringColor = isPaper
+    ? "#2A2420"
+    : isDark
+      ? "rgba(255,255,255,0.20)"
+      : "rgba(0,0,0,0.16)";
+
   return (
     <div className="relative">
       <div
-        className={`relative mr-[22px] ${cardBg} ${
-          isPaper
-            ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-            : `border ${border} shadow-sm`
-        } rounded-[26px] px-4 py-3.5 ${startError || destError ? "ring-2 ring-red-500/70" : ""}`}
+        data-create-field="start"
+        className={boxClass(startError)}
+        style={notchMask("calc(100% + 18px)")}
       >
-        {/* Dotted connector between the green and red dots. */}
-        <span
-          aria-hidden="true"
-          className={`absolute bottom-[43px] left-[25px] top-[56px] border-l-2 border-dotted ${
-            isPaper ? "border-[#2A2420]/40" : isDark ? "border-zinc-600" : "border-stone-400"
-          }`}
+        <PlaceField
+          label="Starting Point"
+          inputLabel="Starting point"
+          value={startPoint}
+          onChange={setStartPoint}
+          placeholder="Where from?"
+          error={startError}
+          errorId="create-start-error"
+          isDark={isDark}
+          isPaper={isPaper}
         />
-
-        <div data-create-field="start">
-          <PlaceField
-            label="Starting Point"
-            inputLabel="Starting point"
-            value={startPoint}
-            onChange={setStartPoint}
-            placeholder="Where from?"
-            error={startError}
-            errorId="create-start-error"
-            isDark={isDark}
-            isPaper={isPaper}
-          />
-        </div>
-
-        {/* Divider between the two rows; it stops before the swap
-            notch on the card's right edge. */}
-        <div className="relative my-1 h-6" aria-hidden="true">
-          <div
-            className={`absolute left-8 right-8 top-1/2 border-t ${
-              isPaper
-                ? "border-[#2A2420]/25"
-                : isDark
-                  ? "border-white/[0.08]"
-                  : "border-black/10"
-            }`}
-          />
-        </div>
-
-        <div data-create-field="dest">
-          <PlaceField
-            label="Destination"
-            inputLabel="Destination"
-            value={dest}
-            onChange={setDest}
-            placeholder="Where to?"
-            error={destError}
-            errorId="create-dest-error"
-            isDark={isDark}
-            isPaper={isPaper}
-            isDestination
-          />
-        </div>
       </div>
 
-      {/* Swap button half-outside the card (owner reference): a
-          page-coloured circle centred on the card's right edge cuts
-          a semicircular notch into the card, and the 44px swap
-          button sits inside it, clear of both Common pills. */}
-      <div
-        className={`absolute right-0 top-1/2 z-10 flex h-[52px] w-[52px] -translate-y-1/2 items-center justify-center rounded-full ${pageBg} ${
-          isPaper ? "border-2 border-[#2A2420]" : `border ${border}`
-        }`}
-      >
+      {/* Gap between the boxes; the swap disc is centred in it, so
+          it stays aligned with both notches even when an error
+          message makes one box taller. */}
+      <div className="relative h-9" aria-hidden="false">
+        {/* Thin outline ring around the notch cutouts. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-[2px] top-1/2 z-10 h-[62px] w-[62px] -translate-y-1/2 rounded-full"
+          style={{ border: `${isPaper ? 2 : 1}px solid ${ringColor}` }}
+        />
         <button
           type="button"
           onClick={onSwap}
           aria-label="Swap starting point and destination"
-          className={`flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-full transition-all active:scale-90 ${
+          className={`absolute right-[6px] top-1/2 z-20 flex h-[54px] min-h-[44px] w-[54px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full transition-transform active:scale-90 ${
             isPaper
-              ? "text-[#2A2420]"
+              ? "border-2 border-[#2A2420] bg-[#FBF6E9] text-[#8A5A00] shadow-[2px_2px_0px_#2A2420]"
               : isDark
-                ? "text-[#FFC554]"
-                : "text-[#8A5A00]"
+                ? "border border-white/10 bg-[#121212] text-[#FFC554] shadow-sm"
+                : "border border-black/10 bg-[#FAF8F5] text-[#8A5A00] shadow-sm"
           } cursor-pointer`}
         >
-          <ArrowUpDown size={17} strokeWidth={2.4} aria-hidden="true" />
+          <ArrowUpDown size={21} strokeWidth={2.5} aria-hidden="true" />
         </button>
+      </div>
+
+      <div
+        data-create-field="dest"
+        className={boxClass(destError)}
+        style={notchMask("-18px")}
+      >
+        <PlaceField
+          label="Destination"
+          inputLabel="Destination"
+          value={dest}
+          onChange={setDest}
+          placeholder="Where to?"
+          error={destError}
+          errorId="create-dest-error"
+          isDark={isDark}
+          isPaper={isPaper}
+          isDestination
+        />
       </div>
     </div>
   );

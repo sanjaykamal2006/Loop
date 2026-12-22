@@ -171,7 +171,7 @@ export default function ThemeSlider({
                   ? "text-[#2A2420] font-black"
                   : isDark
                   ? "text-black font-extrabold"
-                  : "text-white font-extrabold"
+                  : "text-black font-extrabold"
                 : inactiveText
             }`}
           >

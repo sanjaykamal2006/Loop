@@ -247,7 +247,11 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
       await expect(page.getByText('E2E Student').first()).toBeVisible({ timeout: 10000 });
       await audit(page, 'profile', found);
 
-      // User guide from Profile settings, axe-clean, Esc closes.
+      // User guide from the gear Settings menu (top rows), axe-clean,
+      // Esc closes.
+      await page.getByRole('button', { name: /open settings menu/i }).click();
+      await expect(page.getByRole('dialog', { name: /settings/i })).toBeVisible({ timeout: 10000 });
+      await audit(page, 'gear-settings', found);
       await page.getByRole('button', { name: /open the user guide/i }).click();
       await expect(page.getByRole('dialog', { name: /how loop works/i }))
         .toBeVisible({ timeout: 10000 });

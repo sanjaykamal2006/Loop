@@ -75,7 +75,6 @@ export default function ProfileView() {
   const [, setNotifPermission] = useState<NotificationPermission>("default");
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
-  const [exportBusy, setExportBusy] = useState(false);
   const [blockedPeople, setBlockedPeople] = useState<BlockedPerson[]>([]);
   const [unblockBusyId, setUnblockBusyId] = useState<string | null>(null);
 
@@ -121,49 +120,6 @@ export default function ProfileView() {
         (loop.creator_id === session?.user?.id ||
           (userJoinedLoops ?? []).includes(loop.id))
     );
-
-  const handleExportData = async () => {
-    if (exportBusy) return;
-    setExportBusy(true);
-    try {
-      const {
-        data: { session: currentSession },
-      } = await supabase.auth.getSession();
-      const token = currentSession?.access_token;
-      if (!token) {
-        toast.error("Please sign in again to download your data.");
-        return;
-      }
-      const res = await fetch("/api/account/export", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        toast.error(
-          res.status === 429
-            ? "Too many export requests. Please try again later."
-            : "Couldn't prepare your data download. Please try again."
-        );
-        return;
-      }
-      const blob = await res.blob();
-      const disposition = res.headers.get("content-disposition") ?? "";
-      const filename =
-        disposition.match(/filename="([^"]+)"/)?.[1] ?? "loop-my-data.json";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      toast.success("Your data download has started.");
-    } catch {
-      toast.error("Couldn't prepare your data download. Please try again.");
-    } finally {
-      setExportBusy(false);
-    }
-  };
 
   // Derive the toggle from the real device subscription + server row for
   // THIS user, not the local flag: a stale flag, an expired subscription,
@@ -490,16 +446,14 @@ export default function ProfileView() {
         </button>
       )}
 
-      {/* 4. Settings: nav rows, notifications, blocked people,
-          download my data — one compact card above sign-out. */}
+      {/* 4. Settings card: nav rows, notifications, blocked people.
+          Guide + Download my data are in the gear Settings menu. */}
       <ProfileQuickActionsCard
         onNavigate={(targetView) => setView(targetView)}
         notifEnabled={notifEnabled}
         notifBusy={notifBusy}
         onToggleNotifications={handleToggleNotifications}
         onTestAlert={handleTestAlert}
-        onExportData={handleExportData}
-        exportBusy={exportBusy}
         blockedPeople={blockedPeople}
         onUnblock={handleUnblock}
         unblockBusyId={unblockBusyId}
