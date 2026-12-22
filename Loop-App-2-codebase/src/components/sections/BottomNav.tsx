@@ -6,6 +6,9 @@ import { MapPin, Plus, MessageSquare, User } from "lucide-react";
 import { triggerHaptic } from "@/lib/haptics";
 import { HandDrawnMapPin, HandDrawnPlus } from "@/components/ui/HandDrawnIcons";
 import type { View } from "@/lib/types";
+import { supabase } from "@/lib/supabase";
+import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
+import { toast } from "@/components/ui/NativeToast";
 
 /**
  * Which tab reads as active for each screen. Detail screens highlight
@@ -28,8 +31,36 @@ export function activeTabForView(view: View): View {
 }
 
 export default function BottomNav() {
-  const { view, setView, theme, profile, setShowGenderSelect, setPendingAction, unreadLoopIds } = useLoop();
+  const { view, setView, theme, profile, session, profileLoadFailed, fetchProfile, setShowGenderSelect, setPendingAction, unreadLoopIds } = useLoop();
   const { isDark, isPaper } = theme;
+
+  // Live waitlist-offer badge on Home: a 15-minute held seat must be
+  // visible from every tab, not only in the Home banner (FRESH4 major 3).
+  const [waitlistOfferCount, setWaitlistOfferCount] = React.useState(0);
+  const userId = session?.user?.id;
+  React.useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("ride_waitlist")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("status", "offered")
+          .gt("offer_expires_at", new Date().toISOString());
+        if (!cancelled && !error && data) setWaitlistOfferCount(data.length);
+      } catch {
+        // Badge is cosmetic; the banner/push remain the reliable paths.
+      }
+    };
+    void check();
+    const poll = setInterval(() => void check(), 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+    };
+  }, [userId, view]);
 
   if (view === "chat" || view === "ride-details") return null;
 
@@ -37,12 +68,14 @@ export default function BottomNav() {
     if (v === view) return; // already here; don't stack history entries
     triggerHaptic(14);
     if (v === "create") {
-      const isProfileComplete = Boolean(
-        profile.gender && 
-        profile.display_name?.trim() && 
-        profile.reg_no?.trim()
-      );
-      if (!isProfileComplete) {
+      if (profileLoadFailed) {
+        // Fetch failure is not an incomplete profile: retry the fetch
+        // instead of looping the complete-profile modal.
+        toast.error("Couldn't load your profile. Retrying — try Create again in a moment.");
+        void fetchProfile?.();
+        return;
+      }
+      if (!isProfileCompleteForRide(profile, session?.user?.email)) {
         setPendingAction({ type: "create" });
         setShowGenderSelect(true);
         return;
@@ -152,7 +185,9 @@ export default function BottomNav() {
               aria-label={
                 v === "chat-list" && unreadLoopIds && unreadLoopIds.length > 0
                   ? `${label} tab, unread messages in ${unreadLoopIds.length} ${unreadLoopIds.length === 1 ? "ride" : "rides"}`
-                  : `${label} tab`
+                  : v === "home" && waitlistOfferCount > 0
+                    ? `${label} tab, ${waitlistOfferCount} waitlist seat ${waitlistOfferCount === 1 ? "offer" : "offers"} waiting to claim`
+                    : `${label} tab`
               }
               aria-current={isActive ? "page" : undefined}
               className="flex flex-col items-center justify-center flex-1 py-0.5 relative select-none cursor-pointer group active:scale-[0.91] transition-transform duration-100"
@@ -191,6 +226,23 @@ export default function BottomNav() {
                           : "bg-[#881337] border border-white"
                       }`}
                     />
+                  </span>
+                )}
+
+                {/* Waitlist seat-offer badge (held seat, 15-minute claim) */}
+                {v === "home" && waitlistOfferCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="waitlist-offer-badge"
+                    className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center text-[10px] font-black ${
+                      isPaper
+                        ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
+                        : isDark
+                          ? "bg-[#FFC554] text-black border border-black"
+                          : "bg-[#881337] text-white border border-white"
+                    }`}
+                  >
+                    {waitlistOfferCount}
                   </span>
                 )}
               </div>

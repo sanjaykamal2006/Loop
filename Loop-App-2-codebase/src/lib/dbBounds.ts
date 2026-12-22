@@ -54,7 +54,7 @@ export function containsBroadcastPii(text: string | null | undefined): boolean {
 }
 
 export const BROADCAST_PII_MESSAGE =
-  "Don't put a phone number or email in this field — signed-in students can see it. Use phone sharing or the ride chat instead.";
+  "Don't put a phone number or email in this field — signed-in Loop members (students, faculty and approved whitelist accounts) can see it. Use phone sharing or the ride chat instead.";
 
 /** Specific error when a broadcast field carries PII, else null. */
 export function broadcastPiiError(

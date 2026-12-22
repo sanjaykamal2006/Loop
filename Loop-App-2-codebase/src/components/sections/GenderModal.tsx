@@ -7,9 +7,13 @@ import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import { validateProfileNameBio } from "@/lib/profilePii";
+import { requiresStudentProfileFields } from "@/lib/profileCompleteness";
 
 export default function GenderModal() {
-  const { showGenderSelect, setShowGenderSelect, profile, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView, view } = useLoop();
+  const { showGenderSelect, setShowGenderSelect, profile, session, updateProfile, theme, pendingAction, setPendingAction, joinLoop, setView, view } = useLoop();
+  // Faculty/allowlisted accounts have no student reg-no and are not
+  // forced to pick a gender; students still complete both.
+  const studentFieldsRequired = requiresStudentProfileFields(session?.user?.email);
   const { border, cardBg, mutedText, isDark, isPaper, modalBackdrop } = theme;
 
   const [name, setName] = useState(profile.display_name || "");
@@ -39,17 +43,17 @@ export default function GenderModal() {
 
   const handleSave = async () => {
     if (!name.trim()) return toast.error("Name is required");
-    if (!regNo.trim()) return toast.error("Registration number is required");
+    if (studentFieldsRequired && !regNo.trim()) return toast.error("Registration number is required");
     const piiError = validateProfileNameBio({ displayName: name });
     if (piiError) return toast.error(piiError);
-    if (!gender) return toast.error("Gender is required");
+    if (studentFieldsRequired && !gender) return toast.error("Gender is required");
 
     setIsSubmitting(true);
-    const updates = {
+    const updates: { display_name: string; reg_no?: string; gender?: string } = {
       display_name: name.trim(),
-      reg_no: regNo.trim(),
-      gender: gender
     };
+    if (regNo.trim()) updates.reg_no = regNo.trim();
+    if (gender) updates.gender = gender;
     const success = await updateProfile(updates);
     setIsSubmitting(false);
 
@@ -119,6 +123,7 @@ export default function GenderModal() {
             />
           </div>
 
+          {studentFieldsRequired && (
           <div className="space-y-1">
             <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>Registration Number</label>
             <input
@@ -139,9 +144,10 @@ export default function GenderModal() {
                 : "Unique to your account and locks once set, so enter your own registration number. It shows on your profile page, and to co-riders only in the last 2 days before a ride."}
             </p>
           </div>
+          )}
 
           <div className="space-y-1">
-            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>Gender</label>
+            <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em] ml-1`}>{studentFieldsRequired ? "Gender" : "Gender (optional)"}</label>
             <div className="grid grid-cols-2 gap-2.5">
               {["male", "female"].map((g) => (
                 <button

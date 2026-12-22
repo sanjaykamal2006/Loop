@@ -73,7 +73,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
         vehicle_type: row.vehicle_type ?? undefined,
         created_at: row.created_at,
         profiles: {
-          display_name: row.display_name ?? "Student",
+          display_name: row.display_name ?? "Loop member",
           avatar_url: row.avatar_url ?? undefined,
         },
       }));
@@ -210,7 +210,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
               <span>{f.vehicle_type || "Auto"}</span>
             </div>
             <span>•</span>
-            <span>By {isOwner ? "You" : f.profiles?.display_name || "Student"}</span>
+            <span>By {isOwner ? "You" : f.profiles?.display_name || "Loop member"}</span>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -257,7 +257,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 </div>
                 <div>
                   <h2 className="text-base font-black uppercase tracking-tight">Expected Fares</h2>
-                  <p className={`text-[10px] font-bold ${mutedText}`}>Student-posted fares — not official rates</p>
+                  <p className={`text-[10px] font-bold ${mutedText}`}>Member-posted fares — not official rates</p>
                 </div>
               </div>
               <button
@@ -337,7 +337,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 ) : (
                   <div className="text-center py-10 space-y-1">
                     <p className="text-xs font-black uppercase tracking-wider">No fares posted yet</p>
-                    <p className={`text-[11px] ${mutedText}`}>Nobody has posted a fare yet. These are student-posted amounts, not official rates — tap the button above to add the first one from your own experience.</p>
+                    <p className={`text-[11px] ${mutedText}`}>Nobody has posted a fare yet. These are member-posted amounts, not official rates — tap the button above to add the first one from your own experience.</p>
                   </div>
                 )
               ) : (

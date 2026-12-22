@@ -15,14 +15,19 @@ import { fetchMyBlockedIds } from "@/lib/trust";
 import {
   LOOP_FEED_PAGE_SIZE,
   LOOP_SEARCH_LIMIT,
+  VEHICLE_TYPE_VARIANTS,
+  departureDateBounds,
   expandSearchTerms,
   feedHasMore,
   filterCachedLoops,
+  hasActiveLoopFilters,
   mergeChatLoops,
   mergeLoopPages,
   sanitizeSearchTerm,
+  type LoopFeedFilters,
   type SearchLoopsResult,
 } from "@/lib/loopFeed";
+import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
 
 type LoopRow = Database["public"]["Tables"]["loops"]["Row"];
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
@@ -275,20 +280,44 @@ export function useLoopDirectory({
    * "ok".
    */
   const searchLoops = useCallback(
-    async (query: string): Promise<SearchLoopsResult> => {
+    async (query: string, filters?: LoopFeedFilters): Promise<SearchLoopsResult> => {
       const term = sanitizeSearchTerm(query);
-      if (term.length < 2) return { loops: [], status: "ok" };
+      const filtersActive = Boolean(filters && hasActiveLoopFilters(filters));
+      // A bare filter (no query) still searches server-side: filtering
+      // only the loaded feed page made "tomorrow" falsely look empty
+      // while matching rides sat on later pages (FRESH4 major 9).
+      if (term.length < 2 && !filtersActive) return { loops: [], status: "ok" };
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-      const fields = ["destination", "start_point", "purpose", "vehicle_type"];
-      const orFilter = expandSearchTerms(term)
-        .flatMap((t) => fields.map((f) => `${f}.ilike.%${t}%`))
-        .join(",");
-      const { data, error } = await supabase
+      let request = supabase
         .from("loops")
         .select("*")
         .in("status", ["open", "started", "active", "in_progress"])
-        .gte("departure_time", twoHoursAgo)
-        .or(orFilter)
+        .gte("departure_time", twoHoursAgo);
+      if (term.length >= 2) {
+        const fields = ["destination", "start_point", "purpose", "vehicle_type"];
+        const orFilter = expandSearchTerms(term)
+          .flatMap((t) => fields.map((f) => `${f}.ilike.%${t}%`))
+          .join(",");
+        request = request.or(orFilter);
+      }
+      if (filters?.vehicle) {
+        // Stored spellings vary (car/cab/taxi…); match them all,
+        // case-insensitively, in the query itself.
+        const vehicleOr = VEHICLE_TYPE_VARIANTS[filters.vehicle]
+          .map((v) => `vehicle_type.ilike.${v}`)
+          .join(",");
+        request = request.or(vehicleOr);
+      }
+      if (filters?.femaleOnly) {
+        request = request.eq("is_female_only", true);
+      }
+      const bounds = departureDateBounds(filters?.date);
+      if (bounds) {
+        request = request
+          .gte("departure_time", bounds.startIso)
+          .lt("departure_time", bounds.endIso);
+      }
+      const { data, error } = await request
         .order("departure_time", { ascending: true })
         .order("id", { ascending: true })
         .limit(LOOP_SEARCH_LIMIT);
@@ -416,18 +445,21 @@ export function useLoopDirectory({
     [session.user.id, setSelectedLoop, setUserLoops, setUserJoinedLoops]
   );
 
-  // Resume joining after profile completion modal
+  // Resume joining after profile completion modal. Faculty/allowlisted
+  // accounts complete with a display name alone (no reg-no/gender).
   useEffect(() => {
-    if (pendingAction?.type === "join" && profile.gender && profile.display_name && profile.reg_no && !showGenderSelect) {
+    if (!pendingAction || showGenderSelect) return;
+    if (!isProfileCompleteForRide(profile, session.user.email)) return;
+    if (pendingAction.type === "join") {
       if (pendingAction.data) {
         joinLoop(pendingAction.data);
       }
       setPendingAction(null);
-    } else if (pendingAction?.type === "create" && profile.gender && profile.display_name && profile.reg_no && !showGenderSelect) {
+    } else if (pendingAction.type === "create") {
       setView("create");
       setPendingAction(null);
     }
-  }, [profile.gender, profile.display_name, profile.reg_no, showGenderSelect, pendingAction, joinLoop, setView]);
+  }, [profile, session.user.email, showGenderSelect, pendingAction, joinLoop, setView]);
 
   // Initial data load + Realtime subscriptions
   useEffect(() => {

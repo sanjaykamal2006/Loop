@@ -16,6 +16,29 @@ export interface WaitlistStatus {
 export const WAITLIST_COPY =
   "This ride is full. Join the waiting list and if a seat opens, the first person waiting gets 15 minutes to claim it — the seat is held for them. You can wait on up to 5 rides.";
 
+/** Whole seconds left on an offer; 0 once expired/unparseable. */
+export function offerSecondsLeft(
+  offerExpiresAt: string | null | undefined,
+  nowMs: number = Date.now()
+): number {
+  if (!offerExpiresAt) return 0;
+  const expires = new Date(offerExpiresAt).getTime();
+  if (!Number.isFinite(expires)) return 0;
+  return Math.max(0, Math.ceil((expires - nowMs) / 1000));
+}
+
+/** "14:32" style countdown for a live offer; "expired" at zero. */
+export function formatOfferCountdown(
+  offerExpiresAt: string | null | undefined,
+  nowMs: number = Date.now()
+): string {
+  const seconds = offerSecondsLeft(offerExpiresAt, nowMs);
+  if (seconds <= 0) return "expired";
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 function mapWaitlistError(message: string | undefined): string {
   const m = (message || "").toLowerCase();
   if (m.includes("still has a free seat")) return "This ride still has a free seat — join it directly.";

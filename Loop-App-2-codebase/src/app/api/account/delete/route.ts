@@ -9,6 +9,7 @@ import {
   parseDeleteBody,
 } from "@/lib/accountDeleteAuth";
 import { dispatchRideCancelledPush } from "@/lib/notifyRideCancelled";
+import { dispatchNotificationOutbox } from "@/lib/notificationOutbox";
 import { isRideExpired } from "@/lib/pushNotifyJoin";
 import type { Database } from "@/lib/database.types";
 
@@ -309,6 +310,16 @@ export async function POST(req: NextRequest) {
 
     // 5. Remove the user from rides joined as a passenger, then all personal data
     assertOk(await adminClient.from("loop_members").delete().eq("user_id", userId), "remove memberships");
+    // Removing memberships can promote a waitlisted rider into a freed seat
+    // (promote_waitlist_on_change trigger), which queues a 15-minute offer
+    // in the notification outbox. The deleting user will never trigger the
+    // dispatch route, so drain the outbox here or the offer push waits for
+    // an unrelated event. Non-fatal: the in-app offer row already exists.
+    try {
+      await dispatchNotificationOutbox(adminClient, 50);
+    } catch (dispatchErr) {
+      logger.warn("Account delete: notification dispatch failed (non-fatal):", dispatchErr);
+    }
     assertOk(await adminClient.from("loop_participants").delete().eq("user_id", userId), "remove participations");
     assertOk(await adminClient.from("emergency_contacts").delete().eq("user_id", userId), "remove emergency contacts");
     assertOk(await adminClient.from("profile_contacts").delete().eq("user_id", userId), "remove profile contacts");

@@ -100,6 +100,7 @@ function AppContent() {
     setShowCreatorModal,
     showBuyCoffeeModal,
     setShowBuyCoffeeModal,
+    triggerSos,
   } = useLoop();
   const { isDark, isPaper, bg, text } = theme;
 
@@ -194,6 +195,20 @@ function AppContent() {
         </main>
       )}
 
+      {/* SOS reachable from every screen, not only ride/chat
+          (FRESH4 major 10). Ride/chat keep their own in-context SOS
+          buttons, so the floating one hides there to avoid duplicates. */}
+      {view !== "chat" && view !== "ride-details" && (
+        <button
+          type="button"
+          data-testid="global-sos-btn"
+          aria-label="Emergency SOS — message your emergency contact"
+          onClick={() => triggerSos()}
+          className="absolute right-4 bottom-24 z-40 min-w-[52px] min-h-[52px] px-3 rounded-full bg-red-700 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-red-700/30 active:scale-95 transition-transform cursor-pointer"
+        >
+          SOS
+        </button>
+      )}
       <BottomNav />
       <NotificationOptInPrompt />
       <GenderModal />

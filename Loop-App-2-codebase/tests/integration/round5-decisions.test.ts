@@ -367,6 +367,12 @@ describe.skipIf(!hasDb)("Round-5 decisions (20261121)", () => {
           await makeUser(14),
           await makeUser(15),
         ];
+        // FRESH4: votes count toward the rating only from accounts at
+        // least 7 days old; these voters are established students.
+        await clearAuth();
+        await tx`UPDATE auth.users
+                 SET created_at = now() - interval '30 days'
+                 WHERE id = ANY (${voters})`;
         await impersonate(voters[0]);
         await tx`
           INSERT INTO public.shared_driver_votes (driver_id, voter_id, vote)

@@ -24,8 +24,9 @@ export default function ErrorPage({
         That was not supposed to happen.
       </h1>
       <p className="mt-3 max-w-xs text-sm font-medium text-white/60">
-        A recoverable error interrupted this screen. Your data is safe — try
-        again or head back home.
+        An error interrupted this screen. We can&apos;t tell from here
+        whether anything you were doing was saved — try again, or head
+        back home and check.
       </p>
       <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
         <button

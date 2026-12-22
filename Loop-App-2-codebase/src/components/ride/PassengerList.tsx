@@ -73,7 +73,9 @@ export function PassengerList({
         </p>
         <span className={`text-xs font-black ${accentText}`}>
           {isLoadingMembers
-            ? `${loop.member_count || 1}/${loop.participants_limit}`
+            ? loop.member_count
+              ? `${loop.member_count}/${loop.participants_limit}`
+              : `?/${loop.participants_limit || "?"}`
             : `${loopMembers.length}/${loop.participants_limit}`}
         </span>
       </div>

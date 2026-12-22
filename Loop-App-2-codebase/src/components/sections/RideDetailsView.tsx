@@ -512,6 +512,9 @@ export default function RideDetailsView() {
     if (error || !removedRows || removedRows.length === 0) {
       toast.error("Failed to remove member");
     } else {
+      // Removal frees a seat: the DB trigger promotes the waitlist, so
+      // kick the push dispatch now (FRESH4 major 3).
+      void dispatchNotificationPushes(session?.access_token);
       toast.success("Member removed and banned — they cannot rejoin this ride.");
       fetchLoopMembers(selectedLoop.id);
       fetchBannedMembers(selectedLoop.id);
@@ -573,7 +576,7 @@ export default function RideDetailsView() {
     const text = `LOOP — Ride to ${selectedLoop.destination}\nFrom: ${start}\nSchedule: ${formatDepartureFull(selectedLoop.departure_time)}\nSeats Available: ${seatsLeft} of ${totalOfferedSeats}${femaleNote}\n\nJoin this ride:\n${shareUrl}`;
 
     const result = await shareRideInvite({ rideId: selectedLoop.id, text });
-    if (result === "copied") toast.success("Ride link copied — signed-in eligible students who open it land on this ride.");
+    if (result === "copied") toast.success("Ride link copied — signed-in eligible Loop members who open it land on this ride.");
     else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 
@@ -732,7 +735,13 @@ export default function RideDetailsView() {
           },
           {
             label: "Seats",
-            value: `${Math.max(0, selectedLoop.participants_limit - (loopMembers.length || selectedLoop.member_count || 1))} of ${selectedLoop.participants_limit} left`,
+            // Honest unknown: no roster and no count means we cannot
+            // claim seats left — never invent "limit - 1".
+            value:
+              selectedLoop.participants_limit > 0 &&
+              (loopMembers.length > 0 || (selectedLoop.member_count ?? 0) > 0)
+                ? `${Math.max(0, selectedLoop.participants_limit - (loopMembers.length || (selectedLoop.member_count as number)))} of ${selectedLoop.participants_limit} left`
+                : "Seat count unavailable",
           },
         ].map((item) => (
           <div key={item.label} className="min-w-0">
@@ -822,7 +831,7 @@ export default function RideDetailsView() {
           </div>
           {isCreator ? (
             <p className="text-xs font-medium leading-relaxed">
-              {waitlist.queue_count ?? 0} student
+              {waitlist.queue_count ?? 0} Loop member
               {(waitlist.queue_count ?? 0) === 1 ? " is" : "s are"} waiting for a
               seat. When one opens, the first eligible person gets it held for
               15 minutes to claim. You don&apos;t see who is waiting.
@@ -1000,7 +1009,7 @@ export default function RideDetailsView() {
         </div></ModalPortal>
       )}
 
-      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} />
+      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} rideStatus={selectedLoop?.status} />
 
       {selectedLoop && (
         <EditLoopModal

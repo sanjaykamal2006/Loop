@@ -8,7 +8,9 @@ import { formatGroupedPhone } from "@/lib/nameInitials";
 interface ProfileDetailsCardProps {
   profile: Profile;
   onAddPhone: () => void;
-  onSelectGender: (gender: "male" | "female") => void;
+  /** Explicit phone removal (blank-field save never deletes). */
+  onRemovePhone?: () => void;
+  onSelectGender: (gender: "male" | "female" | "unspecified") => void;
   /** True while in an active female-only ride: gender is locked (also
    *  enforced by the protect_profile_updates DB trigger). */
   genderLocked?: boolean;
@@ -22,6 +24,7 @@ interface ProfileDetailsCardProps {
 export default function ProfileDetailsCard({
   profile,
   onAddPhone,
+  onRemovePhone,
   onSelectGender,
   genderLocked = false,
   cardBg,
@@ -55,12 +58,24 @@ export default function ProfileDetailsCard({
           </span>
         </span>
         {profile.phone_number ? (
-          <span
-            className={`text-[13px] sm:text-sm font-mono font-bold tracking-tight ${
-              isPaper ? "text-[#2C4F9E]" : isDark ? "text-emerald-400" : "text-emerald-700"
-            }`}
-          >
-            +91 {formatGroupedPhone(profile.phone_number)}
+          <span className="flex items-center gap-2">
+            <span
+              className={`text-[13px] sm:text-sm font-mono font-bold tracking-tight ${
+                isPaper ? "text-[#2C4F9E]" : isDark ? "text-emerald-400" : "text-emerald-700"
+              }`}
+            >
+              +91 {formatGroupedPhone(profile.phone_number)}
+            </span>
+            {onRemovePhone && (
+              <button
+                type="button"
+                onClick={onRemovePhone}
+                aria-label="Remove phone number"
+                className={`min-h-[44px] px-2 text-xs font-bold underline underline-offset-2 cursor-pointer ${mutedText}`}
+              >
+                Remove
+              </button>
+            )}
           </span>
         ) : (
           <button
@@ -151,6 +166,30 @@ export default function ProfileDetailsCard({
             }`}
           >
             Female
+          </button>
+          {/* "Prefer not to say" must be re-choosable here, not only in
+              the first-run modal (FRESH4 major 10). */}
+          <button
+            type="button"
+            aria-pressed={profile.gender === "unspecified"}
+            disabled={genderLocked}
+            title={genderLocked ? "Locked while you're in an active female-only ride" : undefined}
+            onClick={() => onSelectGender("unspecified")}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+              profile.gender === "unspecified"
+                ? isPaper
+                  ? "bg-[#FFC554] text-[#2A2420] font-black border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
+                  : isDark
+                  ? "bg-[#FFC554] text-black font-black shadow-xs"
+                  : "bg-[#881337] text-white font-black shadow-xs"
+                : isPaper
+                ? "text-[#6B6660] hover:text-[#2A2420]"
+                : isDark
+                ? "text-zinc-400 hover:text-white"
+                : "text-zinc-600 hover:text-zinc-900"
+            }`}
+          >
+            Prefer not to say
           </button>
         </div>
        </div>

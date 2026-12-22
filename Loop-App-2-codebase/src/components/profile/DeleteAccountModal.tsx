@@ -119,7 +119,7 @@ export default function DeleteAccountModal({
         <p className={`text-xs font-semibold leading-relaxed ${mutedText}`}>
           This deletes your profile, memberships, contacts, your private trusted-driver list, route alerts,
           waiting-list entries, notifications, your own rider reports and blocks, avatar, and login, and scrubs
-          your messages. A shared-driver listing you added to the student directory — including the
+          your messages. A shared-driver listing you added to the shared directory — including the
           driver&apos;s phone number — is NOT deleted: it stays in the directory, detached from you. Delete
           that listing first if you don&apos;t want it to remain. Reports you filed survive anonymised, and if
           you have driver votes/reports, people have blocked/reported you, a cap or ride ban is active, or you

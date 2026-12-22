@@ -13,6 +13,7 @@ import {
   PLUS_ADDRESSING_ERROR_MESSAGE,
   hasPlusAddressing,
 } from "@/lib/authConfig";
+import { classifyLoginError, loginErrorMessage } from "@/lib/authErrors";
 import { AuthOtpView } from "@/components/auth/AuthOtpView";
 import { AuthResetPasswordView } from "@/components/auth/AuthResetPasswordView";
 import { authReturnUrl } from "@/lib/rideLink";
@@ -100,10 +101,14 @@ export default function AuthLogin({
           password,
         });
         if (error) {
-          if (error.message.includes("Email rate limit") || error.status === 429) {
-            throw new Error("Rate limit exceeded. Please wait a moment before trying again.");
+          // Distinct failures get distinct messages (unconfirmed /
+          // banned are not "wrong password"); an unconfirmed account is
+          // taken straight to the verification-code screen.
+          if (classifyLoginError(error) === "email_not_confirmed") {
+            setIsVerifying(true);
+            setCountdown(0);
           }
-          throw new Error("Incorrect email or password. Please try again or switch to Sign Up.");
+          throw new Error(loginErrorMessage(error));
         }
         toast.success("Welcome back!");
       } else {

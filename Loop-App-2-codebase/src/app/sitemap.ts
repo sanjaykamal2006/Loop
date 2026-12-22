@@ -6,19 +6,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
       url: siteUrl,
-      lastModified: new Date(),
+      // No lastModified: these pages' change dates are not tracked here,
+      // and claiming "changed today" on every fetch would be invented.
       changeFrequency: "weekly",
       priority: 1,
     },
     {
       url: `${siteUrl}/terms`,
-      lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 0.4,
     },
     {
       url: `${siteUrl}/privacy`,
-      lastModified: new Date(),
       changeFrequency: "monthly",
       priority: 0.4,
     },

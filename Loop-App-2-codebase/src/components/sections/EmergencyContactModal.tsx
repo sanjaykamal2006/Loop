@@ -220,7 +220,7 @@ export default function EmergencyContactModal() {
                   {emergencyContacts.length}/3
                 </span>
               </div>
-              <p className={`text-[11px] font-medium ${mutedText}`}>Saved for SOS — Loop composes the message, you hit send</p>
+              <p className={`text-[11px] font-medium ${mutedText}`}>Saved for SOS — synced to your Loop account, only you can see them, and cached on this device. Loop composes the message, you hit send</p>
             </div>
           </div>
           <button

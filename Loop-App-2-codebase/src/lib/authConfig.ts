@@ -24,7 +24,7 @@ export const EXTERNAL_EMAIL_WHITELIST: string[] = (process.env.EXTERNAL_EMAIL_WH
   .filter((e) => e.includes("@"));
 
 export const INSTITUTIONAL_ERROR_MESSAGE =
-  "LOOP is only available to VIT-AP students and faculty. Please use your institutional email.";
+  "LOOP is for VIT-AP institutional email accounts (students and faculty) and approved whitelist addresses. Please use an eligible email.";
 
 export const PLUS_ADDRESSING_ERROR_MESSAGE =
   "Plus-addressing (+) is not allowed in email addresses.";

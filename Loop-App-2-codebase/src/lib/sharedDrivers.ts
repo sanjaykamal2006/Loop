@@ -10,33 +10,37 @@
  *       phone_normalized is a generated column — digits only, +91/0091/0
  *       prefixes stripped — UNIQUE, so one listing per number however it
  *       is typed), added_by, is_hidden (moderation), created_at.
- *       The phone number IS shown to signed-in students so they can call
+ *       The phone number IS shown to signed-in Loop members so they can call
  *       the driver; the add form says to only add drivers who agreed to
- *       share their number with students.
+ *       share their number with signed-in Loop members.
  *   - rpc `add_shared_trusted_driver(p_driver_name, p_vehicle_type,
  *     p_phone_number)` -> { id, created }: created=false when the
  *     normalized phone is already listed (dedupe instead of an error,
  *     votes preserved). Add cap 5/day.
  *   - rpc `get_shared_trusted_drivers()` -> directory rows (see SharedDriver).
- *     rating_percent is NULL until vote_count >= 5. Note the raw
+ *     rating_percent is NULL until vote_count >= 5, counting only votes
+ *     from accounts at least 7 days old (20261136; younger votes are kept
+ *     and start counting once the account is old enough). Note the raw
  *     upvotes/downvotes/vote_count/rating_percent are NULL below 5 votes;
  *     the UI must not display them below the threshold (rating label below).
  *   - table `shared_driver_votes`
  *       driver_id, voter_id, vote smallint (1 = recommend, -1 = don't),
- *       PK (driver_id, voter_id) — one vote per student, changeable via
+ *       PK (driver_id, voter_id) — one vote per member, changeable via
  *       upsert on conflict (driver_id, voter_id). Own votes only readable.
  *   - table `shared_driver_reports`
  *       driver_id, reporter_id, reason (null or 1-500 chars),
- *       UNIQUE (driver_id, reporter_id) — one report per student per
- *       driver. Insert-only for students; reviewed via service role.
+ *       UNIQUE (driver_id, reporter_id) — one report per member per
+ *       driver. Insert-only for members; reviewed via service role.
  *   - report: the first report hides the listing immediately pending
  *       review (20261127); the adder still sees their own hidden listing
  *       (is_hidden) in the directory RPC so they can delete it.
- *   - delete: the student who added an entry can always delete it, even
+ *   - delete: the member who added an entry can always delete it, even
  *       when reported/hidden (direct table DELETE; RLS policy
- *       shared_drivers_delete requires added_by = auth.uid()). The number
- *       and votes are deleted; reports are retained detached
- *       (driver_id NULL, reason scrubbed). Entries are not editable by
+ *       shared_drivers_delete requires added_by = auth.uid()). Since
+ *       20261136 deletion tombstones the number's history privately:
+ *       re-adding the same number (by anyone) restores its votes and
+ *       reports and re-hides it if it was hidden/reported, so deleting
+ *       cannot scrub a listing's history. Entries are not editable by
  *       clients (no UPDATE grant, no direct SELECT of name/phone).
  */
 
@@ -53,7 +57,7 @@ export interface SharedDriver {
   id: string;
   driver_name: string;
   vehicle_type: string;
-  /** Canonical 10-digit Indian mobile, shown to signed-in students. */
+  /** Canonical 10-digit Indian mobile, shown to signed-in Loop members. */
   phone_number: string;
   phone_normalized?: string;
   is_mine?: boolean;
@@ -90,7 +94,7 @@ export function sharedDriverRatingLabel(
   ) {
     return "Not enough ratings yet";
   }
-  return `${driver.upvotes} of ${driver.vote_count} students recommend`;
+  return `${driver.upvotes} of ${driver.vote_count} Loop members recommend`;
 }
 
 /**
@@ -137,7 +141,7 @@ export type SharedDriverValidation =
 
 /**
  * Validate an add-driver submission against the DB constraints. The phone
- * number is required and shown to signed-in students; it is also the
+ * number is required and shown to signed-in Loop members; it is also the
  * dedupe identity, so the same number can't be listed twice.
  */
 export function validateSharedDriverInput(
@@ -167,7 +171,7 @@ export function validateSharedDriverInput(
   if (!/^[6-9]\d{9}$/.test(phone)) {
     return {
       ok: false,
-      error: "Enter the driver's 10-digit mobile number — students use it to call the driver.",
+      error: "Enter the driver's 10-digit mobile number — signed-in Loop members use it to call the driver.",
     };
   }
   return {

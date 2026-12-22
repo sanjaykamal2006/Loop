@@ -21,10 +21,11 @@ import {
 /**
  * Report / block actions for another rider, shown in the member
  * profile modal (reached from ride details, passenger list and chat).
- * Reports are co-rider only (both present at departure), open for
- * 30 days after departure, undoable, and 5 distinct reporters issue a
- * warning (20261134). Blocking is secret: no notification and no
- * oracle to confirm it.
+ * Reports are co-rider only (both present at departure), open once the
+ * ride has ended or 2 hours after departure (20261136) for 30 days
+ * after departure, undoable, and 5 distinct reporters across at least
+ * 3 rides issue a warning (at most 2 counted per ride). Blocking is
+ * secret: no notification and no oracle to confirm it.
  */
 export default function TrustActions({
   currentUserId,
@@ -32,6 +33,7 @@ export default function TrustActions({
   targetName,
   loopId,
   departureTime,
+  rideStatus,
   isDark,
   mutedText,
 }: {
@@ -40,6 +42,8 @@ export default function TrustActions({
   targetName: string;
   loopId?: string | null;
   departureTime?: string | null;
+  /** That ride's status: ended/completed/expired opens reporting early. */
+  rideStatus?: string | null;
   isDark: boolean;
   mutedText: string;
 }) {
@@ -52,15 +56,18 @@ export default function TrustActions({
   const [myReportId, setMyReportId] = useState<string | null>(null);
 
   const departureMs = departureTime ? new Date(departureTime).getTime() : NaN;
+  // DB rule (20261136): reporting opens when the ride has ended/completed/
+  // expired, or 2 hours after departure, and closes 30 days after departure.
+  const rideFinished = ["ended", "completed", "expired"].includes(rideStatus ?? "");
   const reportWindow: "open" | "too-early" | "closed" | "unknown" = !loopId
     ? "unknown"
     : !Number.isFinite(departureMs)
       ? "unknown"
-      : Date.now() < departureMs
-        ? "too-early"
-        : Date.now() > departureMs + 30 * 24 * 60 * 60 * 1000
-          ? "closed"
-          : "open";
+      : Date.now() > departureMs + 30 * 24 * 60 * 60 * 1000
+        ? "closed"
+        : rideFinished || Date.now() >= departureMs + 2 * 60 * 60 * 1000
+          ? "open"
+          : "too-early";
 
   useEffect(() => {
     let cancelled = false;
@@ -107,7 +114,7 @@ export default function TrustActions({
     setNote("");
     if (reportId) setMyReportId(reportId);
     void dispatchNotificationPushes();
-    toast.success("Report sent privately. You can undo it from here. If 5 different co-riders report them, Loop issues a warning and tells you action was taken.");
+    toast.success("Report sent privately. You can undo it from here. If 5 different co-riders report them across at least 3 rides, Loop issues a warning and tells you action was taken.");
   };
 
   const handleUndoReport = async () => {
@@ -214,7 +221,7 @@ export default function TrustActions({
       {showReport && !myReportId && reportWindow !== "open" && (
         <p className="text-xs font-medium leading-relaxed opacity-90" role="status">
           {reportWindow === "too-early"
-            ? "You can report a co-rider after the ride departs — reports are only for people who actually took the ride together."
+            ? "You can report a co-rider once the ride has ended, or 2 hours after departure — reports are only for people who actually took the ride together."
             : reportWindow === "closed"
               ? "Reports for this ride closed 30 days after departure."
               : "Open this profile from a ride you took together to report a co-rider. Blocking works from anywhere."}

@@ -25,6 +25,8 @@ import {
 } from "@/lib/dbBounds";
 import { markNotificationPromptPending } from "@/lib/reminders";
 import { notifyRouteAlertPush } from "@/lib/clientPushNotify";
+import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
+import { findSimilarRides } from "@/lib/loopFeed";
 
 export default function CreateView() {
   const {
@@ -39,6 +41,9 @@ export default function CreateView() {
     setPendingAction,
     theme,
     isProfileLoaded,
+    profileLoadFailed,
+    fetchProfile,
+    activeLoops,
     createPrefill,
     setCreatePrefill,
   } = useLoop();
@@ -78,6 +83,10 @@ export default function CreateView() {
   // the first one is scrolled into view, instead of a lone toast.
   type CreateField = "start" | "dest" | "date" | "time" | "purpose" | "fare";
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<CreateField, string>>>({});
+  // Similar-ride warning: first submit with a matching live ride shows
+  // them and stops; submitting again (same route/time) creates anyway.
+  const [similarRides, setSimilarRides] = useState<Loop[]>([]);
+  const [similarAckKey, setSimilarAckKey] = useState<string | null>(null);
   const clearFieldError = (field: CreateField) =>
     setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
 
@@ -166,17 +175,17 @@ export default function CreateView() {
     triggerHaptic(8);
   };
 
-  // Strictly require completed profile to access or submit in CreateView (only after profile is loaded)
+  // Require a completed profile to submit (only after profile is
+  // loaded). Faculty/allowlisted accounts need only a display name, and
+  // a failed profile fetch must not loop this gate — submit offers a
+  // retry instead (FRESH4 major 10).
   useEffect(() => {
-    if (!isProfileLoaded) return;
-    const isProfileComplete = Boolean(
-      profile.gender && profile.display_name?.trim() && profile.reg_no?.trim()
-    );
-    if (!isProfileComplete) {
+    if (!isProfileLoaded || profileLoadFailed) return;
+    if (!isProfileCompleteForRide(profile, session.user.email)) {
       setPendingAction({ type: "create" });
       setShowGenderSelect(true);
     }
-  }, [isProfileLoaded, profile.gender, profile.display_name, profile.reg_no, setPendingAction, setShowGenderSelect]);
+  }, [isProfileLoaded, profileLoadFailed, profile, session.user.email, setPendingAction, setShowGenderSelect]);
 
   const handleToggleFemaleOnly = () => {
     triggerHaptic(8);
@@ -189,10 +198,12 @@ export default function CreateView() {
 
   const createLoop = async () => {
     triggerHaptic(15);
-    const isProfileComplete = Boolean(
-      profile.gender && profile.display_name?.trim() && profile.reg_no?.trim()
-    );
-    if (!isProfileComplete) {
+    if (profileLoadFailed) {
+      toast.error("Couldn't load your profile. Retrying — tap Create again in a moment.");
+      void fetchProfile?.();
+      return;
+    }
+    if (!isProfileCompleteForRide(profile, session.user.email)) {
       setPendingAction({ type: "create" });
       setShowGenderSelect(true);
       return;
@@ -253,6 +264,29 @@ export default function CreateView() {
       return toast.error("Applicable for female travellers only");
     }
     if (isCreatingLoop || !departure) return;
+
+    // Similar-ride warning (loaded live rides only — a ride beyond the
+    // feed page can still be missed, so this is a nudge, not a block):
+    // warn once per route/time/similar-set, then let the host proceed.
+    const similar = findSimilarRides(activeLoops ?? [], {
+      startPoint: formattedStart,
+      destination: formattedDest,
+      departureMs: departure.getTime(),
+      creatorId: session.user.id,
+    });
+    const similarKey = [
+      formattedStart.toLowerCase(),
+      formattedDest.toLowerCase(),
+      departure.toISOString(),
+      similar.map((l) => l.id).join(","),
+    ].join("|");
+    if (similar.length > 0 && similarAckKey !== similarKey) {
+      setSimilarRides(similar);
+      setSimilarAckKey(similarKey);
+      toast.info("A similar ride already exists — check below before creating a duplicate.");
+      return;
+    }
+    setSimilarRides([]);
     setIsCreatingLoop(true);
 
     const expiresAt = new Date(departure);
@@ -475,6 +509,43 @@ export default function CreateView() {
         isPaper={isPaper}
       />
 
+      {similarRides.length > 0 && (
+        <div
+          role="alert"
+          data-testid="similar-ride-warning"
+          className={`p-3.5 rounded-[20px] space-y-1.5 text-xs font-semibold leading-relaxed ${
+            isPaper
+              ? "bg-[#FFF3D6] text-[#2A2420] border-2 border-[#2A2420]"
+              : isDark
+                ? "bg-amber-500/15 text-amber-100 border border-amber-500/40"
+                : "bg-amber-100 text-amber-950 border border-amber-700/40"
+          }`}
+        >
+          <p className="font-black uppercase tracking-wider text-[11px]">
+            Similar ride already exists
+          </p>
+          {similarRides.slice(0, 3).map((loop) => (
+            <p key={loop.id}>
+              {loop.start_point || "Campus"} → {loop.destination} ·{" "}
+              {new Date(loop.departure_time).toLocaleString("en-IN", {
+                day: "numeric",
+                month: "short",
+                hour: "numeric",
+                minute: "2-digit",
+              })}
+              {loop.creator?.display_name ? ` · Host: ${loop.creator.display_name}` : ""}
+              {typeof loop.member_count === "number" && loop.member_count > 0
+                ? ` · ${loop.member_count}/${loop.participants_limit} seats filled`
+                : ""}
+            </p>
+          ))}
+          <p>
+            Joining that ride keeps everyone in one group. If it doesn&apos;t
+            work for you, tap Create anyway below.
+          </p>
+        </div>
+      )}
+
       {/* Submit Button */}
       <button
         onClick={createLoop}
@@ -487,7 +558,13 @@ export default function CreateView() {
             : "bg-[#881337] hover:bg-[#700f2b] text-white shadow-lg shadow-[#881337]/20"
         } font-black rounded-[22px] text-xs sm:text-[13px] uppercase tracking-[0.2em] active:scale-[0.98] disabled:opacity-50 transition-all cursor-pointer`}
       >
-        {isCreatingLoop ? "Creating..." : isDriver ? "Offer Ride" : "Create Loop"}
+        {isCreatingLoop
+          ? "Creating..."
+          : similarRides.length > 0
+            ? "Create anyway"
+            : isDriver
+              ? "Offer Ride"
+              : "Create Loop"}
       </button>
 
       <button

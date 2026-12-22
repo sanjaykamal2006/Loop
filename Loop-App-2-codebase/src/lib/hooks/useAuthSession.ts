@@ -15,6 +15,14 @@ import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 import { validateProfileNameBio } from "@/lib/profilePii";
 
+
+// Sensitive fields never persist in localStorage (CodeQL clear-text storage):
+// phone/gender/reg-no live only in memory after fetch.
+function cacheableProfile(profile: Profile): Profile {
+  const { phone_number: _p, gender: _g, reg_no: _r, ...rest } = profile as Profile & Record<string, unknown>;
+  return rest as Profile;
+}
+
 interface UseAuthSessionOptions {
   session: Session;
 }
@@ -28,7 +36,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         if (cached) {
           const parsed = JSON.parse(cached);
           if (parsed.avatar_url) preloadAvatars([parsed.avatar_url]);
-          return parsed;
+          return cacheableProfile(parsed);
         }
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
     }
@@ -36,6 +44,11 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
   });
 
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
+  // True when the profile fetch failed (after a retry) rather than the
+  // profile being genuinely incomplete. The complete-profile gate must
+  // not loop on this: gates check this flag and offer a retry instead
+  // of demanding reg-no/gender for a profile that may already have them.
+  const [profileLoadFailed, setProfileLoadFailed] = useState(false);
   const profileRef = useRef(profile);
   useEffect(() => {
     profileRef.current = profile;
@@ -89,8 +102,11 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     document.body.classList.add(`theme-${activeTheme}`);
   }, [activeTheme, isDark, isPaper]);
 
-  // Fetch profile
-  const fetchProfile = useCallback(async () => {
+  // Fetch profile (one automatic retry; failure is reported via
+  // profileLoadFailed instead of masquerading as an incomplete profile)
+  const fetchProfile = useCallback(async (): Promise<void> => {
+    const attemptFetch = async (attempt: number): Promise<void> => {
+    try {
     const [profRes, contactRes] = await Promise.all([
       supabase
         .from("profiles")
@@ -132,8 +148,23 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       };
       setProfile(newProf);
       try {
-        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(newProf));
+        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(newProf)));
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
+      setProfileLoadFailed(false);
+      setIsProfileLoaded(true);
+      return;
+    }
+
+    if (error) {
+      // A failed fetch is not an incomplete profile: retry once, then
+      // flag it so gates offer a retry instead of looping the
+      // complete-profile modal over a profile that may be complete.
+      logger.warn("Profile fetch failed:", error);
+      if (attempt < 1) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return attemptFetch(attempt + 1);
+      }
+      setProfileLoadFailed(true);
       setIsProfileLoaded(true);
       return;
     }
@@ -176,10 +207,22 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         preloadAvatars([newProf.avatar_url]);
       }
       try {
-        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(newProf));
+        localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(newProf)));
       } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
+      setProfileLoadFailed(false);
     }
     setIsProfileLoaded(true);
+    } catch (err) {
+      logger.warn("Profile fetch threw:", err);
+      if (attempt < 1) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return attemptFetch(attempt + 1);
+      }
+      setProfileLoadFailed(true);
+      setIsProfileLoaded(true);
+    }
+    };
+    return attemptFetch(0);
   }, [session.user.id, session.user.email]);
 
   // Update profile
@@ -193,13 +236,19 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         toast.error(piiError);
         return false;
       }
-      // Optimistically update local state & cache instantly
+      // Optimistically update local state & cache instantly.
+      // A blank phone string means "field left blank on save", never
+      // "delete my number" (FRESH4 major 10): keep the stored number.
+      // Explicit removal is phone_number: null.
       const prevProfile = profileRef.current;
       const nextProfile = { ...prevProfile, ...updates };
+      if (typeof updates.phone_number === "string" && !updates.phone_number.trim()) {
+        nextProfile.phone_number = prevProfile.phone_number;
+      }
       setProfile(nextProfile);
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(nextProfile));
+          localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(nextProfile)));
         } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
       }
 
@@ -241,7 +290,9 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
                 { onConflict: "user_id" }
               )
           );
-        } else {
+        } else if (phone_number === null) {
+          // Only an explicit null removes the stored number; a blank
+          // string on save leaves it untouched (see above).
           promises.push(
             supabase.from("profile_contacts").delete().eq("user_id", session.user.id)
           );
@@ -256,7 +307,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         setProfile(prevProfile);
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(prevProfile));
+            localStorage.setItem(`loop_profile_${session.user.id}`, JSON.stringify(cacheableProfile(prevProfile)));
           } catch (err) { logger.error("src/lib/hooks/useAuthSession.ts: swallowed non-fatal error", err); }
         }
         const dbMessage = (dbError as { message?: string })?.message || "";
@@ -317,6 +368,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     profile,
     profileRef,
     isProfileLoaded,
+    profileLoadFailed,
     fetchProfile,
     updateProfile,
     theme,

@@ -61,7 +61,14 @@ function isInstitutionalEmail(email: string): boolean {
  * 4. Moderation sanctions (20261134) outrank the whitelist: a user
  *    with an active user_sanctions ban is Auth-banned here even when
  *    their email is allowed or institutional, and is NEVER unbanned
- *    by this sync. Lifting a sanction (admin route) clears both.
+ *    by this sync while the sanction is active. The Auth ban duration
+ *    matches the sanction expiry (never a blanket ~100 years for a
+ *    timed sanction), an over-long Auth ban from an earlier sync is
+ *    shortened to the expiry, and once the sanction is lifted or
+ *    expired this sync unbans the account — institutional included,
+ *    since the sanction was the only reason it was ever banned here.
+ *    An institutional account with no sanction history is never
+ *    touched (a manual dashboard ban stays manual).
  *
  * Limits, stated plainly: a ban does not invalidate an already-issued
  * access token (it stays usable until expiry, ~1h); the app session
@@ -180,15 +187,17 @@ export async function syncWhitelistToDatabase(
     // manual delete; the next sync re-adds the row.
     for (const email of validEmails) allowed.add(email);
 
-    // Active moderation sanctions: never unban these users, and ban
-    // them in Auth even if allowed/institutional. If this read fails,
-    // ban/unban nobody and fail the run (unbanning a sanctioned user
-    // by mistake is the failure mode that matters).
+    // Moderation sanctions: never unban actively-sanctioned users, and
+    // ban them in Auth even if allowed/institutional. Lifted/expired
+    // sanctions are read too, so their Auth ban can be lifted here —
+    // institutional accounts have no other unban path (FRESH4 major 8:
+    // a timed sanction used to become a permanent Auth ban). If this
+    // read fails, ban/unban nobody and fail the run (unbanning a
+    // sanctioned user by mistake is the failure mode that matters).
     const { data: sanctionRows, error: sanctionError } = await adminClient
       .from("user_sanctions")
-      .select("user_id, expires_at")
-      .eq("kind", "ban")
-      .is("lifted_at", null);
+      .select("user_id, expires_at, lifted_at")
+      .eq("kind", "ban");
     if (sanctionError) {
       logger.error("syncWhitelistToDatabase sanction read error:", sanctionError.message);
       return {
@@ -199,11 +208,30 @@ export async function syncWhitelistToDatabase(
       };
     }
     const nowMs = Date.now();
-    const sanctionedIds = new Set(
-      (sanctionRows ?? [])
-        .filter((r) => !r.expires_at || new Date(r.expires_at).getTime() > nowMs)
-        .map((r) => r.user_id)
-    );
+    // user_id -> sanction expiry epoch ms, or null for a permanent ban.
+    const activeSanctions = new Map<string, number | null>();
+    const formerlySanctionedIds = new Set<string>();
+    for (const row of sanctionRows ?? []) {
+      const expiresMs = row.expires_at
+        ? new Date(row.expires_at).getTime()
+        : null;
+      const active = !row.lifted_at && (expiresMs === null || expiresMs > nowMs);
+      if (!active) {
+        formerlySanctionedIds.add(row.user_id);
+        continue;
+      }
+      const existing = activeSanctions.get(row.user_id);
+      if (existing === undefined) {
+        activeSanctions.set(row.user_id, expiresMs);
+      } else if (existing !== null && expiresMs === null) {
+        activeSanctions.set(row.user_id, null); // permanent wins
+      } else if (existing !== null && expiresMs !== null) {
+        activeSanctions.set(row.user_id, Math.max(existing, expiresMs));
+      }
+    }
+    for (const userId of activeSanctions.keys()) {
+      formerlySanctionedIds.delete(userId);
+    }
 
     const bannedEmails: string[] = [];
     const unbannedEmails: string[] = [];
@@ -220,20 +248,47 @@ export async function syncWhitelistToDatabase(
       for (const user of users) {
         const email = (user.email ?? "").toLowerCase().trim();
         if (!email.includes("@")) continue;
-        const isBanned =
-          Boolean(user.banned_until) &&
-          new Date(user.banned_until as string).getTime() > Date.now();
-        if (sanctionedIds.has(user.id)) {
-          if (!isBanned) {
+        const bannedUntilMs = user.banned_until
+          ? new Date(user.banned_until as string).getTime()
+          : null;
+        const isBanned = bannedUntilMs !== null && bannedUntilMs > Date.now();
+        if (activeSanctions.has(user.id)) {
+          const expiresMs = activeSanctions.get(user.id) ?? null;
+          // Timed sanction: ban only until its expiry. Also shorten an
+          // over-long Auth ban left by an earlier blanket-duration sync
+          // (1h slack so a matching ban is not rewritten every run).
+          const needsBan =
+            !isBanned ||
+            (expiresMs !== null &&
+              bannedUntilMs !== null &&
+              bannedUntilMs > expiresMs + 3600000);
+          if (needsBan) {
+            const banDuration =
+              expiresMs === null
+                ? BAN_DURATION
+                : `${Math.max(1, Math.ceil((expiresMs - Date.now()) / 3600000))}h`;
             const { error } = await adminClient.auth.admin.updateUserById(user.id, {
-              ban_duration: BAN_DURATION,
+              ban_duration: banDuration,
             });
             if (error) banErrors.push(`${email}: ${error.message}`);
             else bannedEmails.push(email);
           }
           continue;
         }
-        if (isInstitutionalEmail(email)) continue;
+        if (isInstitutionalEmail(email)) {
+          // Institutional accounts are never whitelist-banned, so an
+          // Auth ban on one with only lifted/expired sanctions is the
+          // sanction's leftover: lift it. No sanction history = leave
+          // any manual ban alone.
+          if (isBanned && formerlySanctionedIds.has(user.id)) {
+            const { error } = await adminClient.auth.admin.updateUserById(user.id, {
+              ban_duration: "none",
+            });
+            if (error) banErrors.push(`${email}: ${error.message}`);
+            else unbannedEmails.push(email);
+          }
+          continue;
+        }
         if (!allowed.has(email) && !isBanned) {
           const { error } = await adminClient.auth.admin.updateUserById(user.id, {
             ban_duration: BAN_DURATION,

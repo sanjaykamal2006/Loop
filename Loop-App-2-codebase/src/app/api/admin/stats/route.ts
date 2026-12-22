@@ -61,9 +61,13 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = createClient<Database>(supabaseUrl, supabaseServiceKey);
 
-    // Fetch real counts in parallel. "Live" rides are every status a rider
-    // can still see/join — counting only status='active' (the old code)
-    // missed most live rides, which sit in 'open'.
+    // Fetch real counts in parallel. Label honesty: total_users counts
+    // `profiles` rows (not auth accounts), and live_loops counts rides by
+    // status only (open/started/active/in_progress) regardless of whether
+    // departure has passed — expired-but-not-yet-cleaned rides stay
+    // included until cleanup flips their status. Counting only
+    // status='active' (the old code) missed most such rides, which sit
+    // in 'open'.
     const LIVE_STATUSES = ['open', 'started', 'active', 'in_progress'] as const;
     const countOf = <T extends 'profiles' | 'loops' | 'messages' | 'loop_members'>(table: T) =>
       supabase.from(table).select('*', { count: 'exact', head: true });
@@ -102,11 +106,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       timestamp: new Date().toISOString(),
       counts: {
+        // Definitions, so the labels cannot overclaim: total_users =
+        // profiles rows; live_loops = status in
+        // open/started/active/in_progress, departure time ignored.
+        note: 'total_users counts profiles rows, not auth accounts; live_loops counts open/started/active/in_progress status regardless of departure time (includes expired rides cleanup has not flipped yet).',
         total_users: totalUsers,
         total_loops: totalLoops,
         live_loops: liveLoops,
         // Deprecated alias: previously (wrongly) counted status='active'
-        // only; now equals live_loops so existing consumers stay correct.
+        // only; now equals live_loops (same status-only definition above)
+        // so existing consumers stay correct.
         active_loops: liveLoops,
         loops_by_status: loopsByStatus,
         total_messages: totalMessages,

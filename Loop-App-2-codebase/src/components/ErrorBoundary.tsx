@@ -48,7 +48,8 @@ export class ErrorBoundary extends Component<Props, State> {
           </div>
           <h1 className="text-2xl font-bold tracking-tight mb-2">Something went wrong</h1>
           <p className="text-zinc-400 text-sm max-w-sm mb-6 leading-relaxed">
-            LOOP encountered an unexpected display issue. Your rides and coordinates are safe.
+            LOOP hit an unexpected display issue. Reload to continue — if
+            you were mid-action, check whether it went through.
           </p>
           <button
             onClick={this.handleReset}

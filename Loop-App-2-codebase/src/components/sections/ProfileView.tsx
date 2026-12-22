@@ -449,6 +449,7 @@ export default function ProfileView() {
         profile={profile}
         genderLocked={genderLocked}
         onAddPhone={() => setIsEditingProfile(true)}
+        onRemovePhone={() => updateProfile({ phone_number: null })}
         onSelectGender={(gender) => {
           if (genderLocked && gender !== profile.gender) {
             toast.error(
@@ -483,7 +484,9 @@ export default function ProfileView() {
               Add an emergency contact
             </span>
             <span className="block text-[11px] font-medium mt-0.5">
-              SOS can only message someone you&apos;ve saved. It stays on this device.
+              SOS can only message someone you&apos;ve saved. Contacts are
+              saved to your Loop account (only you can see them) and cached
+              on this device.
             </span>
           </span>
           <span className="text-[11px] font-black uppercase tracking-wider shrink-0">Add</span>

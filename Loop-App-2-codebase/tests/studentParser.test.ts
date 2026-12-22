@@ -92,7 +92,7 @@ describe("studentParser", () => {
     it("should strictly reject unauthorized personal emails", () => {
       const res = isAllowedStudentEmail("random.user@gmail.com");
       expect(res.allowed).toBe(false);
-      expect(res.reason).toContain("VIT-AP students and faculty");
+      expect(res.reason).toContain("VIT-AP institutional email accounts (students and faculty) and approved whitelist addresses");
     });
 
     it("should reject lookalike/spoof domains", () => {

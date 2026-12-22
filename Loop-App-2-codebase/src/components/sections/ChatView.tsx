@@ -175,7 +175,7 @@ export default function ChatView() {
         isDark={isDark}
       />
 
-      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} />
+      <UserProfileModal user={selectedUser} isOpen={!!selectedUser} onClose={() => setSelectedUser(null)} loopId={selectedLoop?.id} departureTime={selectedLoop?.departure_time} rideStatus={selectedLoop?.status} />
 
       <MessageActionModal
         actionMenuMsg={actionMenuMsg}

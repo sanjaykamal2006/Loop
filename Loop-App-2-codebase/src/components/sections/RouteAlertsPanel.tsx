@@ -41,7 +41,7 @@ function maxAlertDateStr(): string {
  * Private route alerts ("notify me"): the student saves a from/to/date
  * and gets a push if a matching ride is created — or edited into that
  * route/date — for that date. This is deliberately NOT a public board
- * — RLS scopes every row to its owner, other students never see the
+ * — RLS scopes every row to its owner, other members never see the
  * alert, and the ride host is not told who, or how many, were alerted.
  * Alerts expire after their date (server purge); at most 5 active at
  * once (DB-enforced, mirrored here for honest copy). From/to offer the

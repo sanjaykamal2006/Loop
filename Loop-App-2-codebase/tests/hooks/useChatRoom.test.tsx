@@ -470,7 +470,7 @@ describe("useChatRoom", () => {
     // The copied text is the invite link to this exact ride.
     expect(writeText.mock.calls[0][0]).toMatch(/\/\?loop=[^\s]+$/);
     expect(toast.success).toHaveBeenCalledWith(
-      "Ride link copied — signed-in eligible students who open it land on this ride."
+      "Ride link copied — signed-in eligible Loop members who open it land on this ride."
     );
     delete (navigator as any).clipboard;
   });

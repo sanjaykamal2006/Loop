@@ -124,6 +124,7 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "category", type: "text", nullable: "YES" },
     { name: "created_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "creator_id", type: "uuid", nullable: "YES" },
+    { name: "departure_set_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "departure_time", type: "timestamp with time zone", nullable: "NO" },
     { name: "destination", type: "text", nullable: "NO" },
     { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
@@ -516,8 +517,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     `;
     expect(EXPECTED_PUBLIC_TABLES.length).toBe(29);
     expect(rows.length).toBe(29);
-    // 62 public policies after 20261133-20261135 (56 + 6 select-own trust/waitlist
-    // + 5 trust; the dedupe logs and tombstones have none).
+    // 62 public policies after 20261133-20261137 (56 + 6 select-own trust/waitlist
+    // + 5 trust; 20261136/20261137 add no public tables or policies; the
+    // dedupe logs and tombstones have none).
     expect(rows.reduce((sum, r) => sum + r.policy_count, 0)).toBe(62);
     // rate_limits, account_tombstones and the reminder/alert dedupe
     // logs are service-role-only: RLS is enabled, but the intentional
@@ -925,6 +927,10 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_guard_sanctioned_write", table_name: "shared_driver_votes", function_name: "guard_sanctioned_write" },
       { trigger_name: "trg_guard_sanctioned_write", table_name: "shared_trusted_drivers", function_name: "guard_sanctioned_write" },
       { trigger_name: "trg_guard_sanctioned_write", table_name: "trusted_vehicles", function_name: "guard_sanctioned_write" },
+      { trigger_name: "trg_track_max_departure", table_name: "loops", function_name: "track_max_departure" },
+      { trigger_name: "trg_restore_driver_phone_history", table_name: "shared_trusted_drivers", function_name: "restore_driver_phone_history" },
+      { trigger_name: "trg_guard_terminal_schedule", table_name: "loops", function_name: "guard_terminal_schedule" },
+      { trigger_name: "trg_award_terminal_late_point", table_name: "loops", function_name: "award_terminal_late_point" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);

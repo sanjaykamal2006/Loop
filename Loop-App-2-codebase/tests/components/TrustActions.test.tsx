@@ -55,7 +55,7 @@ function renderTrust() {
       targetUserId="them"
       targetName="Rider One"
       loopId="loop-1"
-      departureTime={new Date(Date.now() - 3600000).toISOString()}
+      departureTime={new Date(Date.now() - 3 * 3600000).toISOString()}
       isDark
       mutedText="text-zinc-400"
     />
@@ -75,6 +75,8 @@ describe("TrustActions", () => {
     fireEvent.click(screen.getByRole("button", { name: /report/i }));
     expect(screen.getByText(/only co-riders who actually took the ride/i)).toBeInTheDocument();
     expect(screen.getByText(/5 different co-riders/i)).toBeInTheDocument();
+    expect(screen.getByText(/at least 3 different rides/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 hours after departure/i)).toBeInTheDocument();
     expect(screen.getByText(/doesn't guarantee action/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: /unsafe behaviour/i }));
     fireEvent.change(screen.getByLabelText(/report note/i), {
