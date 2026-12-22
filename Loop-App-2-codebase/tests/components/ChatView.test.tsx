@@ -188,22 +188,35 @@ describe('ChatView Component', () => {
   });
 });
 
-describe('ChatView plain labels + share-location explanation', () => {
+describe('ChatView compact actions + share-location explanation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseLoop.mockReturnValue(baseContext);
   });
 
-  it('labels SOS help, Share location and Invite plainly (no Spot/Share jargon)', async () => {
+  it('SOS, Share location, Invite and info are compact icon buttons, SOS not big/rightmost', async () => {
     await act(async () => { render(<ChatView />); });
-    expect(screen.getByRole('button', { name: /sos help/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^share location$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /invite people/i })).toBeInTheDocument();
-    expect(screen.queryByText('Spot')).not.toBeInTheDocument();
-    expect(screen.queryByText('Share')).not.toBeInTheDocument();
-    for (const name of [/sos help/i, /^share location$/i, /invite people/i]) {
-      expect(screen.getByRole('button', { name }).className).toContain('min-h-11');
+    const sos = screen.getByRole('button', { name: /sos help/i });
+    const shareLocation = screen.getByRole('button', { name: /^share location$/i });
+    const invite = screen.getByRole('button', { name: /invite people/i });
+    const info = screen.getByRole('button', { name: /view ride details/i });
+    // No big full-width labelled buttons any more: icon buttons keep
+    // 44px targets but do not stretch (no flex-1), and only SOS
+    // keeps a short visible label.
+    for (const btn of [sos, shareLocation, invite, info]) {
+      expect(btn.className).toMatch(/min-h-(11|\[44px\])/);
+      expect(btn.className).not.toContain('flex-1');
     }
+    expect(sos.textContent).toContain('SOS');
+    expect(shareLocation.textContent).toBe('');
+    expect(invite.textContent).toBe('');
+    expect(screen.queryByText('Share location')).not.toBeInTheDocument();
+    expect(screen.queryByText('Invite')).not.toBeInTheDocument();
+    // SOS is first among the actions; the (i) info button is last.
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(sos.compareDocumentPosition(shareLocation) & FOLLOWING).toBeTruthy();
+    expect(sos.compareDocumentPosition(info) & FOLLOWING).toBeTruthy();
+    expect(invite.compareDocumentPosition(info) & FOLLOWING).toBeTruthy();
   });
 
   it('explains the location pin before sharing, and only shares on confirm', async () => {
@@ -246,7 +259,12 @@ describe('ChatView plain labels + share-location explanation', () => {
     expect(input).toHaveAttribute('type', 'text');
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 
+    // No yellow focus ring/outline classes in the composer.
+    expect(input.className).toContain('ring-0');
+    expect(input.className).not.toContain('FFC554');
     const send = screen.getByRole('button', { name: /send message/i });
+    expect(send.className).not.toContain('outline-[#FFC554]');
+    expect(send.className).not.toContain('ring-[#FFC554]');
     expect(send).toBeDisabled();
     expect(send.className).toContain('cursor-not-allowed');
     expect(send.className).toContain('w-11');

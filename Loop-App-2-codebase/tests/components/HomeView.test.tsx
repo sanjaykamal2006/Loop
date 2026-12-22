@@ -386,7 +386,7 @@ describe('HomeView Component', () => {
     expect(screen.queryByText('Guntur Bus Stand')).not.toBeInTheDocument();
   });
 
-  it('vehicle, female-only and date filters narrow the feed with a clearable empty state', async () => {
+  it('female-only and date filters narrow the feed with a clearable empty state (no vehicle filters)', async () => {
     const tomorrow = new Date(Date.now() + 26 * 3600000);
     const loops = [
       sampleLoops[0],
@@ -395,7 +395,12 @@ describe('HomeView Component', () => {
     mockUseLoop.mockReturnValue({ ...defaultContext, activeLoops: loops });
     render(<HomeView />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Auto' }));
+    // Vehicle filter chips are gone from Home.
+    expect(screen.queryByRole('button', { name: 'All vehicles' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Car / Cab' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Auto' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Female only' }));
     expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();
     expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
 
@@ -405,9 +410,52 @@ describe('HomeView Component', () => {
     expect(await screen.findByText('No loops found')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clear Filters' }));
     expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Female only' }));
-    expect(screen.queryByText('Vijayawada Junction')).not.toBeInTheDocument();
+  it('home is search on top plus My Rides / All Rides tabs, no drivers/fares/next-ride clutter', () => {
+    const { container } = render(<HomeView />);
+
+    expect(screen.queryByText('Drivers')).not.toBeInTheDocument();
+    expect(screen.queryByText('Expected Fares')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next ride/i)).not.toBeInTheDocument();
+    // Route alerts panel stays hidden until the header bell toggles it.
+    expect(screen.queryByTestId('route-alerts-panel')).not.toBeInTheDocument();
+
+    // Search is the first control on Home, above the tabs.
+    const search = screen.getByLabelText('Search loops');
+    const tabs = screen.getByRole('tablist', { name: /ride lists/i });
+    expect(search.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.contains(search)).toBe(true);
+
+    // All Rides is the default tab and shows every ride.
+    expect(screen.getByTestId('home-tab-all')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
+
+    // My Rides shows only hosted/joined rides.
+    fireEvent.click(screen.getByTestId('home-tab-my'));
+    expect(screen.getByTestId('home-tab-my')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByText('Vijayawada Junction').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Guntur Bus Stand')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('home-tab-all'));
+    expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
+  });
+
+  it('route alerts panel opens and closes via the header toggle event', () => {
+    render(<HomeView />);
+    expect(screen.queryByTestId('route-alerts-panel')).not.toBeInTheDocument();
+    fireEvent(window, new Event('loop:toggle-route-alerts'));
+    expect(screen.getByTestId('route-alerts-panel')).toBeInTheDocument();
+    fireEvent(window, new Event('loop:toggle-route-alerts'));
+    expect(screen.queryByTestId('route-alerts-panel')).not.toBeInTheDocument();
+  });
+
+  it('My Rides tab has an honest empty state with ways out', () => {
+    mockUseLoop.mockReturnValue({ ...defaultContext, userJoinedLoops: [], userLoops: [] });
+    render(<HomeView />);
+    fireEvent.click(screen.getByTestId('home-tab-my'));
+    expect(screen.getByTestId('my-rides-empty')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /browse all rides/i }));
     expect(screen.getByText('Guntur Bus Stand')).toBeInTheDocument();
   });
 

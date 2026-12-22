@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useLoop } from "@/lib/LoopContext";
-import { ChevronLeft, Plus, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
+import { BellRing, ChevronLeft, Plus, Download, Settings, History, ShieldCheck, Code2, RotateCw, Languages, Search, Coffee, ShieldAlert, X } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
 import ThemeSlider from "@/components/ui/ThemeSlider";
 import ModalPortal from "@/components/ui/ModalPortal";
@@ -15,6 +15,9 @@ import {
   detectInstallPlatform,
   installInstructions,
 } from "@/lib/installPrompt";
+
+/** Home listens for this to open/close its route-alerts panel. */
+export const ROUTE_ALERTS_TOGGLE_EVENT = "loop:toggle-route-alerts";
 
 export default function AppHeader() {
   const {
@@ -36,6 +39,7 @@ export default function AppHeader() {
     setShowBuyCoffeeModal,
     toggleMessageSearch,
     toggleChatSearch,
+    triggerSos,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, modalBackdrop, mutedText } = theme;
 
@@ -97,13 +101,38 @@ export default function AppHeader() {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
+  // SOS is a small top icon in the header on every screen that does
+  // not already carry its own in-context SOS (ride-details/chat do).
+  // Distinct red pill, spaced from neighbours so it is hard to hit by
+  // accident and easy to spot on purpose.
+  const sosButton = (
+    <button
+      type="button"
+      data-testid="header-sos-btn"
+      aria-label="Emergency SOS — message your emergency contact"
+      onClick={() => triggerSos?.()}
+      className="h-9 min-h-[36px] px-2.5 ml-1 rounded-full bg-red-700/15 border border-red-600/50 text-red-500 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 active:scale-90 transition-transform cursor-pointer shrink-0"
+    >
+      <ShieldAlert size={13} strokeWidth={2.5} />
+      SOS
+    </button>
+  );
+  const iconBtnClass = `w-9 h-9 min-w-[36px] min-h-[36px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm shrink-0 cursor-pointer`;
+
+  const isCompactSosOnly = view === "past-loops" || view === "trusted-vehicles";
+
   return (
     <>
-    <header className="px-5 py-4 shrink-0 relative z-50 flex items-center justify-between">
+    <header className={`px-4 sm:px-5 ${isCompactSosOnly ? "pt-3 pb-0" : "py-3"} shrink-0 relative z-50 flex items-center justify-between`}>
+      {isCompactSosOnly && (
+        // These screens carry their own title/back bar below; the
+        // header only keeps SOS reachable at the top.
+        <div className="flex items-center justify-end w-full">{sosButton}</div>
+      )}
       {view === "home" && (
         <div className="flex items-center justify-between w-full pt-2">
-          <div className="flex items-center gap-3">
-            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden ${isDark ? "bg-black" : "bg-white"} shadow-sm`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden ${isDark ? "bg-black" : "bg-white"} shadow-sm`}>
               <img
                 src={isDark ? "/header-logo.png" : "/header-logo-light.png"}
                 alt="LOOP App Logo"
@@ -115,15 +144,25 @@ export default function AppHeader() {
               />
             </div>
             <div>
-              <h1 className="text-3xl font-black tracking-tighter leading-none">LOOP</h1>
-              <p className="text-xs font-medium opacity-50 mt-1">Rides go better in Loop.</p>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tighter leading-none">LOOP</h1>
+              <p className="hidden sm:block text-xs font-medium opacity-50 mt-1">Rides go better in Loop.</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="route-alerts-toggle-btn"
+              aria-label="Route alerts"
+              onClick={() => window.dispatchEvent(new CustomEvent(ROUTE_ALERTS_TOGGLE_EVENT))}
+              className={iconBtnClass}
+            >
+              <BellRing size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+            </button>
+            {sosButton}
             <button
               onClick={handleRefresh}
               aria-label="Refresh rides"
-              className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm shrink-0`}
+              className={iconBtnClass}
             >
               <RotateCw size={15} className={isRefreshing ? `animate-spin ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}` : "opacity-80"} />
             </button>
@@ -131,16 +170,15 @@ export default function AppHeader() {
               <button
                 onClick={handleInstallClick}
                 aria-label="Install LOOP App"
-                className={`min-h-[44px] px-3.5 rounded-full ${
+                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-full ${
                   isPaper
                     ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                     : isDark
                     ? "bg-[#FFC554] text-black"
                     : "bg-[#881337] text-white"
-                } font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 active:scale-95 shadow-md shrink-0`}
+                } flex items-center justify-center active:scale-90 shadow-md shrink-0 cursor-pointer`}
               >
-                <Download size={13} strokeWidth={2.5} />
-                Install App
+                <Download size={15} strokeWidth={2.5} />
               </button>
             )}
           </div>
@@ -173,9 +211,12 @@ export default function AppHeader() {
             </h1>
           </div>
           {view === "create" && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {sosButton}
             <button onClick={() => setView("home")} aria-label="Cancel creation" className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center active:scale-90 ${isDark ? "bg-white/5 text-white" : "bg-black/5 text-black"}`}>
               <Plus size={20} className="rotate-45" />
             </button>
+            </div>
           )}
           {view === "chat" && (
             <button
@@ -196,6 +237,8 @@ export default function AppHeader() {
               Stay in the <span className={`font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>loop</span>
             </p>
           </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {sosButton}
           <button
             onClick={() => {
               const joinedCount = activeLoops.filter((l) => userJoinedLoops.includes(l.id)).length;
@@ -210,11 +253,14 @@ export default function AppHeader() {
           >
             <Search size={18} className="opacity-80" />
           </button>
+          </div>
         </div>
       )}
       {view === "profile" && (
         <div className="flex items-center justify-between w-full pt-2 relative">
           <h1 className="text-3xl font-bold tracking-tight">Profile</h1>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {sosButton}
           <div className="relative">
             <button
               type="button"
@@ -370,6 +416,7 @@ export default function AppHeader() {
                 </div>
               </>
             )}
+          </div>
           </div>
         </div>
       )}

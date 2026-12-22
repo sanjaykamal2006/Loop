@@ -320,6 +320,36 @@ describe("GenderModal (required onboarding)", () => {
     });
   });
 
+  it("offers Male/Female only, no prefer-not-to-say option", () => {
+    render(<GenderModal />);
+    expect(screen.getByRole("button", { name: "male" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "female" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /prefer not to say/i })).not.toBeInTheDocument();
+  });
+
+  it("legacy prefer-not-to-say saves without being forced or rewritten", async () => {
+    loopCtx.updateProfile.mockResolvedValue(true);
+    mockUseLoop.mockReturnValue({
+      ...loopCtx,
+      showGenderSelect: true,
+      profile: { display_name: "Sanjay", reg_no: "24MIC7130", gender: "unspecified" },
+    });
+    render(<GenderModal />);
+
+    expect(screen.getByRole("button", { name: "male" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "female" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/previously chose "prefer not to say"/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Save & Continue"));
+    await waitFor(() => {
+      expect(loopCtx.updateProfile).toHaveBeenCalledWith({
+        display_name: "Sanjay",
+        reg_no: "24MIC7130",
+      });
+    });
+    expect(loopCtx.setShowGenderSelect).toHaveBeenCalledWith(false);
+  });
+
   it("can be backed out of: Not now, close button and Escape all dismiss + drop pending action", () => {
     mockUseLoop.mockReturnValue({
       ...loopCtx,

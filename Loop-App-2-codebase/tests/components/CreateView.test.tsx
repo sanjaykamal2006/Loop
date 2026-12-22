@@ -208,7 +208,34 @@ describe('CreateView Component', () => {
     expect(screen.getByLabelText('Starting point')).toHaveAttribute('aria-invalid', 'false');
   });
 
-  it('purpose, preferred vehicle and fare are wired into the insert', async () => {
+  it('does not ask purpose, vehicle-to-share or expected fare; insert defaults them to null', async () => {
+    const { supabase } = await import('@/lib/supabase');
+    const future = new Date(Date.now() + 7 * 24 * 3600000);
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      createPrefill: { destination: 'Vijayawada', travelDate: future.toISOString().slice(0, 10), departTime: '10:00' },
+    });
+    render(<CreateView />);
+    // The three optional fields are gone from the create UI.
+    expect(screen.queryByLabelText(/purpose/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/expected total fare/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/vehicle to share/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/expected total fare/i)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
+    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+
+    await waitFor(() => expect(defaultContext.registerCreatedLoop).toHaveBeenCalled());
+    const fromMock = supabase.from as unknown as { mock: { results: { value: { insert: { mock: { calls: unknown[][] } } } }[] } };
+    const payloads = fromMock.mock.results.flatMap((r) => r.value.insert.mock.calls.map((c) => c[0]));
+    // Data compat: columns still sent, as null, so existing rides and
+    // the edit flow (which never writes these columns) are unaffected.
+    expect(payloads).toContainEqual(
+      expect.objectContaining({ purpose: null, vehicle_type: null, total_fare: null })
+    );
+  });
+
+  it('offering a ride still inserts the driver vehicle, with fare/purpose null', async () => {
     const { supabase } = await import('@/lib/supabase');
     const future = new Date(Date.now() + 7 * 24 * 3600000);
     mockUseLoop.mockReturnValue({
@@ -217,25 +244,37 @@ describe('CreateView Component', () => {
     });
     render(<CreateView />);
     fireEvent.change(screen.getByPlaceholderText('Where from?'), { target: { value: 'Campus Gate' } });
-    fireEvent.change(screen.getByLabelText(/purpose/i), { target: { value: 'Train' } });
-    fireEvent.click(screen.getByRole('button', { name: /cab/i }));
-    fireEvent.change(screen.getByLabelText(/expected total fare/i), { target: { value: '300' } });
-    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
+    fireEvent.click(screen.getByRole('switch', { name: /offering a ride/i }));
+    fireEvent.click(screen.getByRole('button', { name: /offer ride/i }));
 
     await waitFor(() => expect(defaultContext.registerCreatedLoop).toHaveBeenCalled());
     const fromMock = supabase.from as unknown as { mock: { results: { value: { insert: { mock: { calls: unknown[][] } } } }[] } };
     const payloads = fromMock.mock.results.flatMap((r) => r.value.insert.mock.calls.map((c) => c[0]));
     expect(payloads).toContainEqual(
-      expect.objectContaining({ purpose: 'Train', vehicle_type: 'car', total_fare: 300 })
+      expect.objectContaining({ is_driver_offering: true, vehicle_type: 'bike', purpose: null, total_fare: null })
     );
   });
 
-  it('invalid fare is highlighted and blocks creation', () => {
+  it('route picker, free-text input and swap are separate 44px tap targets', () => {
     render(<CreateView />);
-    fireEvent.change(screen.getByLabelText(/expected total fare/i), { target: { value: '99999' } });
-    fireEvent.click(screen.getByRole('button', { name: /create loop/i }));
-    expect(screen.getByText(/fare must be a whole amount/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/expected total fare/i)).toHaveAttribute('aria-invalid', 'true');
+    for (const name of [/starting point common places/i, /destination common places/i]) {
+      const picker = screen.getByLabelText(name);
+      expect(picker.className).toContain('h-11');
+      expect(picker.className).toContain('min-h-[44px]');
+    }
+    for (const placeholder of ['Where from?', 'Where to?']) {
+      const input = screen.getByPlaceholderText(placeholder);
+      expect(input.className).toContain('h-11');
+      expect(input.className).toContain('min-h-[44px]');
+    }
+    const swap = screen.getByRole('button', { name: /swap starting point and destination/i });
+    expect(swap.className).toContain('w-11');
+    expect(swap.className).toContain('h-11');
+    // Date/time, seats including you and female-only are still present.
+    expect(screen.getByLabelText('Travel date')).toBeInTheDocument();
+    expect(screen.getByLabelText('Departure time')).toBeInTheDocument();
+    expect(screen.getByText(/seats \(including you\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /female only/i })).toBeInTheDocument();
   });
 
   it('cancel with a dirty draft asks before discarding', () => {

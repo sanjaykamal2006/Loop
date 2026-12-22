@@ -124,9 +124,14 @@ describe('ProfileView Component', () => {
     expect(screen.queryByText('Institutional email')).not.toBeInTheDocument();
     expect(screen.getByTitle('College email verified')).toBeInTheDocument();
     expect(screen.getByText('SS')).toBeInTheDocument();
-    // Export row with honest scope copy.
-    expect(screen.getByRole('button', { name: /download my data/i })).toBeInTheDocument();
-    expect(screen.getByText(/Other people's data, reactions and push-notification\s+keys are not included/i)).toBeInTheDocument();
+    // Export row in the settings card: one line, honest scope in the
+    // accessible name instead of a big visible description.
+    expect(
+      screen.getByRole('button', {
+        name: /download my data.*other people's data, reactions and push-notification keys are not included/i,
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/JSON of your own data: profile/i)).not.toBeInTheDocument();
     expect(screen.getByText('CS Student')).toBeInTheDocument(); // bio text
   });
 
@@ -278,6 +283,58 @@ describe('ProfileView Component', () => {
     });
     render(<ProfileView />);
     expect(screen.getByRole('button', { name: 'Male' })).not.toBeDisabled();
+  });
+
+  it('gender is Male/Female only; settings rows stay reachable without description clutter', () => {
+    render(<ProfileView />);
+
+    expect(screen.getByRole('button', { name: 'Male' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Female' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: /prefer not to say/i })).not.toBeInTheDocument();
+
+    // All features still reachable from the one settings card.
+    const settings = screen.getByRole('region', { name: /profile settings/i });
+    expect(settings).toContainElement(screen.getByRole('button', { name: /my rides/i }));
+    expect(settings).toContainElement(screen.getByRole('button', { name: /trusted drivers/i }));
+    expect(settings).toContainElement(
+      screen.getByRole('button', { name: /open expected campus fares/i })
+    );
+    expect(settings).toContainElement(screen.getByText('Blocked people'));
+    expect(settings).toContainElement(screen.getByText('None'));
+    expect(settings).toContainElement(screen.getByRole('button', { name: /download my data/i }));
+    expect(settings).toContainElement(screen.getByRole('switch', { name: /enable notifications/i }));
+    // No big visible descriptions under the rows.
+    expect(screen.queryByText(/best-effort pushes:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/what loop members usually pay/i)).not.toBeInTheDocument();
+    // Secret-blocking note is sr-only now, not a visible paragraph.
+    expect(screen.getByText(/you haven't blocked anyone\. blocking is secret/i).className).toContain('sr-only');
+  });
+
+  it('phone is one truncating line with a small Remove, like bio', () => {
+    render(<ProfileView />);
+    const number = screen.getByText('+91 98765 43210');
+    expect(number.className).toContain('truncate');
+    expect(screen.getByRole('button', { name: /remove phone number/i })).toBeInTheDocument();
+    expect(screen.queryByText('For WhatsApp & calls when shared')).not.toBeInTheDocument();
+  });
+
+  it('legacy prefer-not-to-say displays gracefully and saving does not force a gender', async () => {
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      profile: { ...defaultContext.profile, gender: 'unspecified' },
+    });
+    render(<ProfileView />);
+
+    expect(screen.getByRole('button', { name: 'Male' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Female' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: /prefer not to say/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/currently: prefer not to say/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /edit profile/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /save/i })[0]);
+    await waitFor(() => expect(defaultContext.updateProfile).toHaveBeenCalled());
+    const saved = defaultContext.updateProfile.mock.calls.at(-1)?.[0];
+    expect(saved).not.toHaveProperty('gender');
   });
 
   it('toggle-off failure keeps notifications ON instead of lying', async () => {

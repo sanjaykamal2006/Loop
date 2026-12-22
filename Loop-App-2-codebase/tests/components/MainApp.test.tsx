@@ -117,6 +117,10 @@ describe('MainApp Component (Root Application Container)', () => {
     expect(screen.getByText('Chat')).toBeInTheDocument();
     expect(screen.getByText('Profile')).toBeInTheDocument();
     expect(screen.getByText(/No Active Loops/i)).toBeInTheDocument();
+    // SOS is a small header icon now, never a big floating button.
+    expect(screen.queryByTestId('global-sos-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('header-sos-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('route-alerts-toggle-btn')).toBeInTheDocument();
   });
 
   it('renders CreateView when view is set to create', async () => {
