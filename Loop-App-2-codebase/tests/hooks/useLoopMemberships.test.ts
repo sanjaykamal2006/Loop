@@ -61,6 +61,11 @@ vi.mock('@/components/ui/NativeToast', () => ({
   },
 }));
 
+const dispatchMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/trust', () => ({
+  dispatchNotificationPushes: dispatchMock,
+}));
+
 const mockSession: Session = {
   access_token: 'fake',
   refresh_token: 'fake',
@@ -246,6 +251,18 @@ describe('useLoopMemberships Hook', () => {
     expect(toast.error).toHaveBeenCalledWith(
       'You were removed from this ride by the host and cannot rejoin it.'
     );
+  });
+
+  it('leaving kicks the notification dispatch so a waitlist offer is announced', async () => {
+    dispatchMock.mockClear();
+    db.deleteResult = { data: null, error: null };
+    const { result } = renderMemberships();
+
+    await act(async () => {
+      await result.current.leaveLoop('loop-target-1');
+    });
+
+    expect(dispatchMock).toHaveBeenCalledWith(mockSession.access_token);
   });
 
   it('leave failure does not toast success or drop membership', async () => {

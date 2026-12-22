@@ -176,7 +176,7 @@ curl -X POST "https://loop-app.runs-on.dev/api/cron/reminders" \
 Route alerts need no scheduler: the host's client calls
 `POST /api/push/notify-route-alert` after ride creation, return-trip
 creation, or an edit into a matching route/date, and the server
-re-derives matching private alerts (cap 5 active per student, expire
+re-derives matching private alerts (cap 5 active per member, expire
 after their date; ≤2,000 candidates/date, ≤50 recipients earliest-set,
 ≤1 push per host/owner/date/24h, block pairs excluded; the host is
 told neither who nor how many). Expired alerts are reaped by the daily
@@ -342,7 +342,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (58 migrations in the repo — latest `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 58 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (60 migrations in the repo once `20261136`+`20261137` land — latest `20261136`/`20261137` fresh4 fixes, then `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 58 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -358,7 +358,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables (count verified after `20261136`+`20261137` on a fresh scratch DB: 29 public tables, RLS 29/29, 62 public policies, 60 migrations) plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.

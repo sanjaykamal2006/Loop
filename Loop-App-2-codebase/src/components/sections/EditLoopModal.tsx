@@ -9,6 +9,7 @@ import {
   notifyRouteAlertPush,
 } from "@/lib/clientPushNotify";
 import { kolkataDateString } from "@/lib/reminders";
+import { dispatchNotificationPushes } from "@/lib/trust";
 import { COMMON_PLACES, isCommonPlaceLabel, normalizePlaceText } from "@/lib/places";
 import { useLoop } from "@/lib/LoopContext";
 import { toast } from "@/components/ui/NativeToast";
@@ -291,6 +292,13 @@ export default function EditLoopModal({
         toast.error(mapDbConstraintError(error, "Failed to update loop details."));
         setIsSaving(false);
         return;
+      }
+
+      // Raising capacity promotes the waitlist in the DB trigger; kick
+      // the push dispatch so the 15-minute offer is announced now
+      // (FRESH4 major 3).
+      if (finalLimit > loop.participants_limit) {
+        void dispatchNotificationPushes(session?.access_token);
       }
 
       // Send chat announcement if there were any changes. The edit itself

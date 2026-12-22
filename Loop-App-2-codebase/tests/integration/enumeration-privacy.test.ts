@@ -97,8 +97,13 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
           ON CONFLICT DO NOTHING
         `;
         await tx`UPDATE public.loops SET status = 'cancelled' WHERE id = ${cancelledLoop}`;
-        await tx`UPDATE public.loops SET status = 'ended', expires_at = now() - interval '8 days', departure_time = now() - interval '8 days' WHERE id = ${oldLoop}`;
-        await tx`UPDATE public.loops SET status = 'ended', expires_at = now() - interval '1 day', departure_time = now() - interval '1 day' WHERE id = ${recentLoop}`;
+        // 20261137: a finished ride's schedule is frozen, and the finishing
+        // update cannot reschedule either — age the schedule while the ride
+        // is still open, then end it as scheduled.
+        await tx`UPDATE public.loops SET expires_at = now() - interval '8 days', departure_time = now() - interval '8 days' WHERE id = ${oldLoop}`;
+        await tx`UPDATE public.loops SET status = 'ended' WHERE id = ${oldLoop}`;
+        await tx`UPDATE public.loops SET expires_at = now() - interval '1 day', departure_time = now() - interval '1 day' WHERE id = ${recentLoop}`;
+        await tx`UPDATE public.loops SET status = 'ended' WHERE id = ${recentLoop}`;
 
         const impersonate = async (userId: string) => {
           await tx`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`;

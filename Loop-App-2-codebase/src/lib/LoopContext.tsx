@@ -13,7 +13,7 @@ import { useEmergencySos } from "@/lib/hooks/useEmergencySos";
 import { useLoopDirectory } from "@/lib/hooks/useLoopDirectory";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import { UIProvider, useUI } from "@/lib/UIContext";
-import type { SearchLoopsResult } from "@/lib/loopFeed";
+import type { LoopFeedFilters, SearchLoopsResult } from "@/lib/loopFeed";
 import { parseAppRoute, buildAppRoute } from "@/lib/appRoute";
 import {
   resolveRideLinkTarget,
@@ -44,6 +44,9 @@ export interface LoopContextValue {
   // Profile
   profile: Profile;
   isProfileLoaded: boolean;
+  /** Profile fetch failed (not merely incomplete): gates retry, not modal-loop. */
+  profileLoadFailed: boolean;
+  fetchProfile: () => Promise<void>;
   updateProfile: (updates: Partial<Profile>) => Promise<boolean>;
   handleSignOut: () => Promise<void>;
 
@@ -51,7 +54,7 @@ export interface LoopContextValue {
   activeLoops: Loop[];
   chatLoops: Loop[];
   fetchLoops: (force?: boolean) => Promise<void>;
-  searchLoops: (query: string) => Promise<SearchLoopsResult>;
+  searchLoops: (query: string, filters?: LoopFeedFilters) => Promise<SearchLoopsResult>;
   lastLoopsFetchAt: number | null;
   loopsFetchFailed: boolean;
   /** When the cold-start feed cache snapshot was saved (null = none/legacy). */
@@ -252,6 +255,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     profile,
     profileRef,
     isProfileLoaded,
+    profileLoadFailed,
     fetchProfile,
     updateProfile,
     theme,
@@ -574,6 +578,8 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
     setTheme,
     profile,
     isProfileLoaded,
+    profileLoadFailed,
+    fetchProfile,
     updateProfile,
     handleSignOut,
     activeLoops,
@@ -633,7 +639,7 @@ function LoopProviderInner({ session, children }: { session: Session; children: 
   }),
     [
       session, view, setView, selectedLoop, setSelectedLoop, theme, themeTransition, toggleTheme, setTheme,
-      profile, isProfileLoaded, updateProfile, handleSignOut, activeLoops, chatLoops, fetchLoops, searchLoops,
+      profile, isProfileLoaded, profileLoadFailed, fetchProfile, updateProfile, handleSignOut, activeLoops, chatLoops, fetchLoops, searchLoops,
       lastLoopsFetchAt, loopsFetchFailed, loopsCacheSavedAt, loadMoreLoops, hasMoreLoops, isLoadingMoreLoops,
       userJoinedLoops, userLoops, fetchUserMemberships, registerCreatedLoop, joinLoop, deleteLoop,
       leaveLoop, isJoining, isDeleting, showGenderSelect, setShowGenderSelect, pendingAction,

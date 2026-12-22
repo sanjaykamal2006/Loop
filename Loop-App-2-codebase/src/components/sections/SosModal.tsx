@@ -95,7 +95,9 @@ export interface SosMessageInput {
   location: { lat: number; lng: number; accuracy: number } | null;
 }
 
-/** The exact SOS text handed to WhatsApp/SMS, host registration included. */
+/** The exact SOS text handed to WhatsApp/SMS. Host registration is
+ * included only when resolved from the roster; a location-only SOS
+ * (no active ride) names no host. */
 export function composeSosMessage(input: SosMessageInput): string {
   const { ride: targetLoop, location } = input;
   const sender = input.senderName.trim() || "A Loop member";
@@ -246,9 +248,9 @@ export default function SosModal() {
 
   if (!showSosModal) return null;
 
-  // Build the standardized emergency dispatch message. The host reg-no
-  // is fetched from the member roster first when it is not already known,
-  // so the composed message actually carries it as claimed.
+  // Build the standardized emergency message. The host reg-no is
+  // fetched from the member roster first when it is not already known;
+  // if that lookup fails the message goes without it (copy says so).
   const resolveHostReg = async (): Promise<string | null> => {
     if (!sosRide) return null;
     if (sosRide.creator?.reg_no) return sosRide.creator.reg_no;

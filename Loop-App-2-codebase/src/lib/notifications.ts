@@ -113,7 +113,10 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
         const urls = Array.from(assetUrls);
 
         if ("caches" in window) {
-          const cache = await window.caches.open("loop-app-shell-v2");
+          // Must match APP_SHELL_CACHE_NAME in public/sw.js, or the
+          // warmed entries land in a cache the worker never reads (and
+          // deletes on activate).
+          const cache = await window.caches.open("loop-app-shell-v3");
           await Promise.allSettled(
             urls.map(async (u) => {
               const existing = await cache.match(u);

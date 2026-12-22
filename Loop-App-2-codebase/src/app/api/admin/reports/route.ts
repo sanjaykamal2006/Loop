@@ -429,15 +429,18 @@ export async function POST(request: NextRequest) {
           { status: 502, headers: NO_STORE }
         );
       }
-      // Only unban in Auth when no other active sanction remains and
-      // the whitelist would allow them anyway — whitelist sync owns
+      // Only unban in Auth when no other ACTIVE sanction remains (an
+      // expired-but-unlifted row must not block the unban) and the
+      // whitelist would allow them anyway — whitelist sync owns
       // external-account ban state and will re-ban a revoked external
-      // on its next run regardless.
+      // on its next run regardless, and now also lifts leftover
+      // sanction bans on institutional accounts.
       const { data: remaining } = await supabase
         .from('user_sanctions')
         .select('id')
         .eq('user_id', userId)
         .is('lifted_at', null)
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
         .limit(1);
       let authUnbanned = false;
       if (!remaining || remaining.length === 0) {

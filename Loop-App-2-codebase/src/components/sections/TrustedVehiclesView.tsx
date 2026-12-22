@@ -20,7 +20,7 @@ export default function TrustedVehiclesView() {
   const { isDark, cardBg, border, mutedText, modalBackdrop } = theme;
 
   // "mine" = private trusted-driver list (with phone numbers, owner-only);
-  // "shared" = student-reported directory (name + vehicle + phone, visible to signed-in students).
+  // "shared" = member-reported directory (name + vehicle + phone, visible to signed-in Loop members).
   const [tab, setTab] = useState<"mine" | "shared">("mine");
   const [vehicles, setVehicles] = useState<TrustedVehicle[]>([]);
   const [filterType, setFilterType] = useState<"all" | "auto" | "bike" | "share_auto" | "cab">("all");
@@ -135,7 +135,7 @@ export default function TrustedVehiclesView() {
             <p className={`text-[10px] font-bold ${mutedText}`}>
               {tab === "mine"
                 ? "Your private driver contacts — not verified by Loop"
-                : "Shared by students — self-reported, not verified by Loop"}
+                : "Shared by Loop members — self-reported, not verified by Loop"}
             </p>
           </div>
         </div>
@@ -308,14 +308,14 @@ export default function TrustedVehiclesView() {
                   <div className="flex items-center gap-1.5 mt-2">
                     <FastAvatar
                       src={v.profiles?.avatar_url}
-                      name={v.profiles?.display_name || "Student"}
+                      name={v.profiles?.display_name || "Loop member"}
                       sizeClassName="w-3.5 h-3.5"
                       roundedClassName="rounded-full"
                       initialsClassName="text-[7px] font-bold"
                       fallbackBgClassName="bg-white/10"
                     />
                     <p className="text-[9px] uppercase tracking-wider font-bold opacity-60 truncate">
-                      Added by {isOwner ? "You" : v.profiles?.display_name || "Student"}
+                      Added by {isOwner ? "You" : v.profiles?.display_name || "Loop member"}
                     </p>
                   </div>
                 </div>

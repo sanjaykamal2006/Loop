@@ -2,7 +2,9 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * Report-a-rider and block-a-person client helpers (20261129,
- * widened by 20261130, co-rider reports + warning points 20261134).
+ * widened by 20261130, co-rider reports + warning points 20261134;
+ * 20261136: report opens at ride end or departure + 2h, and at most
+ * 2 counted reports per ride, so a 5-reporter warning spans >= 3 rides).
  *
  * The DB is the authority: user_reports / user_blocks are own-only
  * under RLS, self-report/self-block are rejected by CHECK, caps are
@@ -48,7 +50,7 @@ export const BLOCKS_PER_DAY = 20;
 export const MAX_BLOCKED_PEOPLE = 200;
 
 export const REPORT_HONEST_COPY =
-  "Reports are private — the other person won't see this. Only co-riders who actually took the ride together can report, up to 30 days after departure, and you can undo your report. If 5 different co-riders report the same person, Loop issues them a warning and tells each reporter action was taken; the owner may then ban them. Loop also reviews reports manually — submitting one doesn't guarantee action or a reply. Deleting an account doesn't erase reports about it: if they re-register with the same email within 62 days, the report applies to the new account (without your note). If you're in immediate danger, contact local emergency services first.";
+  "Reports are private — the other person won't see this. Only co-riders who actually took the ride together can report, once the ride has ended or 2 hours after departure, up to 30 days after departure, and you can undo your report. If 5 different co-riders report the same person across at least 3 different rides (at most 2 reports from any one ride count toward a warning), Loop issues them a warning and tells each reporter action was taken; the owner may then ban them. Loop also reviews reports manually — submitting one doesn't guarantee action or a reply. Deleting an account doesn't erase reports about it: if they re-register with the same email within 62 days, the report applies to the new account (without your note). If you're in immediate danger, contact local emergency services first.";
 
 export const BLOCK_HONEST_COPY =
   "They won't be notified, and Loop gives them no way to confirm you blocked them. Neither of you will see or be able to join rides the other is in, your phone numbers won't be shared with each other, and you won't see each other's fare-board posts or get push notifications about each other. If you're already in a ride together, you both lose that ride's chat while you're both in it — leave the ride separately if you need to. If they delete their account and re-register with the same email within 62 days, this block applies to the new account too.";
@@ -91,7 +93,7 @@ export function mapTrustError(error: TrustErrorLike | null | undefined): string 
     return "Reports close 30 days after the ride departs.";
   }
   if (message.includes("after the ride departs")) {
-    return "You can report a co-rider after the ride departs.";
+    return "You can report a co-rider once the ride has ended, or 2 hours after departure.";
   }
   if (message.includes("too many people blocked")) {
     return `You've blocked ${BLOCKS_PER_DAY} people in the last 24 hours. Please try again later.`;

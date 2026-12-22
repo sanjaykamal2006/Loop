@@ -190,7 +190,7 @@ describe("ExpectedFaresModal", () => {
     expect(screen.getByText(/newest 200 community fares/i)).toBeInTheDocument();
   });
 
-  it("empty board is honest: student-posted, not official rates", async () => {
+  it("empty board is honest: member-posted, not official rates", async () => {
     mocks.rpc.mockResolvedValue({ data: [], error: null });
     mocks.from.mockImplementation(() => {
       const q: any = {

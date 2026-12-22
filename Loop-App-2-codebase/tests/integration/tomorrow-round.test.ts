@@ -183,13 +183,23 @@ describe.skipIf(!hasDb)("tomorrow round bypasses (20261133-20261135)", () => {
         /only report a co-rider/i);
       await clearAuth(tx);
 
+      // FRESH4 anti-brigade: at most 2 counted reports per ride, so the
+      // 5 reporters span 3 rides (2 + 2 + 1) to form a warning cluster.
+      const ride2 = await makeLoop(tx, host, { depHours: -2, status: "ended" });
+      const ride3 = await makeLoop(tx, host, { depHours: -2, status: "ended" });
+      await pastParticipation(tx, ride2, host, "host");
+      await pastParticipation(tx, ride2, target);
+      await pastParticipation(tx, ride3, host, "host");
+      await pastParticipation(tx, ride3, target);
+      const reportRides = [ride, ride, ride2, ride2, ride3];
       const reportIds: string[] = [];
       for (let n = 20; n < 25; n++) {
         const reporter = await makeUser(tx, n);
-        await pastParticipation(tx, ride, reporter);
+        const reportRide = reportRides[n - 20];
+        await pastParticipation(tx, reportRide, reporter);
         await impersonate(tx, reporter);
         const [row] = await tx<{ id: string }[]>`
-          SELECT public.submit_report(${target}, 'unsafe', NULL, ${ride}) AS id`;
+          SELECT public.submit_report(${target}, 'unsafe', NULL, ${reportRide}) AS id`;
         reportIds.push(row.id);
         await clearAuth(tx);
         const warnings = await tx<{ c: number }[]>`

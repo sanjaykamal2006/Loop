@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'LOOP',
     short_name: 'LOOP',
-    description: 'Rides go better in Loop. Purpose-based real-time ride coordination for VIT-AP institutional-email account holders.',
+    description: 'Rides go better in Loop. Purpose-based ride coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.',
     start_url: '/',
     id: '/',
     display: 'standalone',
@@ -71,7 +71,7 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '472x1024',
         type: 'image/png',
         form_factor: 'narrow',
-        label: 'Real-time Coordination & Group Chat',
+        label: 'Ride Coordination & Group Chat',
       },
       {
         src: '/screenshots/screenshot-6.png',

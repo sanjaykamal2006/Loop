@@ -141,7 +141,7 @@ describe("SharedDriverDirectory", () => {
     expect(screen.getByText(/Not enough ratings yet/)).toBeInTheDocument();
     expect(screen.queryByText(/3 of 4/)).not.toBeInTheDocument();
     // 9 votes: X of Y shown.
-    expect(screen.getByText(/7 of 9 students recommend/)).toBeInTheDocument();
+    expect(screen.getByText(/7 of 9 Loop members recommend/)).toBeInTheDocument();
     expect(screen.getAllByText("Call")).toHaveLength(2);
   });
 
@@ -176,7 +176,7 @@ describe("SharedDriverDirectory", () => {
 
     fireEvent.click(screen.getByText("Add a driver for everyone"));
     expect(
-      screen.getByText(/Only add\s+drivers who agreed to share their number with students/)
+      screen.getByText(/Only add\s+drivers who agreed to share their number with signed-in Loop members/)
     ).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/9876543210/)).toBeInTheDocument();
     expect(screen.getByText("Phone Number")).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe("SharedDriverDirectory", () => {
     // Cancel keeps the entry and deletes nothing.
     fireEvent.click(deleteBtn);
     expect(
-      await screen.findByText(/listing, its phone number and all student votes on it are/)
+      await screen.findByText(/listing, its phone number and all member votes on it are/)
     ).toBeInTheDocument();
     fireEvent.click(screen.getByText("Keep Driver"));
     expect(calls.deletes).toEqual([]);
@@ -292,7 +292,7 @@ describe("SharedDriverDirectory", () => {
     fireEvent.click(await screen.findByText("Yes, Delete Mine"));
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/Only the student who added it can remove it/)
+        expect.stringMatching(/Only the Loop member who added it can remove it/)
       )
     );
     expect(screen.getByText("Mine")).toBeInTheDocument();

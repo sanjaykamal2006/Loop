@@ -25,10 +25,10 @@ describe("sharedDriverRatingLabel", () => {
     expect(MIN_VOTES_TO_SHOW_RATING).toBe(5);
     expect(
       sharedDriverRatingLabel({ upvotes: 4, vote_count: 5, rating_percent: 80 })
-    ).toBe("4 of 5 students recommend");
+    ).toBe("4 of 5 Loop members recommend");
     expect(
       sharedDriverRatingLabel({ upvotes: 9, vote_count: 12, rating_percent: 75 })
-    ).toBe("9 of 12 students recommend");
+    ).toBe("9 of 12 Loop members recommend");
   });
 });
 

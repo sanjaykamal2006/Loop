@@ -24,6 +24,11 @@ import {
   type LoopFeedFilters,
   type SearchLoopsStatus,
 } from "@/lib/loopFeed";
+import { supabase } from "@/lib/supabase";
+import { toast } from "@/components/ui/NativeToast";
+import { matchCommonPlace } from "@/lib/places";
+import { normalizeRouteText } from "@/lib/reminders";
+import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
 
 const POPULAR_CAMPUS_ROUTES = [
   {
@@ -71,9 +76,17 @@ const LoopCard = React.memo(function LoopCard({
   index,
   onSelect,
 }: LoopCardProps) {
-  const currentSeats = loop.member_count || 1;
-  const maxSeats = loop.participants_limit || 4;
-  const isFull = currentSeats >= maxSeats;
+  // Honest unknown state: a missing/zero count means the seat-count call
+  // failed (a real ride always has at least its host) — never invent
+  // "1 of 4". Fullness is only claimed from real numbers.
+  const seatsKnown =
+    typeof loop.member_count === "number" &&
+    loop.member_count > 0 &&
+    typeof loop.participants_limit === "number" &&
+    loop.participants_limit > 0;
+  const currentSeats = seatsKnown ? (loop.member_count as number) : null;
+  const maxSeats = seatsKnown ? (loop.participants_limit as number) : null;
+  const isFull = seatsKnown && (currentSeats as number) >= (maxSeats as number);
   const dateBadge = getDepartureDateBadge(loop.departure_time);
   const hostName = isHost ? "You" : loop.creator?.display_name?.trim() || null;
   // "return" is a host-only marker (badge below); other purposes are the
@@ -87,7 +100,7 @@ const LoopCard = React.memo(function LoopCard({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Ride from ${loop.start_point || "Campus"} to ${loop.destination}, departs ${dateBadge} ${timeFormatted}${hostName ? `, host ${hostName}` : ""}${purpose ? `, purpose ${purpose}` : ""}${fare ? `, fare ${fare}` : ""}, ${currentSeats} of ${maxSeats} seats filled`}
+      aria-label={`Ride from ${loop.start_point || "Campus"} to ${loop.destination}, departs ${dateBadge} ${timeFormatted}${hostName ? `, host ${hostName}` : ""}${purpose ? `, purpose ${purpose}` : ""}${fare ? `, fare ${fare}` : ""}, ${seatsKnown ? `${currentSeats} of ${maxSeats} seats filled` : "seat count unavailable"}`}
       onClick={onSelect}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -240,14 +253,14 @@ const LoopCard = React.memo(function LoopCard({
               ? isDark ? "text-red-300" : "text-red-700"
               : isDark ? "text-zinc-400" : "text-stone-600"
           }`}>
-            {currentSeats}/{maxSeats}
+            {seatsKnown ? `${currentSeats}/${maxSeats}` : "? seats"}
           </span>
-          <div className="flex items-center gap-0.5" title={`${currentSeats} of ${maxSeats} seats filled`}>
-            {Array.from({ length: Math.min(maxSeats, 6) }).map((_, i) => (
+          <div className="flex items-center gap-0.5" title={seatsKnown ? `${currentSeats} of ${maxSeats} seats filled` : "Seat count unavailable"}>
+            {seatsKnown && Array.from({ length: Math.min(maxSeats as number, 6) }).map((_, i) => (
               <span
                 key={i}
                 className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                  i < currentSeats
+                  i < (currentSeats as number)
                     ? isDark ? "bg-[#FFC554]" : "bg-[#881337]"
                     : isDark ? "bg-white/20" : "bg-black/15"
                 }`}
@@ -284,6 +297,8 @@ export default function HomeView() {
     emergencyContacts,
     setShowEmergencyContactModal,
     session,
+    profileLoadFailed,
+    fetchProfile,
   } = useLoop();
   const { border, cardBg, mutedText, isDark, isPaper } = theme;
 
@@ -300,26 +315,31 @@ export default function HomeView() {
   const [filters, setFilters] = useState<LoopFeedFilters>(EMPTY_LOOP_FILTERS);
   const filtersActive = hasActiveLoopFilters(filters);
   // Server-side search results (live rides you can see, not just the
-  // loaded page), tagged with the query they answer and a status so the
-  // UI never claims completeness on error/truncation.
+  // loaded page), tagged with the query+filters they answer and a status
+  // so the UI never claims completeness on error/truncation. Filters run
+  // server-side too: filtering only the loaded page made a filtered view
+  // falsely read empty (FRESH4 major 9).
   const [serverSearch, setServerSearch] = useState<{
     query: string;
     results: Loop[];
     status: SearchLoopsStatus;
   }>({ query: "", results: [], status: "ok" });
   const trimmedQuery = searchQuery.trim();
+  const serverSearchKey = `${trimmedQuery}|${filters.vehicle ?? ""}|${filters.femaleOnly ? "f" : ""}|${filters.date ?? ""}`;
+  const serverSearchWanted = trimmedQuery.length >= 2 || filtersActive;
   const isServerSearchCurrent =
-    trimmedQuery.length >= 2 && serverSearch.query === trimmedQuery;
+    serverSearchWanted && serverSearch.query === serverSearchKey;
   const serverSearchResults = isServerSearchCurrent ? serverSearch.results : [];
   const searchStatus: SearchLoopsStatus | null = isServerSearchCurrent
     ? serverSearch.status
     : null;
   const isSearching =
-    trimmedQuery.length >= 2 && Boolean(searchLoops) && serverSearch.query !== trimmedQuery;
+    serverSearchWanted && Boolean(searchLoops) && serverSearch.query !== serverSearchKey;
 
   useEffect(() => {
     const q = searchQuery.trim();
-    if (q.length < 2 || !searchLoops) return;
+    if ((q.length < 2 && !filtersActive) || !searchLoops) return;
+    const key = serverSearchKey;
     let cancelled = false;
     // A hung request must not leave the status stuck on "Searching…":
     // after 8s the search for this query is reported as failed (local
@@ -327,19 +347,19 @@ export default function HomeView() {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       timeout = setTimeout(() => {
-        if (!cancelled) setServerSearch({ query: q, results: [], status: "error" });
+        if (!cancelled) setServerSearch({ query: key, results: [], status: "error" });
       }, 8000);
-      searchLoops(q)
+      (filtersActive ? searchLoops(q, filters) : searchLoops(q))
         .then((res) => {
           if (!cancelled) {
             clearTimeout(timeout);
-            setServerSearch({ query: q, results: res.loops, status: res.status });
+            setServerSearch({ query: key, results: res.loops, status: res.status });
           }
         })
         .catch(() => {
           if (!cancelled) {
             clearTimeout(timeout);
-            setServerSearch({ query: q, results: [], status: "error" });
+            setServerSearch({ query: key, results: [], status: "error" });
           }
         });
     }, 300);
@@ -351,7 +371,86 @@ export default function HomeView() {
     // lastLoopsFetchAt: re-run the server search whenever the feed poll
     // lands, so the snapshot cannot drift far from the live feed. Results
     // are also filtered for liveness at render below.
-  }, [searchQuery, searchLoops, lastLoopsFetchAt]);
+  }, [searchQuery, filters, filtersActive, serverSearchKey, searchLoops, lastLoopsFetchAt]);
+
+  // Empty-state actions (FRESH4 major 9): create-this-ride prefilled
+  // from the search, and a private route alert ("notify me") seeded
+  // from the query + date filter. Seeded once per query/date so edits
+  // in the little form are not overwritten while typing.
+  const [alertFrom, setAlertFrom] = useState("VIT-AP Campus");
+  const [alertTo, setAlertTo] = useState("");
+  const [alertDate, setAlertDate] = useState("");
+  const [alertBusy, setAlertBusy] = useState(false);
+  const alertSeedRef = React.useRef("");
+  useEffect(() => {
+    const seed = `${trimmedQuery}|${filters.date ?? ""}`;
+    if (alertSeedRef.current === seed) return;
+    alertSeedRef.current = seed;
+    setAlertFrom("VIT-AP Campus");
+    setAlertTo(
+      trimmedQuery
+        ? matchCommonPlace(trimmedQuery)?.label ?? trimmedQuery
+        : ""
+    );
+    setAlertDate(filters.date ?? getLocalTodayStr());
+  }, [trimmedQuery, filters.date]);
+
+  const handleCreateFromSearch = () => {
+    const destination =
+      alertTo.trim() ||
+      (trimmedQuery ? matchCommonPlace(trimmedQuery)?.label ?? trimmedQuery : "");
+    setCreatePrefill({
+      startPoint: alertFrom.trim() || "VIT-AP Campus",
+      destination: destination || undefined,
+      travelDate: filters.date ?? (alertDate || undefined),
+    });
+    handleCreateClick();
+  };
+
+  const handleNotifyMe = async () => {
+    const fromRaw = alertFrom.trim().replace(/\s+/g, " ");
+    const toRaw = alertTo.trim().replace(/\s+/g, " ");
+    if (fromRaw.length < 2 || toRaw.length < 2) {
+      toast.error("Enter both a starting point and a destination for the alert.");
+      return;
+    }
+    const from = matchCommonPlace(fromRaw)?.label ?? fromRaw;
+    const to = matchCommonPlace(toRaw)?.label ?? toRaw;
+    if (normalizeRouteText(from) === normalizeRouteText(to)) {
+      toast.error("Starting point and destination cannot be the same.");
+      return;
+    }
+    if (!alertDate) {
+      toast.error("Pick the date you want to travel.");
+      return;
+    }
+    if (!session?.user?.id || alertBusy) return;
+    setAlertBusy(true);
+    try {
+      const { error } = await supabase.from("route_alerts").insert({
+        user_id: session.user.id,
+        from_location: from,
+        to_location: to,
+        travel_date: alertDate,
+      });
+      if (error) {
+        toast.error(
+          error.code === "23505"
+            ? "You already have an alert for that route and date."
+            : "Couldn't save the alert. Please try again."
+        );
+        return;
+      }
+      haptic.success();
+      toast.success(
+        "Route alert set — we'll send a best-effort push if a matching ride is created or edited to match for that date."
+      );
+    } catch {
+      toast.error("Couldn't save the alert. Please try again.");
+    } finally {
+      setAlertBusy(false);
+    }
+  };
 
   // Stale-data indicator: re-check age on a slow tick so a feed that stops
   // refreshing (offline, realtime down) is labelled instead of shown as live.
@@ -394,12 +493,12 @@ export default function HomeView() {
 
   const handleCreateClick = () => {
     haptic.snap();
-    const isProfileComplete = Boolean(
-      profile.gender && 
-      profile.display_name?.trim() && 
-      profile.reg_no?.trim()
-    );
-    if (!isProfileComplete) {
+    if (profileLoadFailed) {
+      toast.error("Couldn't load your profile. Retrying — try Create again in a moment.");
+      void fetchProfile?.();
+      return;
+    }
+    if (!isProfileCompleteForRide(profile, session?.user?.email)) {
       setPendingAction({ type: "create" });
       setShowGenderSelect(true);
       return;
@@ -419,12 +518,13 @@ export default function HomeView() {
   // beyond the loaded feed page are found too. The local feed is fresher
   // than the search snapshot, so it wins on id clashes, and server rows
   // that are no longer live are dropped at render.
-  const unfilteredFeedLoops = searchQuery.trim()
-    ? mergeSearchResults(
-        localMatches,
-        serverSearchResults.filter((l) => isLoopStillLive(l, nowMs))
-      )
-    : localMatches;
+  const unfilteredFeedLoops =
+    searchQuery.trim() || filtersActive
+      ? mergeSearchResults(
+          localMatches,
+          serverSearchResults.filter((l) => isLoopStillLive(l, nowMs))
+        )
+      : localMatches;
   // Filters apply to the union (local + server results) so a filtered
   // view never shows rides the filter excludes, wherever they came from.
   const feedLoops = applyLoopFilters(unfilteredFeedLoops, filters);
@@ -432,9 +532,9 @@ export default function HomeView() {
   const isColdLoading = neverFetched && !loopsFetchFailed;
   const searchActive = Boolean(searchQuery.trim());
 
-  const searchStatusLine = searchActive ? (
+  const searchStatusLine = searchActive || filtersActive ? (
     <p role="status" data-testid="search-status" className={`text-[11px] font-semibold ${mutedText} px-1`}>
-      {trimmedQuery.length < 2
+      {searchActive && trimmedQuery.length < 2 && !filtersActive
         ? "Type at least 2 characters to search live rides you can see."
         : isSearching
         ? "Searching live rides you can see…"
@@ -660,7 +760,8 @@ export default function HomeView() {
           <p className="text-xs font-black uppercase tracking-wide">Add an emergency contact</p>
           <p className="text-[11px] font-medium leading-relaxed mt-0.5">
             SOS can only message someone you&apos;ve saved. Add a contact now,
-            before you need it — it stays on this device.
+            before you need it. Contacts are saved to your Loop account
+            (only you can see them) and cached on this device.
           </p>
           <button
             type="button"
@@ -700,7 +801,9 @@ export default function HomeView() {
   );
 
   const loadMoreButton =
-    hasMoreLoops && !searchActive ? (
+    // Server search covers query+filters across all pages; Load More is
+    // only the fallback when that search failed.
+    hasMoreLoops && !searchActive && (!filtersActive || searchStatus === "error") ? (
       <button
         type="button"
         data-testid="load-more-loops-btn"
@@ -748,7 +851,7 @@ export default function HomeView() {
         </div>
         <div>
           <p className="text-sm font-bold tracking-tight">
-            {searchActive && searchStatus === "error" ? "Search failed" : "No loops found"}
+            {searchStatus === "error" ? "Search failed" : "No loops found"}
           </p>
           <p className={`text-xs ${mutedText} mt-1 max-w-[260px]`}>
             {searchActive && searchStatus === "error" ? (
@@ -760,11 +863,76 @@ export default function HomeView() {
                 {filtersActive ? " with the current filters" : ""}.
                 Try another destination, pickup, purpose, or vehicle (cab, auto, bike…). Host names only match rides already loaded.
               </>
+            ) : searchStatus === "error" ? (
+              <>We couldn&apos;t search live rides just now, so this doesn&apos;t mean none match the filters. Rides with no vehicle set don&apos;t appear under a vehicle filter — pull to refresh, load more below, or clear the filters.</>
             ) : (
-              <>No rides among those loaded match the current filters{hasMoreLoops ? " — load more rides below to keep looking" : ""}. Rides with no vehicle set don&apos;t appear under a vehicle filter — clear the filters or try another date.</>
+              <>No live rides you can see match the current filters. Rides with no vehicle set don&apos;t appear under a vehicle filter — clear the filters, try another date, or start the ride below.</>
             )}
           </p>
         </div>
+
+        {/* No-ride dead end fixed: create this ride (prefilled) or get
+            a private route alert for it, seeded from the search. */}
+        {searchStatus !== "error" && (
+          <div className="w-full max-w-[320px] space-y-2 text-left" data-testid="empty-search-actions">
+            <div className="flex gap-2">
+              <input
+                aria-label="Alert starting point"
+                value={alertFrom}
+                onChange={(e) => setAlertFrom(e.target.value)}
+                placeholder="From"
+                maxLength={80}
+                className={`flex-1 min-w-0 min-h-[44px] px-3 rounded-xl text-xs font-bold outline-none ${cardBg} border ${border}`}
+              />
+              <input
+                aria-label="Alert destination"
+                value={alertTo}
+                onChange={(e) => setAlertTo(e.target.value)}
+                placeholder="To"
+                maxLength={80}
+                className={`flex-1 min-w-0 min-h-[44px] px-3 rounded-xl text-xs font-bold outline-none ${cardBg} border ${border}`}
+              />
+            </div>
+            <input
+              type="date"
+              aria-label="Alert travel date"
+              value={alertDate}
+              min={getLocalTodayStr()}
+              onChange={(e) => setAlertDate(e.target.value)}
+              className={`w-full min-h-[44px] px-3 rounded-xl text-xs font-bold outline-none ${cardBg} border ${border} ${isDark ? "[color-scheme:dark]" : ""}`}
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                data-testid="create-from-search-btn"
+                onClick={handleCreateFromSearch}
+                className={`flex-1 min-h-[44px] px-3 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer ${
+                  isPaper
+                    ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
+                    : isDark
+                      ? "bg-[#FFC554] text-black"
+                      : "bg-[#881337] text-white"
+                }`}
+              >
+                Create this ride
+              </button>
+              <button
+                type="button"
+                data-testid="notify-me-from-search-btn"
+                onClick={() => void handleNotifyMe()}
+                disabled={alertBusy}
+                className={`flex-1 min-h-[44px] px-3 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 transition-transform cursor-pointer disabled:opacity-50 ${cardBg} border ${border}`}
+              >
+                {alertBusy ? "Saving…" : "Notify me"}
+              </button>
+            </div>
+            <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
+              Notify me saves a private route alert for that date — a
+              best-effort push if a matching ride is created. Only you see it.
+            </p>
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           {searchActive && (
             <button

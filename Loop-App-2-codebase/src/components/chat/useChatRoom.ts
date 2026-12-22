@@ -740,7 +740,7 @@ export function useChatRoom({
     // recipients on the feed to hunt for the ride themselves).
     const text = `Join my ride on LOOP!\n${selectedLoop.start_point} -> ${selectedLoop.destination}\nDeparture: ${timeDisplay}`;
     const result = await shareRideInvite({ rideId: selectedLoop.id, text });
-    if (result === "copied") toast.success("Ride link copied — signed-in eligible students who open it land on this ride.");
+    if (result === "copied") toast.success("Ride link copied — signed-in eligible Loop members who open it land on this ride.");
     else if (result === "failed") toast.error("Couldn't copy the ride link. Please try again.");
   };
 

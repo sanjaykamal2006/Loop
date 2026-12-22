@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Bell, X } from "lucide-react";
 import { useLoop } from "@/lib/LoopContext";
 import {
@@ -14,6 +14,10 @@ import {
   type TrustWarning,
   type UserNotification,
 } from "@/lib/trust";
+import { formatOfferCountdown, offerSecondsLeft } from "@/lib/waitlist";
+
+/** How often the banner re-checks for time-sensitive offers. */
+export const TRUST_BANNER_POLL_MS = 30_000;
 
 const NOTIFICATION_COPY: Record<string, string> = {
   warning: "Loop issued you a warning. 3 warning points trigger a warning; repeated warnings may lead to a ban by the owner.",
@@ -35,7 +39,11 @@ export default function TrustBanner() {
   const [status, setStatus] = useState<TrustStatus | null>(null);
   const [warnings, setWarnings] = useState<TrustWarning[]>([]);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
-  const [dismissed, setDismissed] = useState(false);
+  // Dismissal is keyed to the exact set dismissed: a new offer/warning
+  // arriving afterwards must reappear, not stay hidden behind an old tap.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null);
 
   const load = useCallback(async () => {
     const [s, w, n] = await Promise.all([
@@ -45,15 +53,60 @@ export default function TrustBanner() {
     ]);
     setStatus(s);
     setWarnings(w.filter((x) => !x.acknowledged_at));
-    setNotifications(n.filter((x) => !x.read_at));
-    void dispatchNotificationPushes(session?.access_token);
+    const unread = n.filter((x) => !x.read_at);
+    setNotifications(unread);
+    // Kick the push outbox on first load and whenever a notification we
+    // have not seen appears — not on every poll (dispatch is rate-limited).
+    const seen = seenNotificationIdsRef.current;
+    const hasNew = seen === null || unread.some((x) => !seen.has(x.id));
+    seenNotificationIdsRef.current = new Set(unread.map((x) => x.id));
+    if (hasNew) void dispatchNotificationPushes(session?.access_token);
   }, [session?.access_token]);
 
+  // Poll + refetch on return to the tab: a 15-minute waitlist offer must
+  // surface in-app even if the student never leaves Home (previously the
+  // banner loaded once and offers expired unseen — FRESH4 major 3).
   useEffect(() => {
     void load();
+    const poll = setInterval(() => void load(), TRUST_BANNER_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, [load]);
 
-  if (dismissed) return null;
+  const liveOffer = notifications.find(
+    (n) =>
+      n.kind === "waitlist_offer" &&
+      offerSecondsLeft(
+        typeof n.payload?.offer_expires_at === "string"
+          ? n.payload.offer_expires_at
+          : null,
+        nowMs
+      ) > 0
+  );
+
+  // 1s tick only while a live offer countdown is on screen.
+  const liveOfferId = liveOffer?.id;
+  useEffect(() => {
+    if (!liveOfferId) return;
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [liveOfferId]);
+
+  const contentKey = [
+    ...warnings.map((w) => w.id),
+    ...notifications.map((n) => n.id),
+    status?.sanctioned ? "sanctioned" : "",
+    status && status.active_points > 0 ? `points-${status.active_points}` : "",
+  ].join("|");
+  if (dismissedKey !== null && dismissedKey === contentKey) return null;
   const hasContent =
     status?.sanctioned ||
     warnings.length > 0 ||
@@ -62,7 +115,7 @@ export default function TrustBanner() {
   if (!hasContent) return null;
 
   const dismissAll = async () => {
-    setDismissed(true);
+    setDismissedKey(contentKey);
     await Promise.all([
       ...warnings.map((w) => acknowledgeWarning(w.id)),
       markNotificationsRead(notifications.map((n) => n.id)),
@@ -149,8 +202,23 @@ export default function TrustBanner() {
             onClick={() => openNotificationRide(n)}
             className="block w-full text-left text-xs font-semibold leading-relaxed underline-offset-2 hover:underline cursor-pointer"
           >
-            {NOTIFICATION_COPY[n.kind] || "You have a new Loop update."}
-            {n.loop_id ? " Tap to open." : ""}
+            {n.kind === "waitlist_offer" &&
+            typeof n.payload?.offer_expires_at === "string" &&
+            offerSecondsLeft(n.payload.offer_expires_at, nowMs) > 0 ? (
+              <>
+                A seat opened on a ride you&apos;re waiting for — held for you
+                for{" "}
+                <span data-testid="waitlist-offer-countdown" className="font-black tabular-nums">
+                  {formatOfferCountdown(n.payload.offer_expires_at, nowMs)}
+                </span>{" "}
+                more. Tap to open the ride and claim it.
+              </>
+            ) : (
+              <>
+                {NOTIFICATION_COPY[n.kind] || "You have a new Loop update."}
+                {n.loop_id ? " Tap to open." : ""}
+              </>
+            )}
           </button>
         ))}
       <p className={`text-[10px] font-medium ${mutedText}`}>

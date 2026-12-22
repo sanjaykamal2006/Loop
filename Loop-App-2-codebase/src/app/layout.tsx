@@ -17,7 +17,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://loop-app.runs-on.de
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "LOOP - Purpose-Based Ride Coordination",
-  description: "Rides go better in Loop. Mobile-first real-time ride sharing and coordination.",
+  description: "Rides go better in Loop. Mobile-first ride sharing and coordination.",
   manifest: "/manifest.webmanifest",
   alternates: {
     canonical: "/",
@@ -28,13 +28,13 @@ export const metadata: Metadata = {
     url: "/",
     title: "LOOP - Purpose-Based Ride Coordination",
     description:
-      "Rides go better in Loop. Mobile-first real-time ride sharing and coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
+      "Rides go better in Loop. Mobile-first ride sharing and coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
     images: [
       {
         url: "/feature-graphic.png",
         width: 1024,
         height: 500,
-        alt: "LOOP — Rides go better in Loop. Real-time ride coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
+        alt: "LOOP — Rides go better in Loop. Ride coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
       },
     ],
   },
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "LOOP - Purpose-Based Ride Coordination",
     description:
-      "Rides go better in Loop. Mobile-first real-time ride sharing and coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
+      "Rides go better in Loop. Mobile-first ride sharing and coordination for VIT-AP institutional-email account holders (students and faculty) plus approved whitelist addresses.",
     images: ["/feature-graphic.png"],
   },
   icons: {

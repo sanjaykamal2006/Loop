@@ -199,6 +199,55 @@ describe("useAuthSession", () => {
     expect(reload).toHaveBeenCalled();
   });
 
+  it("blank-phone save keeps the stored number; explicit null removes it", async () => {
+    const { result } = renderHook(() => useAuthSession({ session }));
+    await act(async () => {
+      await result.current.fetchProfile();
+    });
+    expect(result.current.profile.phone_number).toBe("9876543210");
+    queries = [];
+
+    await act(async () => {
+      await result.current.updateProfile({ display_name: "Server User", phone_number: "" });
+    });
+    // No profile_contacts delete, and the local number survives.
+    const contactDeletes = queries
+      .filter((entry) => entry.table === "profile_contacts")
+      .flatMap((entry) => entry.q.delete.mock.calls);
+    expect(contactDeletes).toEqual([]);
+    expect(result.current.profile.phone_number).toBe("9876543210");
+
+    queries = [];
+    await act(async () => {
+      await result.current.updateProfile({ phone_number: null });
+    });
+    const explicitDeletes = queries
+      .filter((entry) => entry.table === "profile_contacts")
+      .flatMap((entry) => entry.q.delete.mock.calls);
+    expect(explicitDeletes.length).toBe(1);
+    expect(result.current.profile.phone_number).toBeNull();
+  });
+
+  it("profile fetch failure flags profileLoadFailed after one retry", async () => {
+    vi.useFakeTimers();
+    try {
+      profileResponse = { data: null, error: { code: "500", message: "boom" } };
+      const { result } = renderHook(() => useAuthSession({ session }));
+      await act(async () => {
+        const pending = result.current.fetchProfile();
+        await vi.advanceTimersByTimeAsync(700);
+        await pending;
+      });
+      expect(result.current.profileLoadFailed).toBe(true);
+      expect(result.current.isProfileLoaded).toBe(true);
+      // Retried once: two profile selects.
+      const profileSelects = queries.filter((entry) => entry.table === "profiles");
+      expect(profileSelects.length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the status-bar theme-color in sync", () => {
     localStorage.setItem(
       "loop_profile_user-1",

@@ -43,6 +43,7 @@ export default function UserProfileModal({
   onClose,
   loopId,
   departureTime,
+  rideStatus,
 }: {
   user: UserProfileData | null;
   isOpen: boolean;
@@ -51,6 +52,8 @@ export default function UserProfileModal({
   loopId?: string | null;
   /** That ride's departure, for report eligibility copy. */
   departureTime?: string | null;
+  /** That ride's status, for report eligibility copy. */
+  rideStatus?: string | null;
 }) {
   const { theme, session, profile } = useLoop();
   const { isDark, mutedText, accentText, modalBackdrop } = theme;
@@ -269,6 +272,7 @@ export default function UserProfileModal({
             targetName={user.display_name}
             loopId={loopId}
             departureTime={departureTime}
+            rideStatus={rideStatus}
             isDark={isDark}
             mutedText={mutedText}
           />

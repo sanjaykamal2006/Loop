@@ -46,7 +46,7 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>
     );
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
-    expect(screen.getByText(/rides and coordinates are safe/)).toBeInTheDocument();
+    expect(screen.getByText(/hit an unexpected display issue/)).toBeInTheDocument();
 
     // Hand the boundary a non-throwing subtree first; the persistent error
     // state keeps the crash card on screen...

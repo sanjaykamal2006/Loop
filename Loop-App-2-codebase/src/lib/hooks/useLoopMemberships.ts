@@ -9,6 +9,8 @@ import type { Session } from "@supabase/supabase-js";
 import type { Loop, Profile, View } from "@/lib/types";
 import { mapJoinLoopError, REMOVED_FROM_RIDE_MESSAGE } from "@/lib/rideState";
 import { markNotificationPromptPending } from "@/lib/reminders";
+import { dispatchNotificationPushes } from "@/lib/trust";
+import { isProfileCompleteForRide } from "@/lib/profileCompleteness";
 
 interface UseLoopMembershipsOptions {
   session: Session;
@@ -129,7 +131,14 @@ export function useLoopMemberships({
       const currentName = profileOverride?.display_name || profile.display_name;
       const currentReg = profileOverride?.reg_no || profile.reg_no;
 
-      if (!currentGender || !currentName || !currentReg) {
+      // Faculty/allowlisted accounts have no reg-no and are not forced
+      // through gender either (profileCompleteness); students still are.
+      if (
+        !isProfileCompleteForRide(
+          { display_name: currentName || "", gender: currentGender, reg_no: currentReg },
+          session.user.email
+        )
+      ) {
         setPendingAction({ type: "join", data: loop });
         setShowGenderSelect(true);
         return;
@@ -229,7 +238,7 @@ export function useLoopMemberships({
         setIsJoining(false);
       }
     },
-    [profile, session.user.id, session.access_token, isJoining, fetchLoops, fetchUserMemberships, setSelectedLoop, setView, setChatSource, setPendingAction, setShowGenderSelect]
+    [profile, session.user.id, session.user.email, session.access_token, isJoining, fetchLoops, fetchUserMemberships, setSelectedLoop, setView, setChatSource, setPendingAction, setShowGenderSelect]
   );
 
   const deleteLoop = useCallback(
@@ -293,6 +302,11 @@ export function useLoopMemberships({
           });
         }
 
+        // Cancelling expires the waitlist in the DB trigger; dispatch
+        // any pending notification pushes now instead of waiting for an
+        // unrelated event (FRESH4 major 3).
+        void dispatchNotificationPushes(session.access_token);
+
         setActiveLoops((prev) => prev.filter((l) => l.id !== loopId));
         setUserLoops((prev) => prev.filter((id) => id !== loopId));
         setSelectedLoop(null);
@@ -332,13 +346,20 @@ export function useLoopMemberships({
         } catch (err) { logger.error("src/lib/hooks/useLoopMemberships.ts: swallowed non-fatal error", err); }
         return next;
       });
+      // Leaving may promote the first waitlisted student: the DB trigger
+      // creates their 15-minute offer + in-app notification, but the push
+      // only goes out when the outbox dispatch is kicked. Kick it now —
+      // previously the offer could expire before any unrelated dispatch
+      // (FRESH4 major 3). Best-effort; never blocks leaving.
+      void dispatchNotificationPushes(session.access_token);
+
       setView("home");
       haptic.warning();
       toast.success("Left loop");
       fetchLoops(true);
       fetchUserMemberships(true);
     },
-    [session.user.id, setView, fetchLoops, fetchUserMemberships]
+    [session.user.id, session.access_token, setView, fetchLoops, fetchUserMemberships]
   );
 
   return {

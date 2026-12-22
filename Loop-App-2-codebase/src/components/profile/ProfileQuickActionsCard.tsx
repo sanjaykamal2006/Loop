@@ -107,7 +107,7 @@ export default function ProfileQuickActionsCard({
               Expected Fares
             </span>
             <span className={`text-[11px] font-medium ${isDark ? "text-zinc-400" : "text-zinc-600"}`}>
-              What students usually pay for campus routes
+              What Loop members usually pay for campus routes
             </span>
           </span>
         </div>

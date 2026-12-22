@@ -140,7 +140,7 @@ export default function BuyCoffeeModal({
               <h2 className={`text-xs font-black uppercase tracking-wider ${isDark ? "text-white" : "text-zinc-900"}`}>
                 Support LOOP
               </h2>
-              <p className={`text-[10px] font-medium ${mutedText}`}>Keep servers fast & free for students</p>
+              <p className={`text-[10px] font-medium ${mutedText}`}>A voluntary tip to Loop&apos;s creator — not a payment for rides or features</p>
             </div>
           </div>
           <button
@@ -359,6 +359,13 @@ export default function BuyCoffeeModal({
             </div>
           </div>
         )}
+
+        <p className={`text-[10px] font-medium leading-relaxed pt-3 ${mutedText}`}>
+          Tips go to the creator personally over UPI, outside Loop. Loop
+          does not process, record, or take a cut of them, they are not
+          earmarked for server costs, and they unlock nothing — Loop is
+          fully usable without tipping.
+        </p>
 
         {/* Discreet UPI ID Copy Pill Footer */}
         <div className="pt-3.5 mt-1 border-t border-white/10 shrink-0">

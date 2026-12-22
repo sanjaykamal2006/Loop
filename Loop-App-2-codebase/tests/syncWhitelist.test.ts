@@ -18,10 +18,17 @@ interface MockUser {
   banned_until?: string | null;
 }
 
+interface MockSanction {
+  user_id: string;
+  expires_at: string | null;
+  lifted_at: string | null;
+}
+
 function mockClient({
   revoked = [{ email: "revoked@example.com" }],
   allowed = [{ email: "ops-admin@example.com" }, { email: "founder@example.com" }],
   users = [] as MockUser[],
+  sanctions = [] as MockSanction[],
   upsertError = null as { message: string } | null,
 } = {}) {
   const upsertSpy = vi.fn(() => Promise.resolve({ error: upsertError }));
@@ -35,12 +42,18 @@ function mockClient({
     is: vi.fn(() => Promise.resolve({ data: [], error: null })),
     then: (resolve: any) => resolve({ data: allowed, error: null }),
   };
+  const sanctionsChain: any = {
+    eq: vi.fn(() => sanctionsChain),
+    then: (resolve: any) => resolve({ data: sanctions, error: null }),
+  };
   const updateUserById = vi.fn(() => Promise.resolve({ error: null }));
   const client = {
-    from: vi.fn(() => ({
+    from: vi.fn((table: string) => ({
       upsert: upsertSpy,
       delete: vi.fn(() => deleteChain),
-      select: vi.fn(() => selectChain),
+      select: vi.fn(() =>
+        table === "user_sanctions" ? sanctionsChain : selectChain
+      ),
     })),
     auth: {
       admin: {
@@ -126,6 +139,74 @@ describe("syncWhitelistToDatabase", () => {
     expect(touched).not.toContain("u-allowed");
   });
 
+  it("unbans institutional users whose sanction expired or was lifted (FRESH4 major 8)", async () => {
+    const future = new Date(Date.now() + 86400000).toISOString();
+    const past = new Date(Date.now() - 86400000).toISOString();
+    const { updateUserById } = mockClient({
+      users: [
+        // Timed sanction expired, Auth ban still ~100 years: must lift.
+        { id: "u-expired", email: "kid@vitapstudent.ac.in", banned_until: future },
+        // Sanction lifted by admin, Auth unban failed earlier: lift.
+        { id: "u-lifted", email: "prof@vitap.ac.in", banned_until: future },
+        // Still actively sanctioned: never unban.
+        { id: "u-active", email: "bad@vitapstudent.ac.in", banned_until: future },
+        // Banned with no sanction history (manual dashboard ban): untouched.
+        { id: "u-manual", email: "manual@vitapstudent.ac.in", banned_until: future },
+      ],
+      sanctions: [
+        { user_id: "u-expired", expires_at: past, lifted_at: null },
+        { user_id: "u-lifted", expires_at: null, lifted_at: past },
+        { user_id: "u-active", expires_at: future, lifted_at: null },
+      ],
+    });
+    const result = await syncWhitelistToDatabase();
+    expect(result.success).toBe(true);
+    expect(result.unbannedEmails).toEqual([
+      "kid@vitapstudent.ac.in",
+      "prof@vitap.ac.in",
+    ]);
+    expect(updateUserById).toHaveBeenCalledWith("u-expired", {
+      ban_duration: "none",
+    });
+    const touched = updateUserById.mock.calls.map((c: any[]) => c[0]);
+    expect(touched).not.toContain("u-active");
+    expect(touched).not.toContain("u-manual");
+  });
+
+  it("bans actively sanctioned users only until sanction expiry, shortening over-long bans", async () => {
+    const inTwoDays = new Date(Date.now() + 2 * 86400000).toISOString();
+    const farFuture = new Date(Date.now() + 3650 * 86400000).toISOString();
+    const { updateUserById } = mockClient({
+      users: [
+        { id: "u-timed", email: "timed@vitapstudent.ac.in" },
+        { id: "u-overlong", email: "over@vitapstudent.ac.in", banned_until: farFuture },
+        { id: "u-permanent", email: "perm@vitapstudent.ac.in" },
+      ],
+      sanctions: [
+        { user_id: "u-timed", expires_at: inTwoDays, lifted_at: null },
+        { user_id: "u-overlong", expires_at: inTwoDays, lifted_at: null },
+        { user_id: "u-permanent", expires_at: null, lifted_at: null },
+      ],
+    });
+    const result = await syncWhitelistToDatabase();
+    expect(result.success).toBe(true);
+    expect(result.bannedEmails).toEqual([
+      "timed@vitapstudent.ac.in",
+      "over@vitapstudent.ac.in",
+      "perm@vitapstudent.ac.in",
+    ]);
+    // ~48h, not the blanket 876000h.
+    expect(updateUserById).toHaveBeenCalledWith("u-timed", {
+      ban_duration: "48h",
+    });
+    expect(updateUserById).toHaveBeenCalledWith("u-overlong", {
+      ban_duration: "48h",
+    });
+    expect(updateUserById).toHaveBeenCalledWith("u-permanent", {
+      ban_duration: "876000h",
+    });
+  });
+
   it("handles database upsert errors gracefully", async () => {
     mockClient({ upsertError: { message: "Database connection refused" } });
     const result = await syncWhitelistToDatabase();
@@ -173,12 +254,18 @@ describe("syncWhitelistToDatabase with an empty env list", () => {
       then: (resolve: any) =>
         resolve({ data: [{ email: "founder@example.com" }], error: null }),
     };
+    const sanctionsChain: any = {
+      eq: vi.fn(() => sanctionsChain),
+      then: (resolve: any) => resolve({ data: [], error: null }),
+    };
     const updateUserById = vi.fn(() => Promise.resolve({ error: null }));
     vi.mocked(create).mockReturnValueOnce({
-      from: vi.fn(() => ({
+      from: vi.fn((table: string) => ({
         upsert: vi.fn(() => Promise.resolve({ error: null })),
         delete: vi.fn(() => deleteChain),
-        select: vi.fn(() => selectChain),
+        select: vi.fn(() =>
+          table === "user_sanctions" ? sanctionsChain : selectChain
+        ),
       })),
       auth: {
         admin: {

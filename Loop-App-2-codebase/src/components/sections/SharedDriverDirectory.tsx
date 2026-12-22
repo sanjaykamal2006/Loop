@@ -18,11 +18,11 @@ import {
 } from "@/lib/sharedDrivers";
 
 /**
- * Shared driver directory: drivers students have added for everyone to see.
+ * Shared driver directory: drivers Loop members have added for everyone to see.
  * Name, vehicle and phone number — the number is shown to signed-in
- * students so they can call the driver (the private "My Drivers" list
- * stays owner-only). Ratings are student votes, hidden until enough
- * students have voted.
+ * Loop members so they can call the driver (the private "My Drivers" list
+ * stays owner-only). Ratings are member votes, hidden until enough
+ * members have voted.
  * DB contract: see src/lib/sharedDrivers.ts.
  */
 export default function SharedDriverDirectory() {
@@ -221,7 +221,7 @@ export default function SharedDriverDirectory() {
     setDeleteBusy(false);
     if (error || !data || data.length === 0) {
       toast.error(
-        "Couldn't delete this entry. Only the student who added it can remove it."
+        "Couldn't delete this entry. Only the Loop member who added it can remove it."
       );
       void fetchDrivers({ silent: true });
       return;
@@ -248,8 +248,9 @@ export default function SharedDriverDirectory() {
         <p className="text-xs font-bold leading-snug">
           {SHARED_DRIVER_SELF_REPORTED_LABEL}.{" "}
           <span className={mutedText}>
-            Students add these drivers and vote on them. Loop has not checked
-            who they are — use your own judgement.
+            Loop members (students, faculty and approved whitelist accounts) add these drivers and vote on them. Loop has not checked
+            who they are — use your own judgement. A rating only appears after 5 votes from accounts at least 7 days old, and
+            deleting a listing does not erase its votes or reports if the same number is added again.
           </span>
         </p>
       </div>
@@ -324,8 +325,8 @@ export default function SharedDriverDirectory() {
               No shared drivers yet
             </p>
             <p className={`text-xs font-medium ${mutedText} max-w-[240px]`}>
-              Be the first to add a driver other students can find. Name,
-              vehicle and phone number — signed-in students will see the
+              Be the first to add a driver other Loop members can find. Name,
+              vehicle and phone number — signed-in Loop members will see the
               number and can call the driver.
             </p>
           </div>
@@ -481,7 +482,7 @@ export default function SharedDriverDirectory() {
               <p className="text-xs font-bold leading-snug">
                 Everyone on Loop will see this name, vehicle and phone
                 number. {SHARED_DRIVER_SELF_REPORTED_LABEL}. Only add
-                drivers who agreed to share their number with students.
+                drivers who agreed to share their number with signed-in Loop members (students, faculty and approved whitelist accounts).
               </p>
             </div>
 
@@ -550,7 +551,7 @@ export default function SharedDriverDirectory() {
                   />
                 </div>
                 <p className={`text-[10px] font-bold ${mutedText}`}>
-                  Required — students use this number to call the driver, and it stops the same driver being listed twice.
+                  Required — signed-in Loop members use this number to call the driver, and it stops the same driver being listed twice.
                 </p>
               </div>
             </div>
@@ -578,7 +579,7 @@ export default function SharedDriverDirectory() {
             <h2 className="text-lg font-black uppercase tracking-tight">Delete Shared Driver?</h2>
             <p className={`text-xs font-bold leading-snug ${mutedText}`}>
               Remove {deleting.driver_name} from the shared directory? The
-              listing, its phone number and all student votes on it are
+              listing, its phone number and all member votes on it are
               deleted for everyone. This cannot be undone — you would have
               to add the driver again, and a re-added listing starts
               fresh: past reports and votes do not carry over. Reports

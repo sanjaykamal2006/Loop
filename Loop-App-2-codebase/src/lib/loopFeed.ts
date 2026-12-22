@@ -1,6 +1,7 @@
 import type { Loop } from "@/lib/types";
 import { formatLocation } from "@/lib/locationFormatter";
 import { COMMON_PLACES, normalizePlaceText, placeMatchesQuery } from "@/lib/places";
+import { routeLegMatches } from "@/lib/reminders";
 
 /** Home-feed page size. The feed previously hard-truncated at 30 rides. */
 export const LOOP_FEED_PAGE_SIZE = 30;
@@ -337,4 +338,80 @@ export function loopMatchesFilters(loop: Loop, filters: LoopFeedFilters): boolea
 export function applyLoopFilters(loops: Loop[], filters: LoopFeedFilters): Loop[] {
   if (!hasActiveLoopFilters(filters)) return loops;
   return loops.filter((l) => loopMatchesFilters(l, filters));
+}
+
+/**
+ * Stored vehicle_type spellings for a canonical kind, for server-side
+ * filtering: the feed filters must run in the query, not only over the
+ * loaded page, or a filtered view falsely reads empty while matching
+ * rides sit on later pages (FRESH4 major 9).
+ */
+export const VEHICLE_TYPE_VARIANTS: Record<
+  NonNullable<LoopFeedFilters["vehicle"]>,
+  readonly string[]
+> = {
+  car: ["car", "cab", "taxi"],
+  auto: ["auto", "autorickshaw", "rickshaw", "share_auto", "share auto"],
+  bike: ["bike", "motorcycle", "motorbike"],
+  scooter: ["scooter", "scooty", "activa"],
+};
+
+/**
+ * [start, end) ISO bounds for a local calendar date (YYYY-MM-DD), for
+ * server-side departure filtering in the viewer's timezone. Null when
+ * the date string is not a real calendar date.
+ */
+export function departureDateBounds(
+  dateStr: string | null | undefined
+): { startIso: string; endIso: string } | null {
+  if (!dateStr) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!m) return null;
+  const start = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (
+    start.getFullYear() !== Number(m[1]) ||
+    start.getMonth() !== Number(m[2]) - 1 ||
+    start.getDate() !== Number(m[3])
+  ) {
+    return null;
+  }
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return { startIso: start.toISOString(), endIso: end.toISOString() };
+}
+
+/** How close a departure must be to count as "the same ride" (±2h). */
+export const SIMILAR_RIDE_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Existing live rides that already cover the route/time being created,
+ * so demand does not fragment into duplicates (FRESH4 major 9). Same
+ * route legs (common-place aliases understood, via routeLegMatches) and
+ * departure within ±2 hours; the creator's own rides never warn.
+ */
+export function findSimilarRides(
+  loops: Loop[],
+  candidate: {
+    startPoint: string;
+    destination: string;
+    departureMs: number;
+    creatorId?: string | null;
+  },
+  nowMs: number = Date.now()
+): Loop[] {
+  if (!candidate.startPoint.trim() || !candidate.destination.trim()) return [];
+  if (!Number.isFinite(candidate.departureMs)) return [];
+  return loops
+    .filter((loop) => {
+      if (candidate.creatorId && loop.creator_id === candidate.creatorId) return false;
+      if (!isLoopStillLive(loop, nowMs)) return false;
+      const dep = new Date(loop.departure_time || "").getTime();
+      if (!Number.isFinite(dep)) return false;
+      if (Math.abs(dep - candidate.departureMs) > SIMILAR_RIDE_WINDOW_MS) return false;
+      return (
+        routeLegMatches(candidate.startPoint, loop.start_point) &&
+        routeLegMatches(candidate.destination, loop.destination)
+      );
+    })
+    .sort(compareLoopsByDeparture);
 }
