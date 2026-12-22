@@ -61,7 +61,7 @@ export function ChatComposer({
           disabled={!canSend}
           className={`w-11 h-11 rounded-[16px] flex items-center justify-center shrink-0 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current ${
             canSend
-              ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"} active:scale-90 cursor-pointer shadow-sm`
+              ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"} active:scale-90 cursor-pointer shadow-sm`
               : `${
                   isDark ? "bg-white/10 text-zinc-500" : "bg-black/5 text-zinc-400"
                 } cursor-not-allowed`

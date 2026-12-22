@@ -107,7 +107,7 @@ export default function GenderModal() {
               ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
               : isDark
               ? "bg-[#FFC554]/10 text-[#FFC554] border-[#FFC554]/20"
-              : "bg-[#881337]/10 text-[#881337] border-[#881337]/25"
+              : "bg-[#FFC554]/10 text-[#8A5A00] border-[#8A5A00]/25"
           }`}>
             <Users size={24} strokeWidth={2.5} />
           </div>
@@ -172,7 +172,7 @@ export default function GenderModal() {
                         ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
                         : isDark
                         ? "bg-[#FFC554] border-[#FFC554] text-black shadow-md"
-                        : "bg-[#881337] border-[#881337] text-white shadow-md"
+                        : "bg-[#FFC554] border-[#8A5A00] text-black shadow-md"
                       : isPaper
                       ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
                       : `${border} ${cardBg} ${mutedText}`
@@ -205,7 +205,7 @@ export default function GenderModal() {
               ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] hover:brightness-105"
               : isDark
               ? "bg-[#FFC554] text-black shadow-[#FFC554]/20"
-              : "bg-[#881337] text-white shadow-[#881337]/20"
+              : "bg-[#FFC554] text-black shadow-[#FFC554]/20"
           } rounded-[20px] font-black uppercase tracking-widest text-xs active:scale-[0.98] transition-transform flex items-center justify-center shadow-lg cursor-pointer ${isSubmitting ? 'opacity-50' : ''}`}
         >
           {isSubmitting ? 'Saving...' : 'Save & Continue'}

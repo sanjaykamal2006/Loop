@@ -134,7 +134,7 @@ export function LoopDateTimePicker({
                   ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                   : isDark
                   ? "bg-[#FFC554] text-black shadow-sm"
-                  : "bg-[#881337] text-white shadow-sm"
+                  : "bg-[#FFC554] text-black shadow-sm"
                 : isPaper
                 ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
                 : isDark
@@ -171,7 +171,7 @@ export function LoopDateTimePicker({
         >
           <Clock
             size={11}
-            className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}
+            className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}
           />{" "}
           Time of Travel
         </label>
@@ -180,13 +180,13 @@ export function LoopDateTimePicker({
           className={`w-full h-11 ${bg} ${
             isPaper
               ? hasTime ? "border-2 border-[#2A2420]" : "border border-[#2A2420]/30"
-              : `border ${hasTime ? (isDark ? "border-[#FFC554]" : "border-[#881337]") : border}`
+              : `border ${hasTime ? (isDark ? "border-[#FFC554]" : "border-[#8A5A00]") : border}`
           } rounded-[18px] px-4 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all relative overflow-hidden`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <Clock
               size={15}
-              className={hasTime ? (isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]") : mutedText}
+              className={hasTime ? (isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]") : mutedText}
             />
             {hasTime ? (
               <div className="flex items-center gap-2">
@@ -203,7 +203,7 @@ export function LoopDateTimePicker({
                       ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]"
                       : isDark
                       ? "bg-[#FFC554]/20 text-[#FFC554] border border-[#FFC554]/40"
-                      : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25"
+                      : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25"
                   }`}
                 >
                   {ampm}
@@ -222,7 +222,7 @@ export function LoopDateTimePicker({
                   ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                   : isDark
                   ? "bg-[#FFC554] text-black shadow-sm"
-                  : "bg-[#881337] text-white shadow-sm"
+                  : "bg-[#FFC554] text-black shadow-sm"
                 : isPaper
                 ? "bg-[#FAF8F5] border border-[#2A2420]/30 text-[#2A2420]"
                 : isDark

@@ -14,12 +14,8 @@ import {
   ROUTE_ALERT_MAX_ADVANCE_DAYS,
   normalizeRouteText,
 } from "@/lib/reminders";
-import {
-  COMMON_PLACES,
-  isCommonPlaceLabel,
-  matchCommonPlace,
-  normalizePlaceText,
-} from "@/lib/places";
+import { isCommonPlaceLabel, matchCommonPlace } from "@/lib/places";
+import CommonPlacePicker from "@/components/ui/CommonPlacePicker";
 
 interface RouteAlert {
   id: string;
@@ -49,7 +45,6 @@ function maxAlertDateStr(): string {
  * stored as the canonical place so matching can use the alias list.
  */
 
-const OTHER_PLACE = "__other__";
 
 /**
  * Common-place picker + free-text field for one alert endpoint, the
@@ -75,38 +70,20 @@ function AlertPlaceField({
   isDark: boolean;
   isPaper: boolean;
 }) {
-  const pickerValue = isCommonPlaceLabel(value)
-    ? COMMON_PLACES.find(
-        (place) => normalizePlaceText(place.label) === normalizePlaceText(value)
-      )?.label ?? OTHER_PLACE
-    : value.trim()
-      ? OTHER_PLACE
-      : "";
   return (
     <div className="space-y-1.5">
-      <select
-        aria-label={`${label} common places`}
-        value={pickerValue}
-        onChange={(e) => {
-          const picked = e.target.value;
-          if (picked === OTHER_PLACE) {
-            if (isCommonPlaceLabel(value)) onChange("");
-          } else if (picked) {
-            onChange(picked);
-          }
+      <CommonPlacePicker
+        label={label}
+        value={value}
+        onPick={onChange}
+        onOther={() => {
+          if (isCommonPlaceLabel(value)) onChange("");
         }}
-        className={`${inputClass} cursor-pointer ${
-          isPaper ? "[&>option]:bg-white" : isDark ? "[&>option]:bg-zinc-900" : "[&>option]:bg-white"
-        }`}
-      >
-        <option value="">Pick a common place…</option>
-        {COMMON_PLACES.map((place) => (
-          <option key={place.id} value={place.label}>
-            {place.label}
-          </option>
-        ))}
-        <option value={OTHER_PLACE}>Other — type your own below</option>
-      </select>
+        isDark={isDark}
+        isPaper={isPaper}
+        fieldClassName={inputClass}
+        placeholder="Pick a common place…"
+      />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -274,7 +251,7 @@ export default function RouteAlertsPanel() {
       >
         <BellRing
           size={16}
-          className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}
+          className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}
         />
         <span className="flex-1 text-xs font-black uppercase tracking-wider">
           Route alerts
@@ -402,7 +379,7 @@ export default function RouteAlertsPanel() {
                           ? "bg-[#FFC554] text-[#2A2420] border-2 border-[#2A2420]"
                           : isDark
                             ? "bg-[#FFC554] text-black"
-                            : "bg-[#881337] text-white"
+                            : "bg-[#FFC554] text-black"
                       }`}
                     >
                       {busy ? "Saving…" : "Notify me"}

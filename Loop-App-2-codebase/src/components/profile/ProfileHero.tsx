@@ -76,7 +76,7 @@ export default function ProfileHero({
 
         <p
           className={`text-xs sm:text-[13px] font-bold tracking-wide ${
-            isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+            isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
           }`}
         >
           {profile.reg_no || "Registration number not set"}
@@ -94,7 +94,7 @@ export default function ProfileHero({
                   ? "text-[#2A2420] bg-[#FFC554] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                   : isDark
                   ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/30"
-                  : "text-[#881337] bg-[#881337]/10 border border-[#881337]/30"
+                  : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/30"
               }`}
             >
               <Edit2 size={12} />

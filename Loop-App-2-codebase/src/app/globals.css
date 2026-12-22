@@ -416,7 +416,7 @@ body.theme-paper,
   color: #1c1917 !important;
 }
 .theme-light .loop-toast .toast-icon-info {
-  color: #881337 !important;
+  color: #8A5A00 !important;
 }
 
 /* Paper Theme Toast - Looseleaf Paper Slip */
@@ -445,6 +445,59 @@ body.theme-paper,
 
 
 
+
+
+/* =========================================================
+   ONE ACCENT, EVERY THEME (UI4 design language)
+   Fill is #FFC554 with black text in dark/light/paper.
+   Accent-as-text: yellow only works on dark surfaces (~1.5:1 on
+   white), so in light/paper any element still carrying the yellow
+   text utility — terms/privacy headings, share-my-number, links —
+   renders in dark amber #8A5A00 (>=5.1:1 on #FFFFFF/#F2EFE9/
+   #FAF8F5/#F8F5EE/#FBF6E9). Same for the paler amber text
+   utilities. Genuinely dark surfaces (auth, /terms, /privacy)
+   opt out with .loop-dark-surface. SOS/destructive red and the
+   green/red route dots are semantic and untouched.
+   ========================================================= */
+html.theme-light .text-\[\#FFC554\],
+html.theme-paper .text-\[\#FFC554\],
+html.theme-light .text-\[\#FFC554\]\/60,
+html.theme-paper .text-\[\#FFC554\]\/60,
+html.theme-light .text-\[\#FFC554\]\/70,
+html.theme-paper .text-\[\#FFC554\]\/70,
+html.theme-light .text-\[\#FFC554\]\/80,
+html.theme-paper .text-\[\#FFC554\]\/80,
+html.theme-light .text-amber-400,
+html.theme-paper .text-amber-400,
+html.theme-light .text-amber-500,
+html.theme-paper .text-amber-500,
+html.theme-light .text-amber-600,
+html.theme-paper .text-amber-600,
+html.theme-light .text-amber-700,
+html.theme-paper .text-amber-700 {
+  color: #8A5A00 !important;
+}
+html.theme-light .hover\:text-\[\#FFC554\]:hover,
+html.theme-paper .hover\:text-\[\#FFC554\]:hover,
+html.theme-light .group:hover .group-hover\:text-\[\#FFC554\],
+html.theme-paper .group:hover .group-hover\:text-\[\#FFC554\] {
+  color: #8A5A00 !important;
+}
+html.theme-light .loop-dark-surface .text-\[\#FFC554\],
+html.theme-paper .loop-dark-surface .text-\[\#FFC554\] {
+  color: #FFC554 !important;
+}
+
+/* Paper size normalization: Kevin Sans reads much larger than the
+   other themes' font at the same px size (big x-height), which made
+   paper text/buttons feel clumsy. font-size-adjust scales the
+   glyphs to the same apparent size while every layout box, padding
+   and button height stays on the shared scale. Paper colours and
+   font family are unchanged. */
+html.theme-paper body,
+html.theme-paper .loop-modal-portal {
+  font-size-adjust: 0.52;
+}
 
 /* =========================================================
    PORTALLED MODALS (ModalPortal)

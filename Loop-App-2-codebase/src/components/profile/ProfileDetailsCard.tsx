@@ -45,7 +45,7 @@ export default function ProfileDetailsCard({
           ? "bg-[#FFC554] text-[#2A2420] font-black border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
           : isDark
           ? "bg-[#FFC554] text-black font-black shadow-xs"
-          : "bg-[#881337] text-white font-black shadow-xs"
+          : "bg-[#FFC554] text-black font-black shadow-xs"
         : isPaper
         ? "text-[#6B6660] hover:text-[#2A2420]"
         : isDark
@@ -106,7 +106,7 @@ export default function ProfileDetailsCard({
               onClick={onAddPhone}
               aria-label="Add phone number"
               className={`shrink-0 min-h-[44px] px-1.5 text-xs font-bold hover:underline cursor-pointer ${
-                isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+                isPaper ? "text-[#2A2420] font-black" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
               }`}
             >
               + Add
@@ -185,7 +185,10 @@ export default function ProfileDetailsCard({
             {isLegacyUnspecified
               ? "Currently: prefer not to say. Pick Male or Female to change it, or leave it as is. "
               : ""}
-            Self-reported, not verified, shown to co-riders only in the last 2 days before a ride.
+            <span className="font-bold">Self-reported</span>
+            <span className="sr-only">
+              , not verified, shown to co-riders only in the last 2 days before a ride
+            </span>
           </p>
         )}
       </div>

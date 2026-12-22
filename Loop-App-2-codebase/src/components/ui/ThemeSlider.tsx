@@ -116,7 +116,7 @@ export default function ThemeSlider({
     inactiveText = "text-[#6B6660] hover:text-[#2A2420]";
   } else if (!isDark) {
     sliderBg = "bg-black/5 border-black/10";
-    thumbBg = "bg-[#881337] text-white shadow-md";
+    thumbBg = "bg-[#FFC554] text-black shadow-md";
     inactiveText = "text-zinc-600 hover:text-zinc-900";
   }
 

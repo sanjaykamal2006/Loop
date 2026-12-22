@@ -30,7 +30,7 @@ const PHRASES: Phrase[] = [
   {
     id: "f2",
     category: "fares",
-    english: "How much to Secretariat / Velagapudi?",
+    english: "How much to Secretariat?",
     phonetic: "Secretariat ki entha?",
     telugu: "సెక్రటేరియట్ కి ఎంత?",
     tip: "Bus hub for cheap APSRTC buses to BZA/GNT"
@@ -64,8 +64,8 @@ const PHRASES: Phrase[] = [
   {
     id: "s1",
     category: "stops",
-    english: "Drop us at the Campus Main Gate.",
-    phonetic: "Main gate daggara drop cheyandi.",
+    english: "Drop us at VIT-AP Campus.",
+    phonetic: "VIT-AP Campus daggara drop cheyandi.",
     telugu: "మెయిన్ గేట్ దగ్గర డ్రాప్ చేయండి."
   },
   {

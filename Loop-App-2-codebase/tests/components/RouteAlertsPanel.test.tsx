@@ -64,20 +64,20 @@ describe("RouteAlertsPanel", () => {
 
   it("offers the common-places picker plus free text for both ends", async () => {
     await expandPanel();
-    const fromPicker = screen.getByLabelText("From common places");
-    const toPicker = screen.getByLabelText("To common places");
-    expect(fromPicker).toBeInTheDocument();
-    expect(toPicker).toBeInTheDocument();
-    // All 17 common places plus the placeholder and Other.
-    expect(fromPicker.querySelectorAll("option")).toHaveLength(19);
-
-    fireEvent.change(fromPicker, { target: { value: "VIT-AP Campus" } });
+    expect(screen.getByLabelText("From common places")).toBeInTheDocument();
+    expect(screen.getByLabelText("To common places")).toBeInTheDocument();
+    // App sheet, not a native select: 10 common places plus Other.
+    expect(document.querySelector("select")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "From common places" }));
+    expect(screen.getAllByRole("option")).toHaveLength(11);
+    fireEvent.click(screen.getByRole("option", { name: "VIT-AP Campus" }));
     expect(screen.getByLabelText("Alert starting point")).toHaveValue(
       "VIT-AP Campus"
     );
-    fireEvent.change(toPicker, {
-      target: { value: "Vijayawada Railway Station" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "To common places" }));
+    fireEvent.click(
+      screen.getByRole("option", { name: "Vijayawada Railway Station" })
+    );
     expect(screen.getByLabelText("Alert destination")).toHaveValue(
       "Vijayawada Railway Station"
     );

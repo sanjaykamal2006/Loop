@@ -284,7 +284,7 @@ export default function ReturnTripModal({
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
               isDark
                 ? "bg-[#FFC554]/15 text-[#FFC554] border border-[#FFC554]/30"
-                : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25"
+                : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25"
             }`}
           >
             <Repeat size={18} strokeWidth={2.4} />
@@ -303,7 +303,7 @@ export default function ReturnTripModal({
           </div>
           <div
             className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center shrink-0 ${
-              isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
+              isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#FFC554]/10 text-[#8A5A00]"
             }`}
           >
             <ArrowRight size={13} strokeWidth={2.5} />
@@ -322,7 +322,7 @@ export default function ReturnTripModal({
             className={`relative w-full h-11 ${cardBg} border ${border} rounded-[16px] px-3.5 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all`}
           >
             <div className="flex items-center gap-2.5">
-              <Calendar size={15} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+              <Calendar size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
               <span className="text-xs font-bold">
                 {returnDate ? formatDDMMYYYY(returnDate) : "Pick Return Date"}
               </span>
@@ -352,7 +352,7 @@ export default function ReturnTripModal({
             className={`relative w-full h-11 ${cardBg} border ${border} rounded-[16px] px-3.5 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all`}
           >
             <div className="flex items-center gap-2.5">
-              <Clock size={15} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+              <Clock size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
               <span className="text-xs font-bold">
                 {returnHour ? `${returnHour}:${returnMinute}` : "Pick Return Time"}
               </span>
@@ -361,7 +361,7 @@ export default function ReturnTripModal({
                   className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
                     isDark
                       ? "bg-[#FFC554]/20 text-[#FFC554] border border-[#FFC554]/40"
-                      : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25"
+                      : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25"
                   }`}
                 >
                   {returnAmpm}
@@ -408,7 +408,7 @@ export default function ReturnTripModal({
             className={`w-full h-12 ${
               isDark
                 ? "bg-[#FFC554] hover:bg-[#FFC554]/90 text-black shadow-[#FFC554]/20"
-                : "bg-[#881337] hover:bg-[#700f2b] text-white shadow-[#881337]/20"
+                : "bg-[#FFC554] hover:bg-[#F5B93F] text-black shadow-[#FFC554]/20"
             } font-black rounded-[20px] text-xs uppercase tracking-wider shadow-lg disabled:opacity-50 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer`}
           >
             <Repeat size={14} strokeWidth={2.5} />

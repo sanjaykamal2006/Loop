@@ -115,7 +115,7 @@ describe('EditLoopModal Component', () => {
     );
 
     expect(screen.getByText(/edit ride details/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/e\.g\., Campus Gate 2/i)).toHaveValue('Campus Main Gate');
+    expect(screen.getByPlaceholderText(/e\.g\., Hostel D/i)).toHaveValue('Campus Main Gate');
     expect(screen.getByPlaceholderText(/e\.g\., Airport, Vijayawada/i)).toHaveValue('Vijayawada Railway Station');
     expect(screen.getByText(/female only ride/i)).toBeInTheDocument();
   });
@@ -131,7 +131,7 @@ describe('EditLoopModal Component', () => {
       />
     );
 
-    const startInput = screen.getByPlaceholderText(/e\.g\., Campus Gate 2/i);
+    const startInput = screen.getByPlaceholderText(/e\.g\., Hostel D/i);
     const destInput = screen.getByPlaceholderText(/e\.g\., Airport, Vijayawada/i);
 
     fireEvent.change(startInput, { target: { value: 'Vijayawada' } });

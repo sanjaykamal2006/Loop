@@ -103,7 +103,7 @@ export const ROUTE_ALERT_MAX_ADVANCE_DAYS = 60;
 /**
  * Normalise a place name for matching: case, accents, punctuation and
  * spacing differences must not matter ("VIT-AP Campus" == "vit ap
- * campus" == "VITAP  Campus!"). Digits are kept ("Gate 2").
+ * campus" == "VITAP  Campus!"). Digits are kept.
  */
 export function normalizeRouteText(value: string | null | undefined): string {
   return (value ?? "")
@@ -123,11 +123,12 @@ function routeTokens(value: string | null | undefined): string[] {
 
 /**
  * Words that describe a kind of place, not which place. A leg made only
- * of these ("station", "bus stand", "main gate") is too vague to match
- * a specific place: "station" must not push for both Vijayawada and
- * Guntur stations, and "airport" (the Gannavaram common place) must not
- * match RGIA Hyderabad Airport. Generic-only text still matches the
- * exact same generic text on the other side.
+ * of these ("station", "bus stand") is too vague to match a specific
+ * place: "station" alone must not push for a named station, and a
+ * free-text airport elsewhere must not match Vijayawada Airport.
+ * Generic-only text still matches the exact same generic text on the
+ * other side — which is also how a saved alert naming a place that is
+ * no longer a common place keeps matching rides with that same text.
  */
 const GENERIC_ROUTE_TOKENS = new Set([
   "station", "railway", "bus", "stand", "airport", "gate", "campus",
@@ -140,18 +141,9 @@ function hasSpecificToken(tokens: string[]): boolean {
   return tokens.some((t) => !GENERIC_ROUTE_TOKENS.has(t));
 }
 
-/**
- * Campus-family places: an alert for the campus generally should hear
- * about rides from its gates, but the two gates are different pickup
- * points and do not match each other.
- */
+/** Two common places match only when they are the same place. */
 function commonPlacesMatch(a: CommonPlace, b: CommonPlace): boolean {
-  if (a.id === b.id) return true;
-  const campusGates = new Set(["vit-ap-main-gate", "campus-gate-2"]);
-  return (
-    (a.id === "vit-ap-campus" && campusGates.has(b.id)) ||
-    (b.id === "vit-ap-campus" && campusGates.has(a.id))
-  );
+  return a.id === b.id;
 }
 
 /**
@@ -197,9 +189,8 @@ function commonPlaceMatchesFreeText(
  * One leg (from or to) matches when:
  *   - both sides name the same common place via label/alias
  *     ("BZA" == "Vijayawada Railway Station", "PNBS" == "Vijayawada
- *     Bus Stand"), with the campus/gates family rule above — and
- *     different common places never match ("Airport" != "RGIA
- *     Hyderabad Airport", "Vijayawada" != its station/bus stand);
+ *     Bus Stand") — and different common places never match
+ *     ("Vijayawada" != its station/bus stand/airport);
  *   - one side is a common place and the other free text names it
  *     with only generic extras (see commonPlaceMatchesFreeText);
  *   - both sides are free text and one's tokens are a subset of the

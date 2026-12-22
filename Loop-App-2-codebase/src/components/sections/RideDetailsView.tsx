@@ -727,14 +727,14 @@ export default function RideDetailsView() {
             ? "bg-[#FFC554] border border-[#2A2420] text-[#2A2420]"
             : isDark
             ? "bg-[#FFC554]/10 text-[#FFC554]"
-            : "bg-[#881337]/10 text-[#881337]"
+            : "bg-[#FFC554]/10 text-[#8A5A00]"
         } flex items-center justify-center shrink-0`}>
           <Clock size={18} strokeWidth={2.5} />
         </div>
         <div>
           <p className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Schedule</p>
           <h3 className={`font-black text-base sm:text-lg ${
-            isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+            isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
           }`}>
             {formatDepartureFull(selectedLoop.departure_time)}
           </h3>

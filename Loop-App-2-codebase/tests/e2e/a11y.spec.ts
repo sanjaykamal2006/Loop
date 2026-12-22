@@ -211,6 +211,17 @@ test.describe('LOOP Accessibility Standards (Axe)', () => {
       await expect(page.getByPlaceholder('Where from?')).toBeVisible({ timeout: 10000 });
       await audit(page, 'create', found);
 
+      // Common-place picker sheet (app-styled, not a native select):
+      // exactly the 10 common places plus Other, axe-clean, Esc closes.
+      await page.getByRole('button', { name: 'Destination common places' }).click();
+      await expect(page.getByRole('dialog', { name: 'Destination common places' }))
+        .toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('option')).toHaveCount(11);
+      await audit(page, 'common-place-picker', found);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'Destination common places' }))
+        .toBeHidden({ timeout: 10000 });
+
       // Chat list with the joined ride, then the chat room itself.
       await page.getByRole('button', { name: /chat tab/i }).click();
       await expect(page.getByRole('heading', { name: /^chats$/i })).toBeVisible({ timeout: 10000 });

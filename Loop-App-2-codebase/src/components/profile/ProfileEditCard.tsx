@@ -65,7 +65,7 @@ export default function ProfileEditCard({
       }`}>
         <span
           className={`text-xs font-black uppercase tracking-wider ${
-            isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+            isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
           }`}
         >
           Edit Details
@@ -86,7 +86,7 @@ export default function ProfileEditCard({
                 ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                 : isDark
                 ? "bg-[#FFC554] text-black"
-                : "bg-[#881337] text-white"
+                : "bg-[#FFC554] text-black"
             } active:scale-95 shadow-sm transition-all`}
           >
             <Check size={12} strokeWidth={3} />
@@ -134,7 +134,7 @@ export default function ProfileEditCard({
                 ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                 : isDark
                 ? "bg-[#FFC554] text-black shadow-xs"
-                : "bg-[#881337] text-white shadow-xs"
+                : "bg-[#FFC554] text-black shadow-xs"
             }`}
           >
             <Camera size={14} strokeWidth={2.5} />
@@ -176,7 +176,7 @@ export default function ProfileEditCard({
           {Boolean(profile.reg_no?.trim()) && (
             <span
               className={`inline-flex items-center gap-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+                isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
               }`}
             >
               <Lock size={10} strokeWidth={2.4} />

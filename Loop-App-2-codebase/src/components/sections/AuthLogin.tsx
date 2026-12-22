@@ -353,7 +353,7 @@ export default function AuthLogin({
   }
 
   return (
-    <div className="flex flex-col h-[100dvh] max-w-md mx-auto relative overflow-hidden bg-black text-white font-sans no-scroll">
+    <div className="flex flex-col h-[100dvh] max-w-md mx-auto relative overflow-hidden bg-black text-white loop-dark-surface font-sans no-scroll">
       <div className="dot-matrix-bg text-white" />
       
       <div className="flex flex-col items-center justify-center h-full px-8 relative z-10">

@@ -245,7 +245,7 @@ export default function TrustActions({
                   category === c.id
                     ? isDark
                       ? "bg-[#FFC554] border-[#FFC554] text-black"
-                      : "bg-[#881337] border-[#881337] text-white"
+                      : "bg-[#FFC554] border-[#8A5A00] text-black"
                     : isDark
                       ? "bg-white/5 border-white/10 text-zinc-200"
                       : "bg-white border-black/10 text-zinc-800"
@@ -276,7 +276,7 @@ export default function TrustActions({
             disabled={busy || !category}
             onClick={handleReport}
             className={`w-full min-h-[44px] py-2.5 rounded-2xl text-[11px] font-black uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer disabled:opacity-50 ${
-              isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
+              isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"
             }`}
           >
             {busy ? "Sending…" : "Send report"}

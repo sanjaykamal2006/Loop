@@ -108,7 +108,7 @@ export default function ScheduleSelectorCard({
                   ? "text-[#2A2420]"
                   : isDark
                   ? "text-[#FFC554]"
-                  : "text-[#881337]"
+                  : "text-[#8A5A00]"
                 : isPaper
                 ? "text-[#6B6660]"
                 : isDark
@@ -181,7 +181,7 @@ export default function ScheduleSelectorCard({
                   ? "text-[#2A2420]"
                   : isDark
                   ? "text-[#FFC554]"
-                  : "text-[#881337]"
+                  : "text-[#8A5A00]"
                 : isPaper
                 ? "text-[#6B6660]"
                 : isDark
@@ -211,7 +211,7 @@ export default function ScheduleSelectorCard({
                     ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                     : isDark
                     ? "bg-[#FFC554]/20 text-[#FFC554] border border-[#FFC554]/40"
-                    : "bg-[#881337]/10 text-[#881337] border border-[#881337]/25"
+                    : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/25"
                 }`}
               >
                 {ampm}

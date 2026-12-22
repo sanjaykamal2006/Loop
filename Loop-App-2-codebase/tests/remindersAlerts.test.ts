@@ -87,26 +87,34 @@ describe("normalizeRouteText / routeLegMatches", () => {
   });
 
   it("different common places never match each other", () => {
-    // "Airport" is Gannavaram; RGIA is a different airport in Hyderabad.
-    expect(routeLegMatches("Airport", "RGIA Hyderabad Airport")).toBe(false);
-    expect(routeLegMatches("RGIA", "Airport")).toBe(false);
-    // The city is not its station or bus stand.
+    // A free-text airport elsewhere is not Vijayawada Airport.
+    expect(routeLegMatches("Vijayawada Airport", "Some Other Airport")).toBe(false);
+    // The city is not its station, bus stand or airport.
     expect(routeLegMatches("Vijayawada", "Vijayawada Railway Station")).toBe(false);
     expect(routeLegMatches("Vijayawada", "Vijayawada Bus Stand")).toBe(false);
+    expect(routeLegMatches("Vijayawada", "Vijayawada Airport")).toBe(false);
     expect(routeLegMatches("BZA", "PNBS")).toBe(false);
-    expect(routeLegMatches("Hyderabad", "RGIA Hyderabad Airport")).toBe(false);
+    expect(routeLegMatches("PVP Mall", "Trendset Mall")).toBe(false);
   });
 
-  it("campus alerts hear about its gates, gates do not match each other", () => {
+  it("saved alerts naming removed places still match the same text", () => {
+    // Compat: alerts saved before the list shrank keep matching rides
+    // stored with that exact free-text wording; they just are not
+    // offered in the picker any more.
+    expect(routeLegMatches("Guntur", "Guntur")).toBe(true);
+    expect(routeLegMatches("Tenali", "Tenali")).toBe(true);
+    expect(routeLegMatches("VIT-AP Main Gate", "VIT-AP Main Gate")).toBe(true);
+    expect(routeLegMatches("Campus Gate 2", "Campus Gate 2")).toBe(true);
+    // Campus-worded free text still hears about campus rides.
     expect(routeLegMatches("VIT-AP Campus", "Campus Gate 2")).toBe(true);
     expect(routeLegMatches("VIT-AP Main Gate", "VIT-AP Campus")).toBe(true);
-    expect(routeLegMatches("Campus Gate 2", "VIT-AP Main Gate")).toBe(false);
+    expect(routeLegMatches("Guntur", "Vijayawada Railway Station")).toBe(false);
   });
 
   it("generic words alone do not match a specific place", () => {
     expect(routeLegMatches("station", "Vijayawada Railway Station")).toBe(false);
     expect(routeLegMatches("Vijayawada Railway Station", "Station")).toBe(false);
-    expect(routeLegMatches("bus stand", "Guntur Railway Station")).toBe(false);
+    expect(routeLegMatches("bus stand", "Vijayawada Railway Station")).toBe(false);
     // The exact same generic text on both sides still matches.
     expect(routeLegMatches("station", "Station")).toBe(true);
   });

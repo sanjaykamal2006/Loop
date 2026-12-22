@@ -182,7 +182,7 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-black relative overflow-hidden">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-black relative loop-dark-surface overflow-hidden">
         <div className="dot-matrix-bg text-white" />
         <div className="relative z-10 flex flex-col items-center gap-6">
           <h1 className="text-5xl font-black tracking-tighter text-white">LOOP</h1>

@@ -132,7 +132,7 @@ export default function BuyCoffeeModal({
         <div className="flex items-center justify-between pb-3 shrink-0">
           <div className="flex items-center gap-2">
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-              isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
+              isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#FFC554]/10 text-[#8A5A00]"
             }`}>
               <Coffee size={16} strokeWidth={2.5} />
             </div>
@@ -169,7 +169,7 @@ export default function BuyCoffeeModal({
               activeTab === "instant"
                 ? isDark
                   ? "bg-[#FFC554] text-black shadow-sm font-black"
-                  : "bg-[#881337] text-white shadow-sm font-black"
+                  : "bg-[#FFC554] text-black shadow-sm font-black"
                 : `${mutedText} hover:text-white`
             }`}
           >
@@ -186,7 +186,7 @@ export default function BuyCoffeeModal({
               activeTab === "qr"
                 ? isDark
                   ? "bg-[#FFC554] text-black shadow-sm font-black"
-                  : "bg-[#881337] text-white shadow-sm font-black"
+                  : "bg-[#FFC554] text-black shadow-sm font-black"
                 : `${mutedText} hover:text-white`
             }`}
           >
@@ -232,7 +232,7 @@ export default function BuyCoffeeModal({
                         isSelected
                           ? isDark
                             ? "bg-[#FFC554] border-[#FFC554] text-black font-black shadow-md scale-[1.02]"
-                            : "bg-[#881337] border-[#881337] text-white font-black shadow-md scale-[1.02]"
+                            : "bg-[#FFC554] border-[#8A5A00] text-black font-black shadow-md scale-[1.02]"
                           : isDark
                           ? "bg-white/5 border-white/10 text-zinc-300 hover:bg-white/10"
                           : "bg-black/[0.03] border-black/10 text-zinc-800 hover:bg-black/5"
@@ -259,19 +259,19 @@ export default function BuyCoffeeModal({
                 } flex items-center justify-between px-4 font-bold text-xs uppercase tracking-wider active:scale-[0.98] transition-all cursor-pointer`}
               >
                 <span className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${isDark ? "bg-[#FFC554]" : "bg-[#881337]"}`} />
+                  <span className={`w-2 h-2 rounded-full ${isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"}`} />
                   <span>Custom Amount</span>
                 </span>
-                <span className={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
+                <span className={`text-xs font-black ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>
                   + Enter Any Amount
                 </span>
               </button>
             </div>
           ) : (
             <div className={`w-full h-12 px-4 rounded-2xl border ${
-              isDark ? "border-[#FFC554]/50 bg-[#121212]" : "border-[#881337]/50 bg-white"
+              isDark ? "border-[#FFC554]/50 bg-[#121212]" : "border-[#8A5A00]/50 bg-white"
             } flex items-center gap-2.5 shadow-sm animate-fade-in`}>
-              <span className={`text-base font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>₹</span>
+              <span className={`text-base font-black ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>₹</span>
               <input
                 type="number"
                 min="1"
@@ -306,7 +306,7 @@ export default function BuyCoffeeModal({
               href={getUpiUrl()}
               onClick={() => handlePayClick()}
               className={`w-full h-12 rounded-2xl ${
-                isDark ? "bg-[#FFC554] text-black shadow-[#FFC554]/20" : "bg-[#881337] text-white shadow-[#881337]/20"
+                isDark ? "bg-[#FFC554] text-black shadow-[#FFC554]/20" : "bg-[#FFC554] text-black shadow-[#FFC554]/20"
               } font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-transform cursor-pointer`}
             >
               <span>Pay ₹{finalAmount} with UPI</span>
@@ -323,7 +323,7 @@ export default function BuyCoffeeModal({
                   href={getUpiUrl("com.google.android.apps.nbu.paisa.user")}
                   onClick={() => handlePayClick("com.google.android.apps.nbu.paisa.user")}
                   className={`flex-1 py-2 rounded-xl text-[10px] font-bold border ${border} ${cardBg} ${
-                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#881337]/50 text-zinc-800"
+                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#8A5A00]/50 text-zinc-800"
                   } active:scale-95 transition-all text-center flex items-center justify-center gap-1 cursor-pointer`}
                 >
                   Google Pay
@@ -332,7 +332,7 @@ export default function BuyCoffeeModal({
                   href={getUpiUrl("com.phonepe.app")}
                   onClick={() => handlePayClick("com.phonepe.app")}
                   className={`flex-1 py-2 rounded-xl text-[10px] font-bold border ${border} ${cardBg} ${
-                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#881337]/50 text-zinc-800"
+                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#8A5A00]/50 text-zinc-800"
                   } active:scale-95 transition-all text-center flex items-center justify-center gap-1 cursor-pointer`}
                 >
                   PhonePe
@@ -341,7 +341,7 @@ export default function BuyCoffeeModal({
                   href={getUpiUrl("net.one97.paytm")}
                   onClick={() => handlePayClick("net.one97.paytm")}
                   className={`flex-1 py-2 rounded-xl text-[10px] font-bold border ${border} ${cardBg} ${
-                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#881337]/50 text-zinc-800"
+                    isDark ? "hover:border-[#FFC554]/50 text-zinc-200" : "hover:border-[#8A5A00]/50 text-zinc-800"
                   } active:scale-95 transition-all text-center flex items-center justify-center gap-1 cursor-pointer`}
                 >
                   Paytm
@@ -388,7 +388,7 @@ export default function BuyCoffeeModal({
                   ? "bg-emerald-500/20 text-emerald-400"
                   : isDark
                   ? "text-[#FFC554]"
-                  : "text-[#881337]"
+                  : "text-[#8A5A00]"
               }`}
             >
               {copied ? <Check size={10} strokeWidth={3} /> : <Copy size={10} strokeWidth={2.5} />}

@@ -179,8 +179,8 @@ export function expandSearchTerms(query: string): string[] {
   const terms = new Set<string>([term]);
   const formatted = sanitizeSearchTerm(formatLocation(term));
   if (formatted) terms.add(formatted);
-  // Group membership is punctuation-insensitive so a label like
-  // "Secretariat, Velagapudi" matches its sanitized query form.
+  // Group membership is punctuation-insensitive so legacy labels
+  // with punctuation match their sanitized query form.
   const normalized = new Set([...terms].map((t) => normalizePlaceText(t)));
   for (const group of SEARCH_ALIAS_GROUPS) {
     if (group.some((alias) => normalized.has(normalizePlaceText(alias)))) {

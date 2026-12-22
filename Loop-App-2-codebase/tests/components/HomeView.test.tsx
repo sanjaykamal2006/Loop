@@ -244,7 +244,7 @@ describe('HomeView Component', () => {
     fireEvent.click(startAirportBtn);
 
     expect(defaultContext.setCreatePrefill).toHaveBeenCalledWith({
-      destination: 'Airport',
+      destination: 'Vijayawada Airport',
       startPoint: 'VIT-AP Campus',
     });
     expect(defaultContext.setPendingAction).toHaveBeenCalledWith({ type: 'create' });

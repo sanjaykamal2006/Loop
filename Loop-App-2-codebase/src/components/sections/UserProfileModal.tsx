@@ -123,7 +123,7 @@ export default function UserProfileModal({
         <div className="flex flex-col items-center text-center space-y-2.5 pt-1">
           {/* Avatar with glow */}
           <div className="relative group">
-            <div className={`absolute -inset-1.5 rounded-[30px] ${isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"} blur-lg opacity-70`} />
+            <div className={`absolute -inset-1.5 rounded-[30px] ${isDark ? "bg-[#FFC554]/20" : "bg-[#FFC554]/15"} blur-lg opacity-70`} />
             <div className="relative w-24 h-24 rounded-[26px] bg-zinc-900 border-2 border-white/15 flex items-center justify-center shadow-xl overflow-hidden shrink-0">
               <FastAvatar
                 src={avatarUrl}
@@ -133,7 +133,7 @@ export default function UserProfileModal({
                 roundedClassName="rounded-[24px]"
                 priority={true}
                 initialsClassName={`text-2xl font-black ${isDark ? "text-black" : "text-white"}`}
-                fallbackBgClassName={isDark ? "bg-[#FFC554]" : "bg-[#881337]"}
+                fallbackBgClassName={isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"}
               />
             </div>
             {user.is_student_verified && (
@@ -182,7 +182,7 @@ export default function UserProfileModal({
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className={`w-9 h-9 rounded-xl ${
-                isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
+                isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#FFC554]/10 text-[#8A5A00]"
               } flex items-center justify-center shrink-0`}>
                 <GraduationCap size={18} strokeWidth={2.2} />
               </div>
@@ -284,7 +284,7 @@ export default function UserProfileModal({
           className={`w-full h-12 ${
             isDark
               ? "bg-[#FFC554] text-black hover:bg-[#FFD278]"
-              : "bg-[#881337] text-white hover:bg-[#9F1239]"
+              : "bg-[#FFC554] text-black hover:bg-[#F5B93F]"
           } font-black text-xs uppercase tracking-wider rounded-2xl active:scale-[0.98] shadow-md transition-all flex items-center justify-center cursor-pointer shrink-0`}
         >
           Done

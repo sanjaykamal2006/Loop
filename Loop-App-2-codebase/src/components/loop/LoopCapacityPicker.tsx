@@ -42,7 +42,7 @@ export function LoopCapacityPicker({
             <label className={`text-[10px] uppercase font-black ${mutedText} tracking-[0.15em]`}>
               Passenger seats (not including you)
             </label>
-            <span className={`text-[10px] font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>
+            <span className={`text-[10px] font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>
               {limit} {limit === 1 ? "passenger" : "passengers"} + you driving
             </span>
           </div>
@@ -66,7 +66,7 @@ export function LoopCapacityPicker({
                           ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                           : isDark
                           ? "bg-[#FFC554] border-[#FFC554] text-black shadow-sm"
-                          : "bg-[#881337] border-[#881337] text-white shadow-sm"
+                          : "bg-[#FFC554] border-[#8A5A00] text-black shadow-sm"
                         : isDisabled
                         ? isPaper
                           ? "opacity-25 cursor-not-allowed border-[#2A2420]/15"
@@ -97,7 +97,7 @@ export function LoopCapacityPicker({
                 ? "text-[#2A2420] bg-[#FAF8F5] border border-[#2A2420]"
                 : isDark
                 ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
-                : "text-[#881337] bg-[#881337]/10 border border-[#881337]/25"
+                : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/25"
             } px-2.5 py-1 rounded-full`}
           >
             Driver + 1 Rider
@@ -110,7 +110,7 @@ export function LoopCapacityPicker({
               Seats (including you)
             </label>
             {currentMemberCount > 1 && (
-              <span className={`text-[9px] ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} font-bold`}>
+              <span className={`text-[9px] ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} font-bold`}>
                 Min {minAllowedSeats} (Joined: {currentMemberCount})
               </span>
             )}
@@ -135,7 +135,7 @@ export function LoopCapacityPicker({
                           ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                           : isDark
                           ? "bg-[#FFC554] border-[#FFC554] text-black shadow-sm"
-                          : "bg-[#881337] border-[#881337] text-white shadow-sm"
+                          : "bg-[#FFC554] border-[#8A5A00] text-black shadow-sm"
                         : isDisabled
                         ? isPaper
                           ? "opacity-25 cursor-not-allowed border-[#2A2420]/15"
@@ -169,7 +169,7 @@ export function LoopCapacityPicker({
                           ? "bg-[#FFC554] border-2 border-[#2A2420] text-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                           : isDark
                           ? "bg-[#FFC554] border-[#FFC554] text-black shadow-sm"
-                          : "bg-[#881337] border-[#881337] text-white shadow-sm"
+                          : "bg-[#FFC554] border-[#8A5A00] text-black shadow-sm"
                         : isDisabled
                         ? isPaper
                           ? "opacity-25 cursor-not-allowed border-[#2A2420]/15"

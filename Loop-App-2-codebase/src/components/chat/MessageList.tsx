@@ -60,7 +60,7 @@ export function MessageList({ room }: MessageListProps) {
             className={`min-h-11 text-xs font-bold ${
               isDark
                 ? "text-[#FFC554] bg-[#FFC554]/10 border-[#FFC554]/20 hover:bg-[#FFC554]/20"
-                : "text-[#881337] bg-[#881337]/10 border-[#881337]/25 hover:bg-[#881337]/20"
+                : "text-[#8A5A00] bg-[#FFC554]/10 border-[#8A5A00]/25 hover:bg-[#FFC554]/20"
             } border px-4 rounded-full transition-all active:scale-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
           >
             {isLoadingMore ? "Loading older messages..." : "↑ Load older messages"}
@@ -145,12 +145,12 @@ export function MessageList({ room }: MessageListProps) {
                     name={senderName}
                     sizeClassName="w-4 h-4"
                     roundedClassName="rounded-full"
-                    initialsClassName={`text-[8px] font-bold ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}
-                    fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#881337]/15"}
+                    initialsClassName={`text-[8px] font-bold ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}
+                    fallbackBgClassName={isDark ? "bg-[#FFC554]/20" : "bg-[#FFC554]/15"}
                   />
                   <p
                     className={`text-[11px] font-semibold ${
-                      isMe ? (isDark ? "text-[#FFC554]" : "text-[#881337]") : mutedText
+                      isMe ? (isDark ? "text-[#FFC554]" : "text-[#8A5A00]") : mutedText
                     }`}
                   >
                     {isMe ? "You" : msg.profiles?.display_name || "Member"}
@@ -174,7 +174,7 @@ export function MessageList({ room }: MessageListProps) {
                     aria-label="Save edited message"
                     onClick={saveEditMessage}
                     className={`w-11 h-11 rounded-lg ${
-                      isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"
+                      isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"
                     } flex items-center justify-center shrink-0 active:scale-90 focus-visible:outline-2 focus-visible:outline-[#FFC554]`}
                   >
                     <Check size={13} strokeWidth={3} />
@@ -197,7 +197,7 @@ export function MessageList({ room }: MessageListProps) {
                       ? isMatch
                         ? isDark
                           ? "ring-2 ring-[#FFC554] rounded-[20px] shadow-[0_0_12px_rgba(255,197,84,0.35)] scale-[1.01] transition-all"
-                          : "ring-2 ring-[#881337] rounded-[20px] shadow-[0_0_12px_rgba(136,19,55,0.25)] scale-[1.01] transition-all"
+                          : "ring-2 ring-[#8A5A00] rounded-[20px] shadow-[0_0_12px_rgba(255,197,84,0.25)] scale-[1.01] transition-all"
                         : // De-emphasise non-matches by colour, not opacity:
                           // faded text fails contrast while searching.
                           "saturate-[0.35] transition-all"
@@ -227,7 +227,7 @@ export function MessageList({ room }: MessageListProps) {
                           <div
                             className={`px-4 py-3 text-[13px] font-medium shadow-sm break-words whitespace-pre-wrap ${
                               isMe
-                                ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"} rounded-[20px] rounded-tr-[4px] ${
+                                ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"} rounded-[20px] rounded-tr-[4px] ${
                                     isOptimistic ? "opacity-60" : ""
                                   }`
                                 : `${cardBg} border ${border} ${text} rounded-[20px] rounded-tl-[4px]`
@@ -247,7 +247,7 @@ export function MessageList({ room }: MessageListProps) {
                                     : "bg-white text-black hover:bg-zinc-100"
                                   : isDark
                                   ? "bg-[#FFC554] text-black hover:bg-[#FFC554]/90"
-                                  : "bg-[#881337] text-white hover:bg-[#700f2b]"
+                                  : "bg-[#FFC554] text-black hover:bg-[#F5B93F]"
                               }`}
                             >
                               <Repeat size={12} strokeWidth={2.5} />
@@ -261,7 +261,7 @@ export function MessageList({ room }: MessageListProps) {
                         <div
                           className={`px-4 py-2.5 text-[13px] font-medium shadow-sm break-words whitespace-pre-wrap ${
                             isMe
-                              ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"} rounded-[18px] rounded-tr-[4px] ${
+                              ? `${isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"} rounded-[18px] rounded-tr-[4px] ${
                                   isOptimistic ? "opacity-60" : ""
                                 }`
                               : `${cardBg} border ${border} ${text} rounded-[18px] rounded-tl-[4px]`
@@ -292,7 +292,7 @@ export function MessageList({ room }: MessageListProps) {
                       <div className="flex items-center gap-2.5">
                         <div
                           className={`w-10 h-10 rounded-full ${
-                            isDark ? "bg-[#FFC554]" : "bg-[#881337]"
+                            isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"
                           } flex items-center justify-center shrink-0 shadow-sm`}
                         >
                           <Navigation

@@ -130,25 +130,23 @@ export default function AppHeader() {
         <div className="flex items-center justify-end w-full">{sosButton}</div>
       )}
       {view === "home" && (
-        <div className="flex items-center justify-between w-full pt-2">
+        <div className="w-full pt-2">
+        <div className="flex items-center justify-between w-full">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden ${isDark ? "bg-black" : "bg-white"} shadow-sm`}>
+            <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center shrink-0 overflow-hidden ${isDark ? "bg-black" : "bg-white"} shadow-sm`}>
               <img
                 src={isDark ? "/header-logo.png" : "/header-logo-light.png"}
                 alt="LOOP App Logo"
-                width="44"
-                height="44"
+                width="48"
+                height="48"
                 className="w-full h-full object-contain"
                 loading="eager"
                 decoding="async"
               />
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tighter leading-none">LOOP</h1>
-              <p className="hidden sm:block text-xs font-medium opacity-50 mt-1">Rides go better in Loop.</p>
-            </div>
+            <h1 className={`${isPaper ? "text-[28px]" : "text-[32px]"} sm:text-4xl font-black tracking-tighter leading-none`}>LOOP</h1>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               data-testid="route-alerts-toggle-btn"
@@ -156,7 +154,7 @@ export default function AppHeader() {
               onClick={() => window.dispatchEvent(new CustomEvent(ROUTE_ALERTS_TOGGLE_EVENT))}
               className={iconBtnClass}
             >
-              <BellRing size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+              <BellRing size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
             </button>
             {sosButton}
             <button
@@ -164,7 +162,7 @@ export default function AppHeader() {
               aria-label="Refresh rides"
               className={iconBtnClass}
             >
-              <RotateCw size={15} className={isRefreshing ? `animate-spin ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}` : "opacity-80"} />
+              <RotateCw size={15} className={isRefreshing ? `animate-spin ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}` : "opacity-80"} />
             </button>
             {!isInstalled && (
               <button
@@ -175,13 +173,15 @@ export default function AppHeader() {
                     ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]"
                     : isDark
                     ? "bg-[#FFC554] text-black"
-                    : "bg-[#881337] text-white"
+                    : "bg-[#FFC554] text-black"
                 } flex items-center justify-center active:scale-90 shadow-md shrink-0 cursor-pointer`}
               >
                 <Download size={15} strokeWidth={2.5} />
               </button>
             )}
           </div>
+        </div>
+        <p className={`text-[11px] sm:text-xs font-semibold mt-0.5 pl-[54px] sm:pl-[58px] whitespace-nowrap ${mutedText}`}>Rides go better in Loop.</p>
         </div>
       )}
       {(view === "create" || view === "ride-details" || view === "chat") && (
@@ -233,7 +233,7 @@ export default function AppHeader() {
           <div>
             <h1 className="text-3xl font-black tracking-tight">Chats</h1>
             <p className="text-xs font-medium opacity-60 mt-0.5">
-              Stay in the <span className={`font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>loop</span>
+              Stay in the <span className={`font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>loop</span>
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -269,7 +269,7 @@ export default function AppHeader() {
               aria-haspopup="true"
               className={`relative z-50 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 shadow-sm cursor-pointer`}
             >
-              <Settings size={18} className={`transition-transform duration-300 ${showSettingsMenu ? `${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"} rotate-90` : ""}`} />
+              <Settings size={18} className={`transition-transform duration-300 ${showSettingsMenu ? `${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} rotate-90` : ""}`} />
             </button>
 
             {showSettingsMenu && (
@@ -324,7 +324,7 @@ export default function AppHeader() {
                       </span>
                       <span
                         className={`text-[10px] font-black uppercase tracking-wider ${
-                          isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#881337]"
+                          isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"
                         }`}
                       >
                         {profile?.theme === "paper" ? "Paper" : profile?.theme === "light" ? "Light" : "Dark"}
@@ -354,7 +354,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors`}
                   >
-                    <History size={15} className="text-purple-400" />
+                    <History size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                     <span>My Rides</span>
                   </button>
 
@@ -376,7 +376,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors`}
                   >
-                    <Languages size={15} className={isDark ? "text-amber-400" : "text-[#881337]"} />
+                    <Languages size={15} className={isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                     <span>Telugu Auto Phrases</span>
                   </button>
 
@@ -387,7 +387,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <Code2 size={15} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+                    <Code2 size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                     <span>About Creator</span>
                   </button>
 
@@ -398,7 +398,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <Coffee size={15} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+                    <Coffee size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                     <span>Buy Creator a Coffee</span>
                   </button>
 
@@ -409,7 +409,7 @@ export default function AppHeader() {
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl ${isDark ? "hover:bg-white/5 text-white" : "hover:bg-black/5 text-zinc-900"} text-xs font-bold w-full text-left transition-colors cursor-pointer`}
                   >
-                    <ShieldCheck size={15} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+                    <ShieldCheck size={15} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                     <span>Terms & Privacy Policy</span>
                   </button>
                 </div>
@@ -454,7 +454,7 @@ export default function AppHeader() {
             <ol className="space-y-2.5">
               {installInstructions(detectInstallPlatform()).map((step, i) => (
                 <li key={step} className="flex items-start gap-2.5 text-sm font-semibold leading-snug">
-                  <span className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-black ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}>
+                  <span className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-black ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"}`}>
                     {i + 1}
                   </span>
                   <span>{step}</span>
@@ -464,7 +464,7 @@ export default function AppHeader() {
             <button
               type="button"
               onClick={() => setShowInstallHelp(false)}
-              className={`w-full h-12 rounded-2xl font-black text-xs uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}
+              className={`w-full h-12 rounded-2xl font-black text-xs uppercase tracking-wider active:scale-[0.98] transition-transform cursor-pointer ${isPaper ? "bg-[#FFC554] text-[#2A2420] border border-[#2A2420] shadow-[1px_1px_0px_#2A2420]" : isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"}`}
             >
               Got it
             </button>

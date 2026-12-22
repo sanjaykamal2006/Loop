@@ -199,14 +199,14 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
       >
         <div className="space-y-1.5 min-w-0 flex-1">
           <div className="flex items-center gap-2 text-xs font-black">
-            <MapPin size={12} className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`} />
+            <MapPin size={12} className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`} />
             <span className="truncate">{f.from_location}</span>
             <ArrowRight size={11} className="shrink-0 opacity-40" />
-            <span className={`truncate ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>{f.to_location}</span>
+            <span className={`truncate ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>{f.to_location}</span>
           </div>
           <div className="flex items-center gap-2 text-[10px] font-bold opacity-60 uppercase tracking-wider">
             <div className="flex items-center gap-1">
-              {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`)}
+              {renderVehicleIcon(f.vehicle_type, `w-3 h-3 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`)}
               <span>{f.vehicle_type || "Auto"}</span>
             </div>
             <span>•</span>
@@ -217,7 +217,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
           <span className={`px-3 py-1 rounded-full text-xs font-black shadow-sm ${
             isDark
               ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/30"
-              : "text-[#881337] bg-[#881337]/10 border border-[#881337]/25"
+              : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/25"
           }`}>
             ₹{f.expected_fare}
           </span>
@@ -251,7 +251,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             <div className="flex items-center justify-between pb-3.5 border-b border-white/10 shrink-0">
               <div className="flex items-center gap-3">
                 <div className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${
-                  isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#881337]/10 text-[#881337]"
+                  isDark ? "bg-[#FFC554]/15 text-[#FFC554]" : "bg-[#FFC554]/10 text-[#8A5A00]"
                 }`}>
                   <IndianRupee size={18} strokeWidth={2.5} />
                 </div>
@@ -272,13 +272,13 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             {/* Experience Prompt Banner with Middle Add Button */}
             <div className={`my-3 p-4 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-[24px] space-y-3 text-center shrink-0`}>
               <div className="flex items-center justify-center gap-1.5 text-xs font-bold">
-                <TrendingUp size={14} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
-                <span>Add an expected fare from <strong className={isDark ? "text-[#FFC554]" : "text-[#881337]"}>A to B</strong> based on your experience — posted with your name and avatar, visible to signed-in users</span>
+                <TrendingUp size={14} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
+                <span>Add an expected fare from <strong className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}>A to B</strong> based on your experience — posted with your name and avatar, visible to signed-in users</span>
               </div>
               <button
                 onClick={() => setViewMode("add")}
                 className={`w-full py-3 ${
-                  isDark ? "bg-[#FFC554] text-black shadow-[#FFC554]/10" : "bg-[#881337] text-white shadow-[#881337]/20"
+                  isDark ? "bg-[#FFC554] text-black shadow-[#FFC554]/10" : "bg-[#FFC554] text-black shadow-[#FFC554]/20"
                 } font-black text-xs uppercase tracking-wider rounded-2xl active:scale-[0.98] shadow-md flex items-center justify-center gap-2 transition-transform`}
               >
                 <Plus size={16} strokeWidth={3} />
@@ -317,7 +317,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                   <p className={`text-[11px] ${mutedText}`}>This is a loading problem, not an empty board. Check your connection and try again.</p>
                   <button
                     onClick={() => fetchFares()}
-                    className={`px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 shadow-md ${isDark ? "bg-[#FFC554] text-black" : "bg-[#881337] text-white"}`}
+                    className={`px-5 py-2.5 rounded-full font-black text-xs uppercase tracking-wider active:scale-95 shadow-md ${isDark ? "bg-[#FFC554] text-black" : "bg-[#FFC554] text-black"}`}
                   >
                     Retry
                   </button>
@@ -329,7 +329,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                     <p className={`text-[11px] ${mutedText}`}>Fares exist on the board — try a different route name, or clear the search.</p>
                     <button
                       onClick={() => setSearchQuery("")}
-                      className={`text-xs font-bold underline hover:opacity-80 cursor-pointer ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}
+                      className={`text-xs font-bold underline hover:opacity-80 cursor-pointer ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}
                     >
                       Clear search
                     </button>
@@ -416,7 +416,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                       vType === t.id
                         ? isDark
                           ? "bg-[#FFC554] border-[#FFC554] text-black shadow-md font-black"
-                          : "bg-[#881337] border-[#881337] text-white shadow-md font-black"
+                          : "bg-[#FFC554] border-[#8A5A00] text-black shadow-md font-black"
                         : `${isDark ? "bg-white/5" : "bg-black/5"} border-transparent ${mutedText}`
                     }`}
                   >
@@ -436,7 +436,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                   value={fromLoc}
                   maxLength={FARE_LOCATION_MAX_LENGTH}
                   onChange={(e) => setFromLoc(e.target.value)}
-                  placeholder="e.g. Campus / Main Gate"
+                  placeholder="e.g. VIT-AP Campus"
                   className="flex-1 bg-transparent text-xs font-bold outline-none placeholder:opacity-70"
                 />
               </div>
@@ -446,7 +446,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>To (Destination)</label>
               <div className={`flex items-center gap-2.5 px-3.5 py-3 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl`}>
-                <MapPin size={16} className={isDark ? "text-[#FFC554]" : "text-[#881337]"} />
+                <MapPin size={16} className={isDark ? "text-[#FFC554]" : "text-[#8A5A00]"} />
                 <input
                   value={toLoc}
                   maxLength={FARE_LOCATION_MAX_LENGTH}
@@ -461,7 +461,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
             <div className="space-y-1.5">
               <label className={`text-[10px] font-black ${mutedText} uppercase tracking-wider`}>Expected Fare (₹)</label>
               <div className={`flex items-center gap-2 px-3.5 py-3 ${isDark ? "bg-white/5" : "bg-black/5"} border ${border} rounded-2xl`}>
-                <span className={`text-sm font-black ${isDark ? "text-[#FFC554]" : "text-[#881337]"}`}>₹</span>
+                <span className={`text-sm font-black ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>₹</span>
                 <input
                   type="number"
                   min={1}
@@ -488,7 +488,7 @@ export default function ExpectedFaresModal({ isOpen, onClose }: { isOpen: boolea
                 className={`w-full py-3.5 ${
                   isDark
                     ? "bg-[#FFC554] text-black shadow-[#FFC554]/10"
-                    : "bg-[#881337] text-white shadow-[#881337]/20"
+                    : "bg-[#FFC554] text-black shadow-[#FFC554]/20"
                 } font-black text-xs uppercase tracking-wider rounded-2xl active:scale-[0.98] shadow-lg disabled:opacity-50 transition-transform`}
               >
                 {isSubmitting ? "Saving..." : "Save Expected Fare"}

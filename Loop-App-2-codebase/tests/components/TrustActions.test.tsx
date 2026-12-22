@@ -129,14 +129,14 @@ describe("TrustActions", () => {
 });
 
 describe("RouteSelectorCard common-place picker", () => {
-  it("picks canonical places and keeps Other as free text", () => {
+  it("picks canonical places from the sheet and keeps Other as free text", () => {
     const setStartPoint = vi.fn();
     const setDest = vi.fn();
     const { rerender } = render(
       <RouteSelectorCard
         startPoint=""
         setStartPoint={setStartPoint}
-        dest="Airport"
+        dest="Vijayawada Airport"
         setDest={setDest}
         onSwap={vi.fn()}
         cardBg="bg-zinc-900"
@@ -144,16 +144,17 @@ describe("RouteSelectorCard common-place picker", () => {
         isDark
       />
     );
-    fireEvent.change(screen.getByLabelText(/starting point common places/i), {
-      target: { value: "VIT-AP Campus" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /starting point common places/i }));
+    fireEvent.click(screen.getByRole("option", { name: "VIT-AP Campus" }));
     expect(setStartPoint).toHaveBeenCalledWith("VIT-AP Campus");
-    // Destination already holds a canonical place: picker reflects it.
-    expect(screen.getByLabelText(/destination common places/i)).toHaveValue("Airport");
+    // Destination already holds a canonical place: sheet marks it selected.
+    fireEvent.click(screen.getByRole("button", { name: /destination common places/i }));
+    expect(screen.getByRole("option", { name: /Vijayawada Airport/ })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     // Other clears the picked place and leaves the free-text input.
-    fireEvent.change(screen.getByLabelText(/destination common places/i), {
-      target: { value: "__other__" },
-    });
+    fireEvent.click(screen.getByRole("option", { name: /Other/ }));
     expect(setDest).toHaveBeenCalledWith("");
     rerender(
       <RouteSelectorCard
@@ -167,7 +168,6 @@ describe("RouteSelectorCard common-place picker", () => {
         isDark
       />
     );
-    expect(screen.getByLabelText(/starting point common places/i)).toHaveValue("__other__");
     expect(screen.getByPlaceholderText("Where from?")).toHaveValue("Hostel D");
   });
 });

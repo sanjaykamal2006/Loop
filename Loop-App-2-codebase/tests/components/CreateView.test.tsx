@@ -200,10 +200,12 @@ describe('CreateView Component', () => {
   it('reference layout: two yellow Common pills, swap exchanges fields, common pick fills input', () => {
     render(<CreateView />);
     expect(screen.getAllByText('Common')).toHaveLength(2);
-    // Picking a common place fills the free-text field (still editable).
-    const startPicker = screen.getByLabelText(/starting point common places/i);
-    const firstPlace = (startPicker.querySelectorAll('option')[1] as HTMLOptionElement).value;
-    fireEvent.change(startPicker, { target: { value: firstPlace } });
+    // Picking a common place from the app sheet fills the free-text
+    // field (still editable). No native select.
+    expect(document.querySelector('select')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /starting point common places/i }));
+    const firstPlace = 'VIT-AP Campus';
+    fireEvent.click(screen.getByRole('option', { name: firstPlace }));
     expect(screen.getByPlaceholderText('Where from?')).toHaveValue(firstPlace);
     fireEvent.change(screen.getByPlaceholderText('Where to?'), { target: { value: 'Railway Station' } });
     fireEvent.click(screen.getByRole('button', { name: /swap starting point and destination/i }));
