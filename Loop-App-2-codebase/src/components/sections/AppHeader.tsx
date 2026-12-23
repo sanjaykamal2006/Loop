@@ -32,15 +32,12 @@ export default function AppHeader() {
     fetchLoops,
     fetchUserMemberships,
     chatSource,
-    userJoinedLoops,
-    activeLoops,
     setShowEmergencyContactModal,
     setShowTermsModal,
     setShowTeluguGuideModal,
     setShowCreatorModal,
     setShowBuyCoffeeModal,
     toggleMessageSearch,
-    toggleChatSearch,
     triggerSos,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, modalBackdrop, mutedText } = theme;
@@ -244,22 +241,10 @@ export default function AppHeader() {
               Stay in the <span className={`font-bold ${isPaper ? "text-[#2A2420]" : isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}>loop</span>
             </p>
           </div>
+          {/* Search lives in the always-visible bar under this header
+              (same as Home), so no header search icon here. */}
           <div className="flex items-center gap-1.5 shrink-0">
             {sosButton}
-          <button
-            onClick={() => {
-              const joinedCount = activeLoops.filter((l) => userJoinedLoops.includes(l.id)).length;
-              if (joinedCount === 0) {
-                toast.info("No active chats to search yet. Join or create a ride first!");
-                return;
-              }
-              toggleChatSearch();
-            }}
-            aria-label="Search chats"
-            className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full border ${border} ${cardBg} flex items-center justify-center active:scale-90 transition-transform shadow-sm`}
-          >
-            <Search size={18} className="opacity-80" />
-          </button>
           </div>
         </div>
       )}
