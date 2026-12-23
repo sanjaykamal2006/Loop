@@ -141,9 +141,9 @@ describe("ChatListView", () => {
     const cards = container.querySelectorAll('[role="button"]');
     expect(cards).toHaveLength(2);
     expect(cards[0].getAttribute("data-unread")).toBe("true"); // loop-1 unread
-    expect(cards[0].className).toContain("border-[#FFC554]/80");
+    expect(cards[0].className).toContain("border-[#C59B43]/80");
     expect(cards[1].getAttribute("data-unread")).toBeNull(); // loop-2 read
-    expect(cards[1].className).not.toContain("border-[#FFC554]/80");
+    expect(cards[1].className).not.toContain("border-[#C59B43]/80");
     const unreadPreview = await screen.findByText("Alex: Leaving from the main gate now");
     expect(unreadPreview.closest("p")?.className).toContain("font-bold");
     const readPreview = screen.getByText("Priya: Shared a location");
