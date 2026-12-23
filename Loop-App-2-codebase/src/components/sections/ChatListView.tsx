@@ -5,8 +5,19 @@ import { logger } from "@/lib/logger";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
-import { MessageSquare, ChevronRight, Bus, Plane, Train, Search, X, MapPin } from "lucide-react";
-import { AutoRickshawIcon, ScooterIcon, MotorcycleIcon, CarIcon, ShareAutoIcon } from "@/components/ui/VehicleIcons";
+import {
+  MessageSquare,
+  BusFront,
+  Plane,
+  TrainFront,
+  Building2,
+  Flag,
+  GraduationCap,
+  Landmark,
+  Search,
+  X,
+  MapPin,
+} from "lucide-react";
 import { fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { startVisibilityPolling } from "@/lib/polling";
 
@@ -55,45 +66,104 @@ function formatDepartureDate(departureIso: string): string {
   }
 }
 
-function formatMessageTime(iso?: string): string {
-  if (!iso) return "";
-  try {
-    const d = new Date(iso);
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return "";
+/**
+ * Tear-off calendar parts for the departure: gold month band, big day
+ * number, and a compact time ("8 AM", "9:30 AM" — minutes only when
+ * they are not :00). Invalid dates degrade to a neutral stub rather
+ * than inventing a date.
+ */
+function calendarParts(departureIso: string): { month: string; day: string; time: string } {
+  const d = new Date(departureIso);
+  if (Number.isNaN(d.getTime())) return { month: "TBD", day: "–", time: "" };
+  const month = d.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+  const hours24 = d.getHours();
+  const hour12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const minutes = d.getMinutes();
+  const time = `${hour12}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""} ${hours24 < 12 ? "AM" : "PM"}`;
+  return { month, day: String(d.getDate()), time };
+}
+
+type DestinationIconKind = "train" | "bus" | "airport" | "mall" | "campus" | "secretariat" | "flag";
+
+/**
+ * The stub's left icon says where the ride is going (not the vehicle):
+ * train / bus / plane / mall building / campus cap / secretariat
+ * landmark, with a flag for everywhere else (city hubs, towns).
+ */
+function destinationIconKind(dest: string): DestinationIconKind {
+  const lower = (dest || "").toLowerCase();
+  if (lower.includes("airport") || lower.includes("vga") || lower.includes("flight")) return "airport";
+  if (
+    lower.includes("station") ||
+    lower.includes("railway") ||
+    lower.includes("train") ||
+    lower.includes("bza") ||
+    lower.includes("gnt")
+  ) {
+    return "train";
+  }
+  if (lower.includes("bus") || lower.includes("pnbs")) return "bus";
+  if (lower.includes("mall") || lower.includes("pvp") || lower.includes("trendset")) return "mall";
+  if (
+    lower.includes("campus") ||
+    lower.includes("vit") ||
+    lower.includes("university") ||
+    lower.includes("college")
+  ) {
+    return "campus";
+  }
+  if (lower.includes("secretariat")) return "secretariat";
+  return "flag";
+}
+
+function DestinationIcon({ dest }: { dest: string }) {
+  const kind = destinationIconKind(dest);
+  const props = { size: 34, strokeWidth: 1.7, "aria-hidden": true } as const;
+  switch (kind) {
+    case "train":
+      return <TrainFront {...props} />;
+    case "bus":
+      return <BusFront {...props} />;
+    case "airport":
+      return <Plane {...props} />;
+    case "mall":
+      return <Building2 {...props} />;
+    case "campus":
+      return <GraduationCap {...props} />;
+    case "secretariat":
+      return <Landmark {...props} />;
+    default:
+      return <Flag {...props} />;
   }
 }
 
-function getDestinationIcon(dest: string, vehicleType?: string | null) {
-  if (vehicleType === "auto") {
-    return <AutoRickshawIcon size={18} strokeWidth={2.2} />;
-  }
-  if (vehicleType === "share_auto") {
-    return <ShareAutoIcon size={18} strokeWidth={2.2} />;
-  }
-  if (vehicleType === "scooter") {
-    return <ScooterIcon size={18} strokeWidth={2.2} />;
-  }
-  if (vehicleType === "bike") {
-    return <MotorcycleIcon size={18} strokeWidth={2.2} />;
-  }
-  const lower = (dest || "").toLowerCase();
-  if (lower.includes("bus") || lower.includes("pnbs") || lower.includes("stand")) {
-    return <Bus size={18} strokeWidth={2.2} />;
-  }
-  if (lower.includes("airport") || lower.includes("vga") || lower.includes("flight")) {
-    return <Plane size={18} strokeWidth={2.2} />;
-  }
-  if (lower.includes("station") || lower.includes("railway") || lower.includes("train") || lower.includes("bza") || lower.includes("gnt")) {
-    return <Train size={18} strokeWidth={2.2} />;
-  }
-  return <CarIcon size={18} strokeWidth={2.2} />;
-}
+/**
+ * Ticket-stub edge: a bigger semicircular "bite" at mid-height on
+ * each side plus micro-serrations (small scallops) running down both
+ * edges, cut out with an intersected mask so the page background
+ * shows through the perforation. The press glow lives on the wrapper
+ * (drop-shadow follows this masked alpha), so it is not clipped here.
+ */
+const STUB_MASK: React.CSSProperties = {
+  maskImage: [
+    "radial-gradient(circle 9px at 0 50%, transparent 8px, #000 9px)",
+    "radial-gradient(circle 9px at 100% 50%, transparent 8px, #000 9px)",
+    "radial-gradient(circle 3.4px at 0 7px, transparent 2.8px, #000 3.4px)",
+    "radial-gradient(circle 3.4px at 100% 7px, transparent 2.8px, #000 3.4px)",
+  ].join(", "),
+  maskSize: "100% 100%, 100% 100%, 100% 14px, 100% 14px",
+  maskRepeat: "no-repeat, no-repeat, repeat-y, repeat-y",
+  maskComposite: "intersect",
+  WebkitMaskImage: [
+    "radial-gradient(circle 9px at 0 50%, transparent 8px, #000 9px)",
+    "radial-gradient(circle 9px at 100% 50%, transparent 8px, #000 9px)",
+    "radial-gradient(circle 3.4px at 0 7px, transparent 2.8px, #000 3.4px)",
+    "radial-gradient(circle 3.4px at 100% 7px, transparent 2.8px, #000 3.4px)",
+  ].join(", "),
+  WebkitMaskSize: "100% 100%, 100% 100%, 100% 14px, 100% 14px",
+  WebkitMaskRepeat: "no-repeat, no-repeat, repeat-y, repeat-y",
+  WebkitMaskComposite: "source-in",
+};
 
 interface RecentMsgData {
   /** Message id of the previewed message. */
@@ -104,8 +174,18 @@ interface RecentMsgData {
   sender_name?: string;
 }
 
-function formatRecentMessagePreview(msg?: RecentMsgData, currentUserId?: string): { isLocation: boolean; text: string } {
-  if (!msg?.content) return { isLocation: false, text: "" };
+/**
+ * One-line stub preview, real data only: "FirstName: message" for a
+ * member, "You: message" for your own, "FirstName: Shared a location"
+ * for a location pin (never the raw maps URL), and an honest
+ * "No messages yet" when the chat is empty. An unknown sender name
+ * drops the prefix instead of inventing one.
+ */
+function formatRecentMessagePreview(
+  msg?: RecentMsgData,
+  currentUserId?: string
+): { isLocation: boolean; hasMessage: boolean; text: string } {
+  if (!msg?.content) return { isLocation: false, hasMessage: false, text: "No messages yet" };
   const content = msg.content;
   const isLocation =
     content.includes("maps.google.com") ||
@@ -114,15 +194,24 @@ function formatRecentMessagePreview(msg?: RecentMsgData, currentUserId?: string)
     content.startsWith("Location shared:") ||
     content.includes("My Spot:");
 
+  const isOwn = Boolean(msg.user_id && currentUserId && msg.user_id === currentUserId);
+  const firstName = msg.sender_name?.trim().split(/\s+/)[0] || "";
+  const who = isOwn ? "You" : firstName;
+
   if (isLocation) {
-    if (msg.user_id && currentUserId && msg.user_id === currentUserId) {
-      return { isLocation: true, text: "Location shared by You" };
-    }
-    const name = msg.sender_name?.trim();
-    return { isLocation: true, text: name ? `Location shared by ${name}` : "Location shared" };
+    return {
+      isLocation: true,
+      hasMessage: true,
+      text: who ? `${who}: Shared a location` : "Shared a location",
+    };
   }
 
-  return { isLocation: false, text: content.replace(/^[\u{1F4CD}\s]+/u, "") };
+  const clean = content.replace(/^[\u{1F4CD}\s]+/u, "").replace(/\s+/g, " ").trim();
+  return {
+    isLocation: false,
+    hasMessage: true,
+    text: who ? `${who}: ${clean}` : clean,
+  };
 }
 
 export default function ChatListView() {
@@ -278,7 +367,10 @@ export default function ChatListView() {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const recent = recentMessages[loop.id];
-    const previewText = recent ? formatRecentMessagePreview(recent, session?.user?.id).text.toLowerCase() : "";
+    const preview = recent ? formatRecentMessagePreview(recent, session?.user?.id) : null;
+    // Search matches the destination or the real preview (sender first
+    // name included); the "No messages yet" placeholder is not content.
+    const previewText = preview?.hasMessage ? preview.text.toLowerCase() : "";
     return loop.destination.toLowerCase().includes(q) || previewText.includes(q);
   });
 
@@ -313,7 +405,7 @@ export default function ChatListView() {
   }
 
   return (
-    <div className="space-y-2 pt-1">
+    <div className="space-y-3.5 pt-1">
       {/* Search Input Bar (Toggled via Header Search Button) */}
       {isChatSearchOpen && (
         <div className="relative animate-fade-in mb-2">
@@ -357,110 +449,156 @@ export default function ChatListView() {
           </button>
         </div>
       ) : (
-        /* Compact Chat Cards */
+        /* Ticket-stub chat cards: destination icon stub | perforation |
+           destination + one-line preview | tear-off departure calendar.
+           The wrapper owns the enter animation + press glow (drop-shadow
+           follows the masked stub alpha); the inner card owns the press
+           scale, because the enter animation's fill would otherwise
+           override :active transforms on the same element. */
         filteredLoops.map((loop, idx) => {
-        const isUnread = unreadLoopIds?.includes(loop.id);
+        const isUnread = Boolean(unreadLoopIds?.includes(loop.id));
         const latestMsg = recentMessages[loop.id];
+        const preview = formatRecentMessagePreview(latestMsg, session?.user?.id);
+        const cal = calendarParts(loop.departure_time);
+        const openChat = () => {
+          if (isUnread) markLoopAsRead(loop.id);
+          setSelectedLoop(loop);
+          setChatSource("chat-list");
+          setView("chat");
+        };
 
         return (
           <div
             key={loop.id}
             style={{ "--stagger-delay": `${Math.min(idx, 8) * 45}ms` } as React.CSSProperties}
-            onClick={() => {
-              if (isUnread) markLoopAsRead(loop.id);
-              setSelectedLoop(loop);
-              setChatSource("chat-list");
-              setView("chat");
-            }}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                if (isUnread) markLoopAsRead(loop.id);
-                setSelectedLoop(loop);
-                setChatSource("chat-list");
-                setView("chat");
-              }
-            }}
-            className={`p-3 px-3.5 rounded-[20px] transition-all duration-150 cursor-pointer active:scale-[0.965] animate-card-enter ${
-              isPaper
-                ? "bg-[#FAF8F5] border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420]"
-                : isDark
-                ? "bg-[#121214] border border-white/10 hover:border-white/20"
-                : "bg-white border border-black/[0.08] shadow-[0_2px_10px_rgba(0,0,0,0.02)]"
-            } ${isUnread ? (isPaper ? "ring-2 ring-[#FFC554]" : isDark ? "ring-1 ring-[#FFC554]/60" : "ring-1 ring-[#8A5A00]/60") : ""}`}
+            className="group animate-card-enter transition-[filter] duration-150 active:[filter:drop-shadow(0_0_16px_rgba(255,197,84,0.45))]"
           >
-            {/* Top Row: Icon + Destination + Time + Chevron */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                {/* Destination Icon Badge (Compact w-9 h-9) */}
-                <div
-                  className={`w-9 h-9 rounded-[14px] flex items-center justify-center shrink-0 transition-colors ${
-                    isDark
-                      ? "bg-[#281c08] text-[#FFC554] border border-[#FFC554]/20"
-                      : "bg-[#FFC554]/10 text-[#8A5A00] border border-[#8A5A00]/20"
+            <div
+              onClick={openChat}
+              role="button"
+              tabIndex={0}
+              data-unread={isUnread || undefined}
+              aria-label={`${loop.destination}, departs ${formatDepartureDate(loop.departure_time)}${isUnread ? ", unread messages" : ""}. ${preview.text}`}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  openChat();
+                }
+              }}
+              style={STUB_MASK}
+              className={`relative flex h-[112px] cursor-pointer items-stretch overflow-hidden rounded-[14px] transition-transform duration-150 group-active:scale-[0.98] focus-visible:shadow-[inset_0_0_0_2px_rgba(255,197,84,0.9)] ${
+                isPaper
+                  ? `border-2 bg-[linear-gradient(160deg,#FDFAF0,#F7EFDB)] text-[#2A2420] ${isUnread ? "border-[#B97E10]" : "border-[#2A2420]"}`
+                  : isDark
+                  ? `border bg-[linear-gradient(160deg,#26262b,#161619)] text-white ${isUnread ? "border-[#FFC554]/80" : "border-white/[0.14] hover:border-white/25"}`
+                  : `border bg-[linear-gradient(160deg,#FFFDF7,#F4EDDD)] text-[#1C1917] ${isUnread ? "border-[#B97E10]" : "border-[#C9B992] hover:border-[#B39F72]"}`
+              }`}
+            >
+              {/* Left stub: destination icon (perforation at ~20%) */}
+              <div
+                data-destination-icon={destinationIconKind(loop.destination)}
+                className={`flex w-[20%] shrink-0 items-center justify-center ${
+                  isDark ? "text-[#E9B44C]" : "text-[#8A5A00]"
+                }`}
+              >
+                <DestinationIcon dest={loop.destination} />
+              </div>
+              <div
+                aria-hidden
+                className={`absolute inset-y-2 left-[20%] border-l border-dashed ${
+                  isPaper
+                    ? "border-[#2A2420]/35"
+                    : isDark
+                    ? "border-white/25"
+                    : "border-[#8A5A00]/35"
+                }`}
+              />
+
+              {/* Centre: destination (2 lines max) + one-line preview */}
+              <div className="flex min-w-0 flex-1 flex-col justify-between py-3 pl-3.5 pr-2">
+                <h3 className={`line-clamp-2 break-words font-extrabold uppercase leading-[1.18] tracking-[0.01em] ${isPaper ? "text-[14px]" : "text-[15px]"}`}>
+                  {loop.destination}
+                </h3>
+                <p
+                  className={`flex min-w-0 items-center gap-1.5 truncate leading-snug ${isPaper ? "text-[11.5px]" : "text-[12.5px]"} ${
+                    isUnread
+                      ? `font-bold ${isDark ? "text-white" : isPaper ? "text-[#2A2420]" : "text-[#1C1917]"}`
+                      : `font-medium ${mutedText}`
                   }`}
                 >
-                  {getDestinationIcon(loop.destination, loop.vehicle_type)}
-                </div>
-
-                {/* Destination & Time */}
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="font-black text-xs sm:text-[13px] uppercase tracking-tight leading-snug break-words">
-                      {loop.destination}
-                    </h3>
-                    {isUnread && (
-                      <span className={`w-1.5 h-1.5 rounded-full ${isDark ? "bg-[#FFC554]" : "bg-[#FFC554]"} animate-pulse shrink-0`} />
-                    )}
-                  </div>
-                  <p className={`text-[10px] font-medium ${mutedText} mt-0.5`}>
-                    {formatDepartureDate(loop.departure_time)}
-                  </p>
-                </div>
+                  {isUnread && (
+                    <span
+                      aria-hidden
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full animate-pulse ${isDark ? "bg-[#FFC554]" : "bg-[#B97E10]"}`}
+                    />
+                  )}
+                  {preview.isLocation && (
+                    <MapPin
+                      size={12}
+                      aria-hidden
+                      className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}
+                    />
+                  )}
+                  <span className="truncate">{preview.text}</span>
+                </p>
               </div>
 
-              {/* Chevron */}
-              <ChevronRight size={16} className="opacity-40 shrink-0 ml-2" />
-            </div>
-
-            {/* ONLY render recent message if an actual message exists */}
-            {latestMsg?.content && (
-              <>
-                {/* Subtle Divider Line */}
+              {/* Right: tear-off departure calendar */}
+              <div className="flex shrink-0 items-center py-2.5 pr-3">
                 <div
-                  className={`border-t ${
-                    isDark ? "border-white/[0.06]" : "border-black/[0.05]"
-                  } my-2 pt-1.5`}
-                />
-
-                {/* Bottom Row: Actual Recent message + real timestamp */}
-                <div>
-                  <span className={`text-[9px] font-medium ${mutedText} block mb-0.5`}>
-                    Recent message
-                  </span>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-bold truncate opacity-90 flex items-center">
-                      {(() => {
-                        const preview = formatRecentMessagePreview(latestMsg, session?.user?.id);
-                        return (
-                          <>
-                            {preview.isLocation && (
-                              <MapPin size={11} className={`inline mr-1 shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`} />
-                            )}
-                            <span className="truncate">{preview.text}</span>
-                          </>
-                        );
-                      })()}
-                    </p>
-                    <span className={`text-[10px] font-medium ${mutedText} shrink-0 ml-2`}>
-                      {formatMessageTime(latestMsg.created_at)}
-                    </span>
+                  aria-hidden
+                  className={`relative h-[90px] w-[68px] ${isUnread ? "brightness-110" : ""}`}
+                >
+                  {/* Binding rings */}
+                  <span
+                    className={`absolute -top-[5px] left-[14px] z-10 h-[13px] w-[5px] rounded-full border-2 ${
+                      isDark ? "border-zinc-300 bg-[#161619]" : "border-zinc-500 bg-[#FFFDF7]"
+                    }`}
+                  />
+                  <span
+                    className={`absolute -top-[5px] right-[14px] z-10 h-[13px] w-[5px] rounded-full border-2 ${
+                      isDark ? "border-zinc-300 bg-[#161619]" : "border-zinc-500 bg-[#FFFDF7]"
+                    }`}
+                  />
+                  <div
+                    className={`flex h-full flex-col overflow-hidden rounded-[10px] ${
+                      isPaper
+                        ? `border-2 bg-[#FFFDF4] ${isUnread ? "border-[#B97E10] shadow-[0_0_0_2px_rgba(255,197,84,0.55)]" : "border-[#2A2420]"}`
+                        : isDark
+                        ? `border bg-[#101012] ${isUnread ? "border-[#FFC554] shadow-[0_0_12px_rgba(255,197,84,0.35)]" : "border-[#E9B44C]/50"}`
+                        : `border bg-[#FFFDF7] ${isUnread ? "border-[#B97E10] shadow-[0_0_10px_rgba(255,197,84,0.5)]" : "border-[#C9A44C]/70"}`
+                    }`}
+                  >
+                    <div
+                      className={`flex h-[21px] shrink-0 items-center justify-center text-[10.5px] font-black tracking-[0.14em] ${
+                        isUnread ? "bg-[#FFC554] text-black" : "bg-[#D9A441] text-[#241A05]"
+                      }`}
+                    >
+                      {cal.month}
+                    </div>
+                    <div
+                      className={`flex flex-1 items-center justify-center text-[30px] font-black leading-none ${
+                        isDark ? "text-[#F3C969]" : "text-[#1C1917]"
+                      }`}
+                    >
+                      {cal.day}
+                    </div>
+                    <div
+                      className={`mx-1.5 border-t border-dashed ${
+                        isDark ? "border-[#E9B44C]/40" : "border-[#8A5A00]/40"
+                      }`}
+                    />
+                    <div
+                      className={`flex h-[20px] shrink-0 items-center justify-center text-[11px] font-bold tracking-wide ${
+                        isDark ? "text-[#F3C969]" : "text-[#8A5A00]"
+                      }`}
+                    >
+                      {cal.time}
+                    </div>
                   </div>
                 </div>
-              </>
-            )}
+              </div>
+            </div>
           </div>
         );
       })

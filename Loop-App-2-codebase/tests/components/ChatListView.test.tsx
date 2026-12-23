@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import ChatListView, { CHAT_LIST_POLL_MS, CHAT_LIST_POLL_JITTER_MS } from "@/components/sections/ChatListView";
 import { supabase } from "@/lib/supabase";
@@ -78,12 +78,12 @@ vi.mock("@/lib/supabase", () => {
   };
 });
 
-const makeLoop = (id: string, destination: string) => ({
+const makeLoop = (id: string, destination: string, departureTime?: string) => ({
   id,
   creator_id: "host-1",
   start_point: "VIT-AP Main Gate",
   destination,
-  departure_time: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+  departure_time: departureTime ?? new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
   participants_limit: 4,
   member_count: 2,
   status: "open",
@@ -113,6 +113,7 @@ const baseContext = {
 describe("ChatListView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     listData = listRows;
     mockUseLoop.mockReturnValue(baseContext);
   });
@@ -127,20 +128,88 @@ describe("ChatListView", () => {
     render(<ChatListView />);
     expect(await screen.findByText("Vijayawada Station")).toBeInTheDocument();
     expect(screen.getByText("Amaravati")).toBeInTheDocument();
-    // Plain-text preview renders the raw content…
-    expect(await screen.findByText(/leaving from the main gate now/i)).toBeInTheDocument();
-    // …and a location share from another member renders the sender-name form.
-    expect(await screen.findByText("Location shared by Priya")).toBeInTheDocument();
+    // Plain-text preview is prefixed with the sender's first name…
+    expect(await screen.findByText("Alex: Leaving from the main gate now")).toBeInTheDocument();
+    // …and a location share renders the sender + shared-location form,
+    // never the raw maps URL.
+    expect(await screen.findByText("Priya: Shared a location")).toBeInTheDocument();
+    expect(screen.queryByText(/maps\.google\.com/)).not.toBeInTheDocument();
   });
 
-  it("marks the unread ride with a pulse ring but not the read one", () => {
+  it("marks only the unread stub: brighter border, bold preview, pulse dot", async () => {
     const { container } = render(<ChatListView />);
     const cards = container.querySelectorAll('[role="button"]');
     expect(cards).toHaveLength(2);
-    expect(cards[0].className).toContain("ring-1"); // loop-1 unread
-    expect(cards[1].className).not.toContain("ring-1"); // loop-2 read
-    const pulses = container.querySelectorAll("span.animate-pulse");
-    expect(pulses.length).toBeGreaterThanOrEqual(1);
+    expect(cards[0].getAttribute("data-unread")).toBe("true"); // loop-1 unread
+    expect(cards[0].className).toContain("border-[#FFC554]/80");
+    expect(cards[1].getAttribute("data-unread")).toBeNull(); // loop-2 read
+    expect(cards[1].className).not.toContain("border-[#FFC554]/80");
+    const unreadPreview = await screen.findByText("Alex: Leaving from the main gate now");
+    expect(unreadPreview.closest("p")?.className).toContain("font-bold");
+    const readPreview = screen.getByText("Priya: Shared a location");
+    expect(readPreview.closest("p")?.className).not.toContain("font-bold");
+    expect(container.querySelectorAll("span.animate-pulse")).toHaveLength(1);
+  });
+
+  it("renders the tear-off calendar (month band, day, compact time) and destination icon", () => {
+    const departure = new Date(2027, 0, 5, 8, 0).toISOString(); // local Jan 5, 8 AM
+    mockUseLoop.mockReturnValue({
+      ...baseContext,
+      chatLoops: [makeLoop("loop-cal", "Vijayawada Railway Station", departure)],
+      userJoinedLoops: ["loop-cal"],
+      unreadLoopIds: [],
+    });
+    listData = [];
+    const { container } = render(<ChatListView />);
+    expect(screen.getByText("JAN")).toBeInTheDocument();
+    expect(screen.getByText("5")).toBeInTheDocument();
+    expect(screen.getByText("8 AM")).toBeInTheDocument();
+    expect(container.querySelector('[data-destination-icon="train"]')).not.toBeNull();
+  });
+
+  it("picks stub icons by destination: bus, airport, mall, campus, secretariat, flag", () => {
+    const loops = [
+      makeLoop("i-bus", "Vijayawada Bus Stand (PNBS)"),
+      makeLoop("i-air", "Vijayawada Airport"),
+      makeLoop("i-mall", "PVP Square Mall, Vijayawada"),
+      makeLoop("i-campus", "VIT-AP Campus"),
+      makeLoop("i-sec", "AP Secretariat"),
+      makeLoop("i-flag", "Mangalagiri"),
+    ];
+    mockUseLoop.mockReturnValue({
+      ...baseContext,
+      chatLoops: loops,
+      userJoinedLoops: loops.map((l) => l.id),
+      unreadLoopIds: [],
+    });
+    listData = [];
+    const { container } = render(<ChatListView />);
+    const kinds = [...container.querySelectorAll("[data-destination-icon]")].map((el) =>
+      el.getAttribute("data-destination-icon")
+    );
+    expect(kinds).toEqual(["bus", "airport", "mall", "campus", "secretariat", "flag"]);
+  });
+
+  it("prefixes your own latest message with You: and shows No messages yet when empty", async () => {
+    mockUseLoop.mockReturnValue({
+      ...baseContext,
+      chatLoops: [makeLoop("loop-own", "Vijayawada Airport"), makeLoop("loop-empty", "VIT-AP Campus")],
+      userJoinedLoops: ["loop-own", "loop-empty"],
+      unreadLoopIds: [],
+    });
+    listData = [
+      {
+        loop_id: "loop-own",
+        content: "Boarding pass ready, see you at departures",
+        created_at: nowIso(2),
+        user_id: "user-1",
+      },
+    ];
+    render(<ChatListView />);
+    expect(
+      await screen.findByText("You: Boarding pass ready, see you at departures")
+    ).toBeInTheDocument();
+    expect(screen.getByText("No messages yet")).toBeInTheDocument();
   });
 
   it("opens the ride chat, clears the unread blob, and sets the chat source", () => {
@@ -205,6 +274,17 @@ describe("ChatListView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("search matches the sender first name in the preview", async () => {
+    mockUseLoop.mockReturnValue({ ...baseContext, isChatSearchOpen: true });
+    render(<ChatListView />);
+    expect(await screen.findByText("Alex: Leaving from the main gate now")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("Search conversations..."), {
+      target: { value: "priya" },
+    });
+    expect(screen.queryByText("Vijayawada Station")).not.toBeInTheDocument();
+    expect(screen.getByText("Amaravati")).toBeInTheDocument();
   });
 
   it("returns home from the empty state via Explore Campus Rides", () => {
