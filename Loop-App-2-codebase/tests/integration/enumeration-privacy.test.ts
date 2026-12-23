@@ -226,7 +226,9 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
         const liveContacts = await tx`SELECT * FROM public.get_loop_contacts(${liveLoop})`;
         expect(liveContacts.length).toBe(2);
 
-        // --- Avatar erasure matches flat upload path ----------------------
+        // --- Avatar erasure is Storage-API only (20261140): the SQL scrub
+        // must NOT delete storage.objects (Supabase blocks it and account
+        // deletion rolled back). Rows remain for the route to remove. ---
         // Back to owner role for storage seeding + service RPC.
         await tx`RESET ROLE`;
         await tx`
@@ -240,7 +242,7 @@ describe.skipIf(!hasDb)("enumeration & profile privacy (20261115)", () => {
         expect(await count(await tx`
           SELECT count(*)::int AS c FROM storage.objects
           WHERE bucket_id = 'avatars' AND name LIKE ${rider} || '%'
-        `)).toBe(0);
+        `)).toBe(2);
         expect(await count(await tx`
           SELECT count(*)::int AS c FROM storage.objects
           WHERE bucket_id = 'avatars' AND name LIKE ${host} || '-%'

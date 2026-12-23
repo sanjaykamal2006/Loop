@@ -271,7 +271,9 @@ describe.skipIf(!hasDb)("V2 major hardening (20261116)", () => {
           WHERE bucket_id = 'avatars'
             AND (name LIKE ${"%" + otherAvatarUser + "%"} OR name = 'unprefixed-name.webp')
         `;
-        expect(remaining.length).toBe(0);
+        // 20261140: SQL scrub no longer deletes storage.objects (blocked by
+        // Supabase); the account-delete route removes them via Storage API.
+        expect(remaining.length).toBe(2);
         const kept = await tx`
           SELECT name FROM storage.objects
           WHERE bucket_id = 'avatars' AND name = ${host + "-keep.webp"}
