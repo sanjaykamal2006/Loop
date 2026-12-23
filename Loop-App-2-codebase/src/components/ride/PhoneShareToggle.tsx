@@ -69,6 +69,15 @@ export function PhoneShareToggle({
   const handleToggle = async () => {
     if (shared === null || busy) return;
     const next = !shared;
+    if (next && !hasOwnPhone) {
+      // Mutual means mutual: the DB rejects sharing with no number of
+      // your own (20261138); say so plainly instead of a failed save.
+      const message =
+        "Add your phone number in Profile first — sharing needs your own number too.";
+      setError(message);
+      toast.error(message);
+      return;
+    }
     setBusy(true);
     setError(null);
     const result = await setOwnPhoneShared(loopId, userId, next);
@@ -145,8 +154,35 @@ export function PhoneShareToggle({
       <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
         {shared === null && !error
           ? "Loading your sharing setting…"
-          : "Only members who also share see your number, from 2 hours before departure."}
+          : "Only members who also share see your number, from 2 hours before departure. Members who join late see it only if you share again after they join."}
       </p>
+      {isOn && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            // Explicit re-consent: re-affirming sharing re-stamps consent
+            // in the DB, unlocking your number for late joiners too.
+            setBusy(true);
+            setError(null);
+            const result = await setOwnPhoneShared(loopId, userId, true);
+            setBusy(false);
+            if (result.error || result.shared === null) {
+              const message =
+                result.error ?? "Couldn't update your sharing setting. Please try again.";
+              setError(message);
+              toast.error(message);
+              return;
+            }
+            setShared(true);
+            onSharingChangeRef.current?.(true);
+            toast.success("Sharing refreshed — everyone in this ride who shares can now see your number in the window.");
+          }}
+          className={`min-h-[44px] px-3 rounded-full text-[11px] font-black uppercase tracking-wider active:scale-95 transition-all disabled:opacity-50 ${isDark && !isPaper ? "bg-white/10 text-white" : "bg-black/5 text-zinc-900"}`}
+        >
+          Share with late joiners too
+        </button>
+      )}
       {!hasOwnPhone && (
         <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
           Add a number in Profile first — there&apos;s none to show yet.

@@ -137,10 +137,10 @@ export async function POST(req: NextRequest) {
       );
     }
     if (!loop.status || !(LIVE_LOOP_STATUSES as readonly string[]).includes(loop.status)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_not_live" });
+      return NextResponse.json({ success: true });
     }
     if (isRideExpired(loop.expires_at)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_expired" });
+      return NextResponse.json({ success: true });
     }
 
     const recipientIds = chatPushRecipientIds({
@@ -149,21 +149,17 @@ export async function POST(req: NextRequest) {
       senderId: user.id,
     });
 
-    const result = await dispatchChatMessagePush({
+    await dispatchChatMessagePush({
       loopId,
       destination: loop.destination,
       recipientIds,
       actorId: user.id,
     });
 
-    return NextResponse.json({
-      success: true,
-      notified: result.notified,
-      ...(result.reason ? { reason: result.reason } : {}),
-      sent: result.sent,
-      failed: result.failed,
-      capped: result.cappedRecipientIds.length,
-    });
+    // Uniform response (B1): counts/reasons would leak block status and
+    // subscription existence to the caller. Same bare success as
+    // notify-route-alert for every non-error outcome.
+    return NextResponse.json({ success: true });
   } catch (err: unknown) {
     logger.error("push/notify-chat error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -166,7 +166,7 @@ describe("POST /api/push/notify-cancel", () => {
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body).toMatchObject({ notified: false, reason: "ride_not_cancelled" });
+    expect(body).toEqual({ success: true }); // uniform: no block/subscription oracle (B1)
     expect(sendPushMock).not.toHaveBeenCalled();
     // Only the overall per-caller budget was touched, not the dedupe slot.
     expect(rateLimitMock).not.toHaveBeenCalledWith(`push-notify-cancel:${LOOP_ID}`);
@@ -179,7 +179,7 @@ describe("POST /api/push/notify-cancel", () => {
     const { POST } = await import("@/app/api/push/notify-cancel/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
-    expect(body).toMatchObject({ notified: false, reason: "cancel_not_recent" });
+    expect(body).toEqual({ success: true }); // uniform: no block/subscription oracle (B1)
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
@@ -190,7 +190,7 @@ describe("POST /api/push/notify-cancel", () => {
     const { POST } = await import("@/app/api/push/notify-cancel/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
-    expect(body).toMatchObject({ notified: false, reason: "ride_expired" });
+    expect(body).toEqual({ success: true }); // uniform: no block/subscription oracle (B1)
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
@@ -199,7 +199,7 @@ describe("POST /api/push/notify-cancel", () => {
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.notified).toBe(true);
+    expect(body).toEqual({ success: true }); // uniform response (B1)
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock).toHaveBeenCalledWith({
       userIds: [MEMBER_ID, MEMBER2_ID],
@@ -227,7 +227,7 @@ describe("POST /api/push/notify-cancel", () => {
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body).toMatchObject({ notified: false, reason: "duplicate" });
+    expect(body).toEqual({ success: true }); // uniform: no block/subscription oracle (B1)
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
@@ -238,7 +238,7 @@ describe("POST /api/push/notify-cancel", () => {
     const { POST } = await import("@/app/api/push/notify-cancel/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
-    expect(body.notified).toBe(false);
+    expect(body).toEqual({ success: true }); // uniform response (B1)
     expect(releaseMock).toHaveBeenCalledWith(`push-notify-cancel:${LOOP_ID}`);
   });
 
@@ -249,7 +249,7 @@ describe("POST /api/push/notify-cancel", () => {
     const { POST } = await import("@/app/api/push/notify-cancel/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
-    expect(body.notified).toBe(false);
+    expect(body).toEqual({ success: true }); // uniform response (B1)
     expect(releaseMock).not.toHaveBeenCalled();
   });
 });

@@ -286,7 +286,8 @@ export default function EditLoopModal({
         const announced = await postChatAnnouncement(
           loop.id,
           loop.creator_id,
-          `[Update] Ride updated by host:\n• ${changes.join("\n• ")}`
+          `[Update] Ride updated by host:\n• ${changes.join("\n• ")}`,
+          { kind: "host_update" }
         );
         if (!announced) {
           toast.error(

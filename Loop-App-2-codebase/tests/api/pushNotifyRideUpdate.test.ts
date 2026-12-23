@@ -39,7 +39,7 @@ const fixtures = {
   loop: null as Record<string, unknown> | null,
   returnLoop: null as Record<string, unknown> | null,
   members: [] as { user_id: string }[],
-  messages: [] as { id: string; content: string; created_at: string }[],
+  messages: [] as { id: string; content?: string; payload?: { return_loop_id: string } | null; created_at: string }[],
 };
 
 function builder(table: string) {
@@ -105,6 +105,8 @@ function liveLoop(overrides: Record<string, unknown> = {}) {
     status: "open",
     expires_at: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
     created_at: new Date().toISOString(),
+    host_edited_at: new Date().toISOString(),
+    phone_reset_at: new Date().toISOString(),
     ...overrides,
   };
 }
@@ -117,14 +119,7 @@ beforeEach(() => {
   fixtures.loop = liveLoop();
   fixtures.returnLoop = null;
   fixtures.members = [{ user_id: HOST_ID }, { user_id: MEMBER_ID }];
-  fixtures.messages = [
-    {
-      id: "m1",
-      content:
-        "[Update] Ride updated by host:\n• Schedule: tomorrow 9 AM\n• Phone sharing reset: because departure moved earlier, number sharing is off for everyone",
-      created_at: new Date().toISOString(),
-    },
-  ];
+  fixtures.messages = [];
 });
 
 describe("POST /api/push/notify-ride-update", () => {
@@ -141,7 +136,7 @@ describe("POST /api/push/notify-ride-update", () => {
     expect(sent.payload.title).toBe("Your ride was updated");
     expect(sent.payload.body).toContain("Phone sharing was reset to off");
     // No announcement text beyond the reset fact leaks into the push.
-    expect(sent.payload.body).not.toContain("tomorrow 9 AM");
+    expect(sent.payload.body).not.toContain("Schedule");
     expect(sent.payload.tag).toBe(`loop-ride-update-${LOOP_ID}`);
   });
 
@@ -153,22 +148,14 @@ describe("POST /api/push/notify-ride-update", () => {
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
-  it("an ordinary chat message is not an announcement", async () => {
-    fixtures.messages = [
-      { id: "m1", content: "running 5 min late", created_at: new Date().toISOString() },
-    ];
-    const { POST } = await import("@/app/api/push/notify-ride-update/route");
-    const res = await POST(req());
-    expect(res.status).toBe(403);
-    expect(sendPushMock).not.toHaveBeenCalled();
-  });
-
-  it("a stale announcement cannot be replayed", async () => {
+  it("a forged typed announcement prefix triggers nothing (B2)", async () => {
+    fixtures.loop = liveLoop({ host_edited_at: null, phone_reset_at: null });
     fixtures.messages = [
       {
         id: "m1",
-        content: "[Update] Ride updated by host:\n• Seats: 4",
-        created_at: new Date(Date.now() - 30 * 60_000).toISOString(),
+        content:
+          "[Update] Ride updated by host: anything\nPhone sharing reset: fake",
+        created_at: new Date().toISOString(),
       },
     ];
     const { POST } = await import("@/app/api/push/notify-ride-update/route");
@@ -177,11 +164,22 @@ describe("POST /api/push/notify-ride-update", () => {
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
+  it("a stale edit stamp cannot be replayed", async () => {
+    const stale = new Date(Date.now() - 30 * 60_000).toISOString();
+    fixtures.loop = liveLoop({ host_edited_at: stale, phone_reset_at: stale });
+    fixtures.messages = [];
+    const { POST } = await import("@/app/api/push/notify-ride-update/route");
+    const res = await POST(req());
+    expect(res.status).toBe(403);
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
   it("return-trip announcement pushes members when the return ride is real", async () => {
+    fixtures.loop = liveLoop({ host_edited_at: null, phone_reset_at: null });
     fixtures.messages = [
       {
         id: "m1",
-        content: `Return trip available! Check it out [return_loop:${RETURN_ID}]`,
+        payload: { return_loop_id: RETURN_ID },
         created_at: new Date().toISOString(),
       },
     ];
@@ -202,10 +200,11 @@ describe("POST /api/push/notify-ride-update", () => {
   });
 
   it("a fake return-trip announcement is rejected", async () => {
+    fixtures.loop = liveLoop({ host_edited_at: null, phone_reset_at: null });
     fixtures.messages = [
       {
         id: "m1",
-        content: `Return trip available! Check it out [return_loop:${RETURN_ID}]`,
+        payload: { return_loop_id: RETURN_ID },
         created_at: new Date().toISOString(),
       },
     ];

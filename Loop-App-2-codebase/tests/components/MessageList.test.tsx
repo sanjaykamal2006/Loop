@@ -70,11 +70,18 @@ function makeRoom(overrides: RoomOverrides = {}): ChatRoom {
   } as unknown as ChatRoom;
 }
 
-const msg = (id: string, userId: string, content: string, opts: { createdAt?: string } = {}) => ({
+const msg = (
+  id: string,
+  userId: string,
+  content: string,
+  opts: { createdAt?: string; kind?: string; payload?: Record<string, unknown> } = {}
+) => ({
   id,
   loop_id: "loop-1",
   user_id: userId,
   content,
+  kind: opts.kind ?? "text",
+  payload: opts.payload ?? null,
   created_at: opts.createdAt || "2026-10-19T10:15:00Z",
   reactions: {},
   profiles: { display_name: userId === "user-1" ? "Sanjay" : "Alex", avatar_url: null },
@@ -173,20 +180,30 @@ describe("MessageList", () => {
     render(
       <MessageList
         room={makeRoom({
-          messages: [msg("m-1", "user-2", "Return trip available! Check it out [return_loop:loop-9]")],
+          messages: [
+            msg("m-1", "user-2", "Return trip available! Check it out", {
+              kind: "return_trip",
+              payload: { return_loop_id: "123e4567-e89b-42d3-a456-426614174009" },
+            }),
+          ],
           handleOpenReturnLoop,
         })}
       />)
     ;
     fireEvent.click(screen.getByRole("button", { name: /view return ride/i }));
-    expect(handleOpenReturnLoop).toHaveBeenCalledWith("loop-9");
+    expect(handleOpenReturnLoop).toHaveBeenCalledWith("123e4567-e89b-42d3-a456-426614174009");
   });
 
   it("renders location shares with a maps link", () => {
     render(
       <MessageList
         room={makeRoom({
-          messages: [msg("m-1", "user-2", "Location shared: https://maps.google.com/maps?q=16.5,80.6")],
+          messages: [
+            msg("m-1", "user-2", "Location shared: https://maps.google.com/maps?q=16.5,80.6", {
+              kind: "location_pin",
+              payload: { lat: 16.5, lng: 80.6 },
+            }),
+          ],
         })}
       />
     );
@@ -198,6 +215,30 @@ describe("MessageList", () => {
     expect(screen.getByText("One-time pin")).toBeInTheDocument();
     expect(screen.getByText(/stays in chat history/i)).toBeInTheDocument();
     expect(screen.queryByText(/current location/i)).not.toBeInTheDocument();
+  });
+
+  it("typed card lookalikes render as plain text, never official cards (B3)", () => {
+    render(
+      <MessageList
+        room={makeRoom({
+          messages: [
+            msg(
+              "m-1",
+              "user-2",
+              "Return trip available! Check it out [return_loop:123e4567-e89b-42d3-a456-426614174009]"
+            ),
+            msg(
+              "m-2",
+              "user-2",
+              "Location shared: https://maps.google.com/maps?q=16.5,80.6"
+            ),
+          ],
+        })}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /view return ride/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Location pin")).not.toBeInTheDocument();
+    expect(screen.getByText(/return_loop:/)).toBeInTheDocument();
   });
 
   it("drives the inline edit box: save on Enter, cancel on Escape", () => {

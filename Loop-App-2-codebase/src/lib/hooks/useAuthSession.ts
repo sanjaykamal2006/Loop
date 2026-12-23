@@ -11,6 +11,7 @@ import { preloadAvatars } from "@/lib/imageOptimization";
 import { parseStudentEmail } from "@/lib/studentParser";
 import { toast } from "@/components/ui/NativeToast";
 import { clearUserStorage } from "@/lib/storage";
+import { clearAvatarImageCaches } from "@/lib/avatarUrl";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 import { validateProfileNameBio } from "@/lib/profilePii";
@@ -362,6 +363,8 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
     // contacts, legacy offline session, …) so a shared device cannot leak the
     // signed-out user's data to the next account that logs in.
     clearUserStorage();
+    // Photos are privacy-scoped: drop SW image caches too (C2).
+    await clearAvatarImageCaches();
     await supabase.auth.signOut({ scope: "global" });
     // Force reload as fallback — some desktop browsers don't fire the auth state change
     window.location.reload();

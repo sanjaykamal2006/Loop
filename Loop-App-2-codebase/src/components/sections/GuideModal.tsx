@@ -76,7 +76,7 @@ export const GUIDE_SECTIONS: { title: string; hook: string; points: string[] }[]
     hook: "Your number stays private until you both say yes.",
     points: [
       "Your number is never shown by default.",
-      "Tap “Share my number” in ride details. Only members who also share can see yours, and only from 2 hours before departure.",
+      "Tap “Share my number” in ride details (add your number in Profile first). Only members who also share can see yours, and only from 2 hours before departure. Someone who joins late sees your number only if you tap “Share with late joiners too” after they join.",
       "Turn it off any time before that window. After someone has seen your number, Loop cannot un-show it.",
     ],
   },

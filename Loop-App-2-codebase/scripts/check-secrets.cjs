@@ -36,9 +36,12 @@ const PLACEHOLDER_VALUES = new Set([
 // where real values get pasted during runbook edits, and .env.example is
 // one careless paste away from holding a live key. Placeholder values in
 // documented examples are allowlisted below.
-const SCANNABLE = /\.(ts|tsx|js|mjs|cjs|json|yml|yaml|sql|sh|env|md|example|txt)$/;
-// Also scan extensionless env templates and dotenv files by basename.
-const SCANNABLE_BASENAME = /^(\.env(\..*)?|.*\.env\.example)$/;
+// Scan every tracked file except known binaries (extensionless files and
+// docs included — a pasted secret does not care about the extension).
+// Binary content is also skipped at read time via a NUL check.
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|mp4|mov|mp3|wav|keystore|jks|p12|pfx|bin|exe|dll|so|dylib)$/i;
+const SCANNABLE = { test: (file) => !BINARY_EXT.test(file) };
+const SCANNABLE_BASENAME = { test: () => true };
 
 const PATTERNS = [
   {
@@ -57,28 +60,73 @@ const PATTERNS = [
   },
   {
     id: "assigned-secret",
-    re: /\b(SUPABASE_SERVICE_ROLE_KEY|ADMIN_STATS_SECRET|CLEANUP_CRON_SECRET|CRON_SECRET|EXTERNAL_EMAIL_WHITELIST|VAPID_PRIVATE_KEY|DATABASE_URL|PASSWORD|SECRET_TOKEN)\s*=\s*(["']?)(.+?)\2\s*$/,
+    // Env-style (KEY=value), code (KEY = "value") and YAML/JSON
+    // (KEY: value) assignments to secret-shaped names. The name list is
+    // generic (*_SECRET, *_PRIVATE_KEY, *PASSWORD*, …) so a new secret
+    // (REMINDERS_CRON_SECRET, ADMIN_REPORTS_SECRET, …) is covered the
+    // day it is invented, not after someone updates this file.
+    re: /\b([A-Z][A-Z0-9_]*(?:SECRET|PRIVATE_KEY|SERVICE_ROLE_KEY|PASSWORD|API_KEY|ACCESS_TOKEN)[A-Z0-9_]*)\s*[:=]\s*(?:"([^"\n]{4,})"|'([^'\n]{4,})'|([^\s"'`,;\]}]{4,}))/,
     hint: "hard-coded secret assignment",
     allowed: (line, match) => {
-      const value = match && match[3] ? match[3].trim() : "";
+      const quoted = match[2] !== undefined || match[3] !== undefined;
+      const value = (match[2] ?? match[3] ?? match[4] ?? "").trim();
       if (PLACEHOLDER_VALUES.has(value.toLowerCase())) return true;
-      if (value.startsWith("process.env.") || value === `\${process.env.`) return true;
-      if (value.startsWith("<") && value.endsWith(">")) return true; // <placeholder>
-      if (/^your-/.test(value.toLowerCase())) return true;
-      // Documented connection-string templates, e.g.
-      // postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres
+      if (value.startsWith("<") && value.endsWith(">")) return true;
+      if (/^your[-_]/i.test(value)) return true;
       if (value.includes("<password>") || value.includes("[YOUR-PASSWORD]")) return true;
-      // Obvious test fixtures: test-*/dummy-*/fake-*/mock-* values and
-      // example-domain whitelist examples in docs/.env.example comments.
-      const unquoted = value.replace(/^["']|["'];?$/g, "");
-      if (/^(test|dummy|fake|mock|example)[-_]/i.test(unquoted)) return true;
-      if (/@(example\.(com|org)|campus\.edu)\b/.test(unquoted)) return true;
-      // Non-literal right-hand sides (identifier/member expressions such
-      // as `process.env.X = origKey;`) cannot hard-code a secret. Unquoted
-      // env-style values (KEY=some-value) are literals and still checked.
-      if (/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*;?$/.test(value)) return true;
+      // Obvious test fixtures / example values.
+      if (/^(test|dummy|fake|mock|example|placeholder|changeme|redacted)[-_]/i.test(value)) return true;
+      if (/(^|[-_])test([-_]|$)/i.test(value)) return true;
+      if (/@(example\.(com|org)|campus\.edu)\b/.test(value)) return true;
+      // CI / docs references, never literals: ${{ secrets.X }}, ${VAR},
+      // process.env.X, secrets.X.
+      if (value.startsWith("${") || value.startsWith("$")) return true;
+      if (/^(process\.env|secrets|env|config|settings)\./.test(value)) return true;
+      if (quoted) {
+        // A quoted literal assigned to a secret name is a hard-coded
+        // secret unless it is a placeholder/fixture above — including
+        // identifier-shaped values like "abcDEF1234567890…" (C1: the old
+        // scanner waved those through as "expressions").
+        return false;
+      }
+      // Unquoted: an identifier/member expression in code
+      // (`process.env.X = origKey;`, `KEY = someVar`) cannot hard-code
+      // a secret. But a generated secret is also identifier-shaped
+      // (hex/base64url cron secret, VAPID key, sb_secret_…), so only
+      // short or plain-word identifiers count as expressions; anything
+      // long, digit-bearing or underscored is treated as a literal.
+      if (/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(value)) {
+        if (value.includes(".")) return true;
+        if (value.length <= 15) return true;
+        if (/^[a-z][a-zA-Z]*$/.test(value)) return true;
+        return false;
+      }
       return false;
     },
+  },
+  {
+    id: "supabase-secret-key",
+    re: /\bsb_secret_[A-Za-z0-9_-]{10,}/,
+    hint: "Supabase secret key (sb_secret_…) in source",
+    allowed: null,
+  },
+  {
+    id: "private-key-block",
+    re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/,
+    hint: "private key block in source",
+    allowed: null,
+  },
+  {
+    id: "github-token",
+    re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/,
+    hint: "GitHub token in source",
+    allowed: null,
+  },
+  {
+    id: "aws-access-key",
+    re: /\bAKIA[0-9A-Z]{16}\b/,
+    hint: "AWS access key id in source",
+    allowed: null,
   },
   {
     id: "jwt-shaped-token",
@@ -129,6 +177,7 @@ function main() {
     } catch {
       continue;
     }
+    if (content.includes("\0")) continue; // binary
     scanned++;
     const lines = content.split(/\r?\n/);
     lines.forEach((line, i) => {

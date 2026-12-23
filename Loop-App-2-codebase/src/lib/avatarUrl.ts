@@ -31,9 +31,11 @@ const PUBLIC_AVATAR_MARKER = "/storage/v1/object/public/avatars/";
 const BARE_PATH_RE =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:-[0-9]+)?(?:\/[A-Za-z0-9._-]+)?\.(?:jpg|jpeg|png|webp|gif|heic|heif|avif|jfif)$/i;
 
-export const AVATAR_SIGNED_URL_TTL_SECONDS = 3600;
+// Short-lived: a signed URL is a bearer link to a privacy-scoped photo,
+// so keep its life (and any HTTP cache of it) brief (C2).
+export const AVATAR_SIGNED_URL_TTL_SECONDS = 900;
 // Refresh a little before the signed URL actually expires.
-const CACHE_TTL_MS = (AVATAR_SIGNED_URL_TTL_SECONDS - 300) * 1000;
+const CACHE_TTL_MS = (AVATAR_SIGNED_URL_TTL_SECONDS - 120) * 1000;
 const FAILURE_CACHE_TTL_MS = 30_000;
 
 interface CacheEntry {
@@ -226,6 +228,26 @@ export async function resolveAvatarUrls(
 export function invalidateAvatarUrl(value: string | null | undefined): void {
   const path = parseAvatarObjectPath(value);
   if (path) signedCache.delete(path);
+}
+
+/**
+ * Drop every service-worker image cache on this device. Called on
+ * sign-out and after replacing/deleting your own avatar, so photos do
+ * not linger in Cache Storage for the next account or past revocation
+ * (C2). Best-effort: never throws.
+ */
+export async function clearAvatarImageCaches(): Promise<void> {
+  try {
+    if (typeof window === "undefined" || !("caches" in window)) return;
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k.startsWith("loop-images-"))
+        .map((k) => window.caches.delete(k))
+    );
+  } catch {
+    // Cache Storage unavailable (private mode etc.) — nothing to clear.
+  }
 }
 
 /** Test hook: clears signed-URL cache and in-flight requests. */

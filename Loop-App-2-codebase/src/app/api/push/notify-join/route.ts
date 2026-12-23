@@ -111,15 +111,15 @@ export async function POST(req: NextRequest) {
       );
     }
     if (!loop.creator_id || loop.creator_id === user.id) {
-      return NextResponse.json({ success: true, notified: false, reason: "no_recipient" });
+      return NextResponse.json({ success: true });
     }
     if (!loop.status || !(LIVE_LOOP_STATUSES as readonly string[]).includes(loop.status)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_not_live" });
+      return NextResponse.json({ success: true });
     }
     // Status can still read live after the ride window (departure + 5h)
     // until the expiry cron runs — a join then must not push the host.
     if (isRideExpired(loop.expires_at)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_expired" });
+      return NextResponse.json({ success: true });
     }
 
     // Block secrecy: never push the host about a joiner in a block
@@ -131,14 +131,14 @@ export async function POST(req: NextRequest) {
       adminClient
     );
     if (allowedHost.length === 0) {
-      return NextResponse.json({ success: true, notified: false, reason: "blocked_pair" });
+      return NextResponse.json({ success: true });
     }
 
     // Dedupe: one join notification per (caller, ride) per hour.
     const dedupeKey = `push-notify-join:${user.id}:${loopId}`;
     const dedupe = await checkRateLimit(dedupeKey, 1, 60 * 60 * 1000);
     if (!dedupe.allowed) {
-      return NextResponse.json({ success: true, notified: false, reason: "duplicate" });
+      return NextResponse.json({ success: true });
     }
 
     const payload = buildJoinPushPayload({
@@ -155,12 +155,7 @@ export async function POST(req: NextRequest) {
       await releaseRateLimit(dedupeKey);
     }
 
-    return NextResponse.json({
-      success: true,
-      notified: result.sent > 0,
-      sent: result.sent,
-      failed: result.failed,
-    });
+    return NextResponse.json({ success: true });
   } catch (err: unknown) {
     logger.error("push/notify-join error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

@@ -1,13 +1,3 @@
-export const parseReturnTripMessage = (content: string) => {
-  const match = content.match(/\[return_loop:([a-zA-Z0-9-]+)\]/);
-  if (match) {
-    const returnLoopId = match[1];
-    const displayText = content.replace(/\[return_loop:[a-zA-Z0-9-]+\]/, "").trim();
-    return { isReturn: true, displayText, returnLoopId };
-  }
-  return { isReturn: false, displayText: content, returnLoopId: null };
-};
-
 /** Local calendar-day key (YYYY-MM-DD) for grouping chat messages. */
 export const chatDayKey = (iso: string): string => {
   const d = new Date(iso);

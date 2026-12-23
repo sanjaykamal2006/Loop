@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
-  announcementResetsPhoneSharing,
   buildRideUpdatePushPayload,
-  classifyRideAnnouncement,
   isRecentRideAnnouncement,
+  resolveRideUpdateEvent,
 } from "@/lib/pushNotifyRideUpdate";
 
 const LOOP_ID = "11111111-1111-4111-8111-111111111111";
@@ -11,45 +10,74 @@ const RETURN_ID = "22222222-2222-4222-8222-222222222222";
 const MEMBER_ID = "33333333-3333-4333-8333-333333333333";
 const MEMBER2_ID = "44444444-4444-4444-8444-444444444444";
 
-describe("classifyRideAnnouncement", () => {
-  it("recognises the edit announcement", () => {
+describe("resolveRideUpdateEvent (B2: server events only)", () => {
+  const now = Date.now();
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  it("a fresh DB-stamped edit is an update; reset only when stamped with it", () => {
     expect(
-      classifyRideAnnouncement(
-        "[Update] Ride updated by host:\n• Schedule: Fri, 26 Dec, 9:00 AM"
-      )
-    ).toEqual({ kind: "update", returnLoopId: null });
+      resolveRideUpdateEvent({
+        hostEditedAt: iso(now),
+        phoneResetAt: iso(now),
+        returnMessages: [],
+        nowMs: now,
+      })
+    ).toEqual({ kind: "update", phoneSharingReset: true });
+    expect(
+      resolveRideUpdateEvent({
+        hostEditedAt: iso(now),
+        phoneResetAt: iso(now - 10 * 60_000),
+        returnMessages: [],
+        nowMs: now,
+      })
+    ).toEqual({ kind: "update", phoneSharingReset: false });
   });
 
-  it("recognises the return-trip announcement and extracts the ride id", () => {
+  it("no stamps = no event, whatever was typed in chat", () => {
+    // The forged-prefix attack: host types the announcement text but
+    // made no edit, so the DB stamps stay null and nothing fires.
     expect(
-      classifyRideAnnouncement(
-        `Return trip available! Check it out [return_loop:${RETURN_ID}]`
-      )
-    ).toEqual({ kind: "return-trip", returnLoopId: RETURN_ID });
-  });
-
-  it("ordinary chat and lookalikes are not announcements", () => {
-    expect(classifyRideAnnouncement("see you at the gate")).toBeNull();
-    expect(classifyRideAnnouncement("[Update] hello")).toBeNull();
-    expect(
-      classifyRideAnnouncement("Return trip available! Check it out")
+      resolveRideUpdateEvent({
+        hostEditedAt: null,
+        phoneResetAt: null,
+        returnMessages: [],
+        nowMs: now,
+      })
     ).toBeNull();
-    expect(classifyRideAnnouncement(null)).toBeNull();
-    expect(classifyRideAnnouncement("")).toBeNull();
   });
-});
 
-describe("announcementResetsPhoneSharing", () => {
-  it("detects the reset line the edit flow posts", () => {
+  it("a stale edit stamp cannot be replayed", () => {
     expect(
-      announcementResetsPhoneSharing(
-        "[Update] Ride updated by host:\n• Phone sharing reset: because the route changed, number sharing is off for everyone"
-      )
-    ).toBe(true);
+      resolveRideUpdateEvent({
+        hostEditedAt: iso(now - 30 * 60_000),
+        phoneResetAt: iso(now - 30 * 60_000),
+        returnMessages: [],
+        nowMs: now,
+      })
+    ).toBeNull();
+  });
+
+  it("structured return-trip message resolves; junk payload does not", () => {
     expect(
-      announcementResetsPhoneSharing("[Update] Ride updated by host:\n• Seats: 4")
-    ).toBe(false);
-    expect(announcementResetsPhoneSharing(null)).toBe(false);
+      resolveRideUpdateEvent({
+        hostEditedAt: null,
+        phoneResetAt: null,
+        returnMessages: [
+          { created_at: iso(now), payload: { return_loop_id: RETURN_ID } },
+        ],
+        nowMs: now,
+      })
+    ).toEqual({ kind: "return-trip", returnLoopId: RETURN_ID });
+    expect(
+      resolveRideUpdateEvent({
+        hostEditedAt: null,
+        phoneResetAt: null,
+        returnMessages: [
+          { created_at: iso(now), payload: { return_loop_id: "junk" } },
+        ],
+        nowMs: now,
+      })
+    ).toBeNull();
   });
 });
 

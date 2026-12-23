@@ -8,8 +8,11 @@
  *     per ride, never global, and off until the member turns it on.
  *   - The DB enforces reveal: `get_loop_contacts` returns a member's
  *     number only when BOTH the viewer and that member have
- *     `phone_shared = true` for this ride AND it is within 2 hours
- *     before departure (through the ride window).
+ *     `phone_shared = true` for this ride, the viewer has a number of
+ *     their own on file, it is within 2 hours before departure
+ *     (through the ride window), and the cohort consent is pairwise —
+ *     a viewer who joined inside/after the window only sees owners who
+ *     (re)consented after they joined (20261138, A2).
  * The client therefore never decides who may see a number: it shows a
  * number only when the DB returned one, and shows an honest placeholder
  * otherwise. This module only reads/writes the caller's OWN
@@ -119,6 +122,12 @@ export async function setOwnPhoneShared(
     });
     if (!error) {
       return { shared: data === true, error: null };
+    }
+    if (/add your phone number/i.test(error.message)) {
+      return {
+        shared: null,
+        error: "Add your phone number in Profile first — sharing needs your own number too.",
+      };
     }
     if (/not a member/i.test(error.message)) {
       return {

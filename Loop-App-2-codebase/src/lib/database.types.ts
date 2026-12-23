@@ -121,14 +121,14 @@ isOneToOne: false
                   ]
                 },"loop_members": {
                   Row: {
-                    "joined_at": string | null,"loop_id": string,"phone_shared": boolean,"user_id": string
+                    "joined_at": string | null,"loop_id": string,"phone_shared": boolean,"phone_shared_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "joined_at"?: string | null,"loop_id": string,"phone_shared"?: boolean,"user_id": string
+                    "joined_at"?: string | null,"loop_id": string,"phone_shared"?: boolean,"phone_shared_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "joined_at"?: string | null,"loop_id"?: string,"phone_shared"?: boolean,"user_id"?: string
+                    "joined_at"?: string | null,"loop_id"?: string,"phone_shared"?: boolean,"phone_shared_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -173,14 +173,14 @@ isOneToOne: false
                   ]
                 },"loops": {
                   Row: {
-                    "category": string | null,"created_at": string | null,"creator_id": string | null,"departure_time": string | null,"destination": string,"expires_at": string,"gender_preference": string,"id": string,"is_driver_offering": boolean | null,"is_female_only": boolean | null,"participants_limit": number,"purpose": string | null,"start_point": string | null,"start_time_type": string | null,"status": string | null,"status_changed_at": string,"total_fare": number | null,"vehicle_type": string | null
+                    "category": string | null,"created_at": string | null,"creator_id": string | null,"departure_time": string | null,"destination": string,"expires_at": string,"gender_preference": string,"host_edited_at": string | null,"phone_reset_at": string | null,"id": string,"is_driver_offering": boolean | null,"is_female_only": boolean | null,"participants_limit": number,"purpose": string | null,"start_point": string | null,"start_time_type": string | null,"status": string | null,"status_changed_at": string,"total_fare": number | null,"vehicle_type": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination": string,"expires_at": string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
+                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination": string,"expires_at": string,"gender_preference"?: string,"host_edited_at"?: string | null,"phone_reset_at"?: string | null,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
                   }
                   Update: {
-                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination"?: string,"expires_at"?: string,"gender_preference"?: string,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
+                    "category"?: string | null,"created_at"?: string | null,"creator_id"?: string | null,"departure_time"?: string | null,"destination"?: string,"expires_at"?: string,"gender_preference"?: string,"host_edited_at"?: string | null,"phone_reset_at"?: string | null,"id"?: string,"is_driver_offering"?: boolean | null,"is_female_only"?: boolean | null,"participants_limit"?: number,"purpose"?: string | null,"start_point"?: string | null,"start_time_type"?: string | null,"status"?: string | null,"status_changed_at"?: string,"total_fare"?: number | null,"vehicle_type"?: string | null
                   }
                   Relationships: [
                     {
@@ -193,14 +193,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "content": string,"created_at": string | null,"edited_at": string | null,"id": string,"loop_id": string | null,"reactions": Json | null,"user_id": string | null
+                    "content": string,"created_at": string | null,"edited_at": string | null,"id": string,"kind": string,"loop_id": string | null,"payload": Json | null,"reactions": Json | null,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "content": string,"created_at"?: string | null,"edited_at"?: string | null,"id"?: string,"loop_id"?: string | null,"reactions"?: Json | null,"user_id"?: string | null
+                    "content": string,"created_at"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: string,"loop_id"?: string | null,"payload"?: Json | null,"reactions"?: Json | null,"user_id"?: string | null
                   }
                   Update: {
-                    "content"?: string,"created_at"?: string | null,"edited_at"?: string | null,"id"?: string,"loop_id"?: string | null,"reactions"?: Json | null,"user_id"?: string | null
+                    "content"?: string,"created_at"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: string,"loop_id"?: string | null,"payload"?: Json | null,"reactions"?: Json | null,"user_id"?: string | null
                   }
                   Relationships: [
                     {

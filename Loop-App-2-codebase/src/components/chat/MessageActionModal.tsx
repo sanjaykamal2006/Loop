@@ -3,9 +3,8 @@
 import React from "react";
 import { Edit2, Copy, Trash2 } from "lucide-react";
 import { toast } from "@/components/ui/NativeToast";
-import { getMapsUrlFromMessage } from "@/lib/utils";
+import { locationPinCard, isStructuredCard } from "@/lib/chatCards";
 import type { Message } from "@/lib/types";
-import { parseReturnTripMessage } from "./chatUtils";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
@@ -84,7 +83,7 @@ export function MessageActionModal({
             <span className={`text-[11px] font-medium ${mutedText}`}>{formatTime(actionMenuMsg.created_at)}</span>
           </div>
           <p className={`text-xs font-medium line-clamp-3 break-words ${text} opacity-90`}>
-            {parseReturnTripMessage(actionMenuMsg.content).displayText}
+            {actionMenuMsg.content}
           </p>
         </div>
 
@@ -93,8 +92,7 @@ export function MessageActionModal({
           {/* Edit Message - Only for message owner and not location/return message */}
           {canEdit &&
             actionMenuMsg.user_id === sessionUserId &&
-            !getMapsUrlFromMessage(actionMenuMsg.content) &&
-            !parseReturnTripMessage(actionMenuMsg.content).isReturn && (
+            !isStructuredCard(actionMenuMsg) && (
               <button
                 onClick={() => {
                   const target = actionMenuMsg;
@@ -122,9 +120,8 @@ export function MessageActionModal({
           {/* Copy Text */}
           <button
             onClick={() => {
-              const mapsUrl = getMapsUrlFromMessage(actionMenuMsg.content);
-              const returnInfo = parseReturnTripMessage(actionMenuMsg.content);
-              const textToCopy = mapsUrl || (returnInfo.isReturn ? returnInfo.displayText : actionMenuMsg.content);
+              const mapsUrl = locationPinCard(actionMenuMsg)?.mapsUrl ?? null;
+              const textToCopy = mapsUrl || actionMenuMsg.content;
               navigator.clipboard.writeText(textToCopy);
               toast.success(mapsUrl ? "Location link copied!" : "Message copied!");
               onClose();
@@ -158,7 +155,7 @@ export function MessageActionModal({
               <div className="text-left">
                 <p className="text-xs font-bold leading-tight">Delete Message</p>
                 <p className="text-[11px]">
-                  {getMapsUrlFromMessage(actionMenuMsg.content)
+                  {locationPinCard(actionMenuMsg)
                     ? "Remove this location pin from the chat"
                     : actionMenuMsg.user_id === sessionUserId
                       ? "Permanently remove this message"

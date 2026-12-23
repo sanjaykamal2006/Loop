@@ -15,7 +15,6 @@ import {
   routeAlertMatchesRide,
   routeAlertRepushKey,
 } from "@/lib/reminders";
-import { classifyRideAnnouncement } from "@/lib/pushNotifyRideUpdate";
 import { dispatchRouteAlertPush } from "@/lib/reminderDispatch";
 import type { Database } from "@/lib/database.types";
 
@@ -29,9 +28,10 @@ export const dynamic = "force-dynamic";
  *   - caller identity from the verified token (never the body),
  *   - proof the caller is the host and either created this ride within
  *     the last 10 minutes (`loops.created_at` is server-forced) or
- *     posted a host update announcement in its chat within the last
- *     10 minutes (the edit flow's announcement; `messages.created_at`
- *     is server-set), so an old ride cannot be replayed at will,
+ *     really edited it within the last 10 minutes
+ *     (`loops.host_edited_at` is DB-stamped on actual edits and cannot
+ *     be written by clients — a typed "[Update]" chat prefix proves
+ *     nothing, B2), so an old ride cannot be replayed at will,
  *   - recipients = owners of private route alerts matching the ride's
  *     route + IST departure date, excluding the host, students the
  *     host banned from this ride, block pairs in either direction
@@ -116,56 +116,57 @@ export async function POST(req: NextRequest) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const { data: loop, error: loopError } = await adminClient
+    const { data: loopData, error: loopError } = await adminClient
       .from("loops")
       .select(
-        "id, creator_id, start_point, destination, status, departure_time, expires_at, created_at, is_female_only"
+        "id, creator_id, start_point, destination, status, departure_time, expires_at, created_at, is_female_only, host_edited_at"
       )
       .eq("id", loopId)
       .maybeSingle();
 
-    if (loopError) {
-      logger.error("push/notify-route-alert: lookup failed:", loopError.message);
+    // App-first deploy: before 20261138 host_edited_at does not exist;
+    // fall back to the legacy shape (creation proof still works, the
+    // just-edited path simply stays closed until the migration lands).
+    let loopRow = loopData as
+      | (NonNullable<typeof loopData> & { host_edited_at?: string | null })
+      | null;
+    let loopErr = loopError;
+    if (loopErr && /host_edited_at|schema cache/i.test(loopErr.message)) {
+      const legacy = await adminClient
+        .from("loops")
+        .select(
+          "id, creator_id, start_point, destination, status, departure_time, expires_at, created_at, is_female_only"
+        )
+        .eq("id", loopId)
+        .maybeSingle();
+      loopRow = legacy.data as typeof loopRow;
+      loopErr = legacy.error;
+    }
+    if (loopErr) {
+      logger.error("push/notify-route-alert: lookup failed:", loopErr.message);
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
-    if (!loop) {
+    if (!loopRow) {
       return NextResponse.json({ error: "Ride not found" }, { status: 404 });
     }
-    if (loop.creator_id !== user.id) {
+    if (loopRow.creator_id !== user.id) {
       return NextResponse.json(
         { error: "Caller is not the host of this ride" },
         { status: 403 }
       );
     }
-    // Just created, or just edited (host update announcement in chat).
-    // Anything else is a replay of an old ride.
-    if (!isRecentJoin(loop.created_at)) {
-      const { data: announcement, error: announcementError } = await adminClient
-        .from("messages")
-        .select("id, content, created_at")
-        .eq("loop_id", loopId)
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(5);
-      if (announcementError) {
-        logger.error(
-          "push/notify-route-alert: announcement lookup failed:",
-          announcementError.message
-        );
-        return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-      }
-      const justEdited = (announcement ?? []).some(
-        (message) =>
-          classifyRideAnnouncement(message.content)?.kind === "update" &&
-          isRecentJoin(message.created_at)
+    // Just created, or just edited (DB-stamped). Anything else is a
+    // replay of an old ride.
+    if (
+      !isRecentJoin(loopRow.created_at) &&
+      !isRecentJoin(loopRow.host_edited_at)
+    ) {
+      return NextResponse.json(
+        { error: "Caller did not just create or edit this ride" },
+        { status: 403 }
       );
-      if (!justEdited) {
-        return NextResponse.json(
-          { error: "Caller did not just create or edit this ride" },
-          { status: 403 }
-        );
-      }
     }
+    const loop = loopRow;
     // From here every outcome is the same bare success: whether the
     // ride is live, expired, departed, matched nobody, or pushed fifty
     // students is exactly what the host must not learn.

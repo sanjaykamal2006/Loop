@@ -102,7 +102,7 @@ describe("MessageActionModal", () => {
 
     rerender(
       <MessageActionModal
-        actionMenuMsg={makeMsg({ content: "Location shared: https://maps.google.com/?q=16.5" })}
+        actionMenuMsg={makeMsg({ content: "Location shared: https://maps.google.com/maps?q=16.5,80.6", kind: "location_pin", payload: { lat: 16.5, lng: 80.6 } })}
         sessionUserId="u1"
         isHost={false}
         {...theme}
@@ -146,7 +146,7 @@ describe("MessageActionModal", () => {
 
     render(
       <MessageActionModal
-        actionMenuMsg={makeMsg({ user_id: "u2", content: "Location shared: https://maps.google.com/?q=16.5,80.6" })}
+        actionMenuMsg={makeMsg({ user_id: "u2", content: "Location shared: https://maps.google.com/maps?q=16.5,80.6", kind: "location_pin", payload: { lat: 16.5, lng: 80.6 } })}
         sessionUserId="u1"
         isHost={false}
         {...theme}

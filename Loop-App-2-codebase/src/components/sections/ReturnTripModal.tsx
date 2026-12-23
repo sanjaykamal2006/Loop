@@ -217,7 +217,8 @@ export default function ReturnTripModal({
           const announced = await postChatAnnouncement(
             primaryLoop.id,
             session.user.id,
-            `Return trip available! Check it out [return_loop:${data.id}]`
+            `Return trip available! Check it out [return_loop:${data.id}]`,
+            { kind: "return_trip", payload: { return_loop_id: data.id } }
           );
           if (!announced) {
             toast.error("Return ride created, but the chat announcement failed — passengers were not notified in chat.");
