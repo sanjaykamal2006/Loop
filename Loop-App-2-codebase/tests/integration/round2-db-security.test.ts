@@ -475,11 +475,11 @@ describe.skipIf(!hasDb)("Round-2 DB/security hardening (20261117)", () => {
             INSERT INTO public.profile_contacts (user_id, phone_number)
             VALUES (${boundsUser}, '123')
           `,
-          /check_profile_contacts_phone_format/i
+          /valid 10-digit Indian mobile/i
         );
         await tx`
           INSERT INTO public.profile_contacts (user_id, phone_number)
-          VALUES (${boundsUser}, '9876543210')
+          VALUES (${boundsUser}, '9812345670')
         `;
 
         await expectReject(

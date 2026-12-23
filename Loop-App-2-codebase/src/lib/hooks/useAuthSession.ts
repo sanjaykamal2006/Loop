@@ -15,6 +15,7 @@ import { clearAvatarImageCaches } from "@/lib/avatarUrl";
 import { modalBackdropClass } from "@/lib/modalBackdrop";
 import { unsubscribeFromPushNotifications } from "@/lib/notifications";
 import { validateProfileNameBio } from "@/lib/profilePii";
+import { indianMobileError, normalizeIndianMobile } from "@/lib/phoneNumber";
 
 
 // Sensitive fields never persist in localStorage (CodeQL clear-text storage):
@@ -240,6 +241,13 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
         toast.error(piiError);
         return false;
       }
+      if (typeof updates.phone_number === "string" && updates.phone_number.trim()) {
+        const phoneError = indianMobileError(updates.phone_number);
+        if (phoneError) {
+          toast.error(phoneError);
+          return false;
+        }
+      }
       // Optimistically update local state & cache instantly.
       // A blank phone string means "field left blank on save", never
       // "delete my number" (FRESH4 major 10): keep the stored number.
@@ -278,13 +286,7 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
       }
 
       if (phone_number !== undefined) {
-        const digits = (phone_number || "").replace(/\D/g, "");
-        const cleanPhone =
-          digits.length === 12 && digits.startsWith("91")
-            ? digits.slice(2)
-            : digits.length === 11 && digits.startsWith("0")
-              ? digits.slice(1)
-              : digits.slice(0, 10);
+        const cleanPhone = normalizeIndianMobile(phone_number || "") ?? "";
         if (cleanPhone) {
           promises.push(
             supabase
@@ -322,7 +324,13 @@ export function useAuthSession({ session }: UseAuthSessionOptions) {
               ? "Registration numbers can't be changed once set."
               : /check_profiles_name_bio_no_pii/i.test(dbMessage)
                 ? "Display name and bio can't contain a phone number or email address."
-                : "Failed to update profile. Please try again."
+                : /recently used by another Loop account|profile_contacts_phone_unique/i.test(dbMessage)
+                  ? "That number was recently used by another Loop account, so it cannot be claimed here yet. Use your own number."
+                  : /too many different phone numbers/i.test(dbMessage)
+                    ? "Too many different phone numbers on this account in the last 30 days. Keep your current number or try again later."
+                    : /valid 10-digit Indian mobile|check_profile_contacts/i.test(dbMessage)
+                      ? "Enter a valid 10-digit Indian mobile number (starting with 6, 7, 8 or 9)."
+                      : "Failed to update profile. Please try again."
         );
         return false;
       } else {

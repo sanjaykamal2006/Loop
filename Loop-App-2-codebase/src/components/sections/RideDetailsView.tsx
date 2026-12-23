@@ -83,6 +83,7 @@ export default function RideDetailsView() {
     setSelectedLoop,
     setView,
     fetchLoops,
+    fetchUserMemberships,
     theme,
     setChatSource,
     setCreatePrefill,
@@ -134,9 +135,20 @@ export default function RideDetailsView() {
     return [];
   }, [selectedLoop, currentUserId, userLoops, profile]);
 
-  const [loopMembers, setLoopMembers] = useState<LoopMember[]>(() =>
-    getOfflineFallbackMembers(selectedLoop?.id)
-  );
+  // Per-ride tagged state (FRESH5 major 5): roster/waitlist/bans/
+  // no-show marks from a previous ride must never render on the next
+  // ride, and a late response for the old ride must never overwrite
+  // the new ride's state. Everything below is tagged with its ride id
+  // and only derived for display when the tag matches the open ride.
+  const [membersState, setMembersState] = useState<{
+    loopId: string | null;
+    members: LoopMember[];
+  }>(() => ({
+    loopId: selectedLoop?.id ?? null,
+    members: getOfflineFallbackMembers(selectedLoop?.id),
+  }));
+  const loopMembers =
+    membersState.loopId === selectedLoop?.id ? membersState.members : [];
   const [isLoadingMembers, setIsLoadingMembers] = useState(() => {
     return getOfflineFallbackMembers(selectedLoop?.id).length === 0;
   });
@@ -144,10 +156,25 @@ export default function RideDetailsView() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [removeConfirm, setRemoveConfirm] = useState<{ userId: string; name: string } | null>(null);
-  const [bannedMembers, setBannedMembers] = useState<BannedMember[]>([]);
-  const [waitlist, setWaitlist] = useState<WaitlistStatus | null>(null);
+  const [bannedState, setBannedState] = useState<{
+    loopId: string | null;
+    list: BannedMember[];
+  }>({ loopId: null, list: [] });
+  const bannedMembers =
+    bannedState.loopId === selectedLoop?.id ? bannedState.list : [];
+  const [waitlistState, setWaitlistState] = useState<{
+    loopId: string | null;
+    status: WaitlistStatus | null;
+  }>({ loopId: null, status: null });
+  const waitlist =
+    waitlistState.loopId === selectedLoop?.id ? waitlistState.status : null;
   const [waitlistBusy, setWaitlistBusy] = useState(false);
-  const [noShowMarks, setNoShowMarks] = useState<ReadonlySet<string>>(new Set());
+  const [noShowState, setNoShowState] = useState<{
+    loopId: string | null;
+    marks: ReadonlySet<string>;
+  }>({ loopId: null, marks: new Set() });
+  const noShowMarks =
+    noShowState.loopId === selectedLoop?.id ? noShowState.marks : new Set<string>();
   // Viewer's DB-confirmed per-ride phone consent, tagged with its ride
   // so a stale value from another ride is never used (null = unloaded).
   const [viewerPhoneSharing, setViewerPhoneSharing] = useState<{
@@ -259,7 +286,11 @@ export default function RideDetailsView() {
 
         const cacheKey = membersCacheKey(session?.user?.id, loopId);
         if (cacheKey) membersCache.set(cacheKey, stripMemberPhones(mems));
-        setLoopMembers(mems);
+        // Late response for a ride the user already left: cache it
+        // under its own ride, never paint it on the current one.
+        if (selectedLoopRef.current?.id === loopId) {
+          setMembersState({ loopId, members: mems });
+        }
         if (typeof window !== "undefined" && session?.user?.id) {
           try {
             // Never persist phone numbers to localStorage; cache the roster
@@ -277,7 +308,9 @@ export default function RideDetailsView() {
     } catch (err) {
       logger.error("fetchLoopMembers error:", err);
     } finally {
-      setIsLoadingMembers(false);
+      if (selectedLoopRef.current?.id === loopId) {
+        setIsLoadingMembers(false);
+      }
     }
   }, [selectedLoop, session, userLoops, userJoinedLoops]);
 
@@ -300,12 +333,14 @@ export default function RideDetailsView() {
     if (!selectedLoop?.id) return;
     const loopId = selectedLoop.id;
     const cached = getOfflineFallbackMembers(loopId);
-    if (cached.length > 0) {
-      setLoopMembers(cached);
-      setIsLoadingMembers(false);
-    } else {
-      setIsLoadingMembers(true);
-    }
+    // Reset every per-ride slice for the new ride before fetching, so
+    // nothing from the previous ride is visible even for one frame.
+    setMembersState({ loopId, members: cached });
+    setWaitlistState({ loopId, status: null });
+    setBannedState({ loopId, list: [] });
+    setNoShowState({ loopId, marks: new Set() });
+    setSelectedUser(null);
+    setIsLoadingMembers(cached.length === 0);
     fetchLoopMembers(loopId);
   }, [selectedLoop?.id, fetchLoopMembers, getOfflineFallbackMembers]);
 
@@ -361,8 +396,10 @@ export default function RideDetailsView() {
       // their display profile (20261127); names resolve only if they are
       // otherwise displayable, else the list shows "Former member".
       const profiles = await fetchDisplayProfiles(data.map((b) => b.user_id));
-      setBannedMembers(
-        data.map((b) => {
+      if (selectedLoopRef.current?.id !== loopId) return;
+      setBannedState({
+        loopId,
+        list: data.map((b) => {
           const p = profiles.get(b.user_id);
           return {
             user_id: b.user_id,
@@ -371,8 +408,8 @@ export default function RideDetailsView() {
               ? { display_name: p.display_name, avatar_url: p.avatar_url }
               : null,
           } as BannedMember;
-        })
-      );
+        }),
+      });
     }
   }, []);
 
@@ -382,14 +419,16 @@ export default function RideDetailsView() {
       (selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id));
     if (selectedLoop?.id && isHost) {
       fetchBannedMembers(selectedLoop.id);
-    } else {
-      setBannedMembers([]);
+    } else if (selectedLoop?.id) {
+      setBannedState({ loopId: selectedLoop.id, list: [] });
     }
   }, [selectedLoop, session?.user?.id, userLoops, fetchBannedMembers]);
 
   const refreshWaitlist = useCallback(async (loopId: string) => {
     const status = await fetchWaitlistStatus(loopId);
-    if (status) setWaitlist(status);
+    if (status && selectedLoopRef.current?.id === loopId) {
+      setWaitlistState({ loopId, status });
+    }
     return status;
   }, []);
 
@@ -439,7 +478,9 @@ export default function RideDetailsView() {
 
   useEffect(() => {
     if (!selectedLoop?.id || !canMarkNoShow) {
-      setNoShowMarks(new Set());
+      if (selectedLoop?.id) {
+        setNoShowState({ loopId: selectedLoop.id, marks: new Set() });
+      }
       return;
     }
     let cancelled = false;
@@ -447,7 +488,10 @@ export default function RideDetailsView() {
       .rpc("my_no_show_marks", { p_loop_id: selectedLoop.id })
       .then(({ data, error }) => {
         if (!cancelled && !error && data) {
-          setNoShowMarks(new Set(data.map((r) => r.user_id)));
+          setNoShowState({
+            loopId: selectedLoop.id,
+            marks: new Set(data.map((r) => r.user_id)),
+          });
         }
       });
     return () => {
@@ -470,11 +514,13 @@ export default function RideDetailsView() {
       );
       return;
     }
-    setNoShowMarks((prev) => {
-      const next = new Set(prev);
+    setNoShowState((prev) => {
+      const next = new Set(
+        prev.loopId === selectedLoop.id ? prev.marks : []
+      );
       if (marked) next.delete(userId);
       else next.add(userId);
-      return next;
+      return { loopId: selectedLoop.id, marks: next };
     });
     void dispatchNotificationPushes(session?.access_token);
     toast.success(
@@ -502,6 +548,9 @@ export default function RideDetailsView() {
     void dispatchNotificationPushes(session?.access_token);
     if (action === "claim") {
       toast.success("Seat claimed — you're in this ride.");
+      // Membership is the source of isJoined (phone toggle, action
+      // buttons, chat entry): refresh it now, not on the 120s poll.
+      await fetchUserMemberships(true);
       fetchLoops(true);
       fetchLoopMembers(selectedLoop.id);
     } else if (action === "join") {

@@ -77,7 +77,7 @@ export const GUIDE_SECTIONS: { title: string; hook: string; points: string[] }[]
     points: [
       "Your number is never shown by default.",
       "Tap “Share my number” in ride details (add your number in Profile first). Only members who also share can see yours, and only from 2 hours before departure. Someone who joins late sees your number only if you tap “Share with late joiners too” after they join.",
-      "Turn it off any time before that window. After someone has seen your number, Loop cannot un-show it.",
+      "Turn it off any time. After someone has seen your number, Loop cannot un-show it. Numbers are self-reported and not verified by Loop — one account per number.",
     ],
   },
   {
@@ -120,8 +120,8 @@ export const GUIDE_SECTIONS: { title: string; hook: string; points: string[] }[]
     title: "Report and block",
     hook: "Travelled with someone bad? Act on it, quietly.",
     points: [
-      "You can report only someone who actually travelled with you, after the ride. Reports are private and you can undo yours.",
-      "If 5 different co-riders report the same person, Loop warns them. Submitting a report does not guarantee action.",
+      "You can report only someone who actually travelled with you, once the ride has ended or 2 hours after departure (up to 30 days after). A cancelled ride can never be reported on. Reports are private and you can undo yours.",
+      "If 5 different co-riders report the same person across at least 3 different rides (at most 2 from any one ride), Loop warns them. Submitting a report does not guarantee action.",
       "Blocking is secret: they are not notified and cannot confirm it. You stop seeing each other's rides. Unblock in Profile.",
     ],
   },
@@ -185,7 +185,7 @@ const START_STEPS = [
   },
   {
     title: "Ride & split",
-    body: "Share one auto or cab and split the fare between you. Loop takes no payment — you settle it yourselves.",
+    body: "Share one auto or cab and agree the fare between you. Loop has no fare calculator and takes no payment — you settle it yourselves in person.",
     chip: (d: boolean) => `bg-emerald-500/15 ${d ? "text-emerald-400" : "text-emerald-800"}`,
   },
 ];
@@ -306,7 +306,7 @@ export default function GuideModal({
                   </p>
                   <p className={`mt-1.5 text-xs font-medium leading-relaxed ${mutedText}`}>
                     Loop finds VIT-AP students going your way, so you share
-                    one ride and split the fare instead of paying alone.
+                    one ride and share the cost instead of paying alone.
                   </p>
                   <p className={`mt-2 text-xs font-bold leading-relaxed ${mutedText}`}>
                     6 AM airport run? Station dash? Mall trip, home for the

@@ -122,6 +122,8 @@ const KNOWN_DB_ERRORS: readonly (readonly [RegExp, string])[] = [
   [/check_profiles_name_bio_no_pii/i, "Display name and bio can't contain a phone number or email address — co-riders get your number only through phone sharing."],
   [/account is suspended|suspended by Loop moderation/i, "Your account is suspended by Loop moderation, so you can't create, join, post or add listings."],
   [/female-only cannot be turned off/i, "Female-only can't be turned off after other members have joined this ride."],
+  [/cannot switch this ride to female-only/i, "Female-only can't be switched on while members who have not self-reported as female are in this ride. Remove them first or create a new female-only ride."],
+  [/only a host who has self-reported as female/i, "Only a host who has self-reported as female can create a female-only ride."],
   [/passenger capacity cannot be below/i, "Seats can't go below the number of riders already in this ride. Remove riders first."],
   [/profiles_reg_no_lower_key/i, "That registration number is already claimed by another account."],
   [/registration numbers cannot be modified/i, "Registration numbers can't be changed once set."],

@@ -791,6 +791,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_loops_vehicle_type_len", table_name: "loops" },
       { conname: "check_messages_reactions_size", table_name: "messages" },
       { conname: "check_profile_contacts_phone_format", table_name: "profile_contacts" },
+      { conname: "check_profile_contacts_indian_mobile", table_name: "profile_contacts" },
       { conname: "check_profiles_reg_no_len", table_name: "profiles" },
       { conname: "check_profiles_theme_valid", table_name: "profiles" },
       { conname: "check_push_subscription_keys_len", table_name: "push_subscriptions" },
@@ -941,6 +942,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_guard_phone_sharing_consent", table_name: "loop_members", function_name: "guard_phone_sharing_consent" },
       { trigger_name: "trg_stamp_host_edit", table_name: "loops", function_name: "stamp_host_edit" },
       { trigger_name: "trg_guard_message_kind", table_name: "messages", function_name: "guard_message_kind" },
+      { trigger_name: "trg_guard_profile_contact_claim", table_name: "profile_contacts", function_name: "guard_profile_contact_claim" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -987,6 +989,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { tablename: "messages", indexname: "idx_messages_user_id", isUnique: false, columns: ["user_id"] },
       { tablename: "messages", indexname: "messages_pkey", isUnique: true, columns: ["id"] },
       { tablename: "profile_contacts", indexname: "profile_contacts_pkey", isUnique: true, columns: ["user_id"] },
+      { tablename: "profile_contacts", indexname: "profile_contacts_phone_unique_idx", isUnique: true, columns: ["phone_number"] },
       { tablename: "push_subscriptions", indexname: "push_subscriptions_pkey", isUnique: true, columns: ["id"] },
       { tablename: "push_subscriptions", indexname: "push_subscriptions_endpoint_key", isUnique: true, columns: ["endpoint"] },
       { tablename: "push_subscriptions", indexname: "push_subscriptions_user_idx", isUnique: false, columns: ["user_id"] },
@@ -1461,7 +1464,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
           throw err;
         }
       }).catch(() => {});
-      expect(firstErr).toMatch(/new row violates row-level security policy/i);
+      expect(firstErr).toMatch(/only a host who has self-reported as female/i);
 
       // A female creator CAN create the female-only loop
       await tx`SELECT set_config('request.jwt.claim.sub', ${femalePeer}, true)`;
@@ -1516,7 +1519,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
           throw err;
         }
       }).catch(() => {});
-      expect(joinErr).toMatch(/new row violates row-level security policy/i);
+      expect(joinErr).toMatch(/female-only/i);
 
       // The female host is auto-added by the loop-creation trigger and remains
       // the only (female) member after the rejected male join.

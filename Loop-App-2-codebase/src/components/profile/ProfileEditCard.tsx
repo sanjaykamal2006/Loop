@@ -232,7 +232,7 @@ export default function ProfileEditCard({
                 setTempPhone(cleaned);
               }
             }}
-            placeholder="9876543210"
+            placeholder="Your 10-digit mobile"
             className={`flex-1 h-11 px-4 rounded-xl ${
               isPaper
                 ? "bg-[#FAF8F5] text-[#2A2420] border-2 border-[#2A2420]"
@@ -242,6 +242,10 @@ export default function ProfileEditCard({
             } text-xs sm:text-[13px] font-bold outline-none`}
           />
         </div>
+        <p className={`text-[10px] font-medium ${mutedText}`}>
+          Use your own number: one account per number, and shared numbers
+          are labelled self-reported — Loop cannot verify ownership.
+        </p>
       </div>
 
       <div className="space-y-1">

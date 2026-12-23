@@ -937,6 +937,83 @@ describe("useChatRoom", () => {
     expect(mocks.realtimeDisconnect).not.toHaveBeenCalled();
   });
 
+  it("send settling after a ride switch never poisons the other ride (FRESH5 B3)", async () => {
+    const otherLoop = { ...selectedLoop, id: "loop-2" } as Loop;
+    const { result, rerender } = renderHook(
+      ({ loop }: { loop: Loop }) =>
+        useChatRoom({
+          session,
+          selectedLoop: loop,
+          setSelectedLoop: stableSetSelectedLoop,
+          profile,
+          userJoinedLoops: joinedLoops,
+          userLoops: createdLoops,
+          activeLoops: activeLoopsList,
+          setView: stableSetView,
+        }),
+      { initialProps: { loop: selectedLoop } }
+    );
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+
+    // Hold the insert open, type + send in loop-1, then switch rides.
+    let resolveInsert: (v: unknown) => void = () => {};
+    insertSingleResponse = new Promise((resolve) => {
+      resolveInsert = resolve;
+    }) as unknown as { data: unknown; error: unknown };
+    await act(async () => {
+      result.current.handleInputChange({
+        target: { value: "hello loop one" },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+    let sendPromise: Promise<void> = Promise.resolve();
+    act(() => {
+      sendPromise = result.current.sendMessage();
+    });
+    // Draft typed in loop-2 must stay loop-2's.
+    messagesResponse = {
+      data: makeMsgRows(1, "other").map((m) => ({ ...m, loop_id: "loop-2" })),
+      error: null,
+    };
+    rerender({ loop: otherLoop });
+    await waitFor(() =>
+      expect(result.current.messages.every((m) => m.loop_id === "loop-2")).toBe(true)
+    );
+    await act(async () => {
+      result.current.handleInputChange({
+        target: { value: "draft for loop two" },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    // The loop-1 insert finally lands.
+    await act(async () => {
+      resolveInsert({
+        data: {
+          id: "db-real-1",
+          loop_id: "loop-1",
+          user_id: "u1",
+          content: "hello loop one",
+          created_at: new Date().toISOString(),
+          reactions: {},
+        },
+        error: null,
+      });
+      await sendPromise;
+    });
+
+    // Screen still shows only loop-2, composer keeps loop-2's draft,
+    // and loop-1's cache holds loop-1 messages (not loop-2's).
+    expect(result.current.messages.every((m) => m.loop_id === "loop-2")).toBe(true);
+    expect(result.current.newMessage).toBe("draft for loop two");
+    const loop1Cache = JSON.parse(
+      localStorage.getItem("loop_messages_u1_loop-1") || "[]"
+    );
+    expect(loop1Cache.length).toBeGreaterThan(0);
+    expect(loop1Cache.every((m: { loop_id: string }) => m.loop_id === "loop-1")).toBe(true);
+    expect(
+      loop1Cache.some((m: { content: string }) => m.content === "hello loop one")
+    ).toBe(true);
+  });
+
   it("disconnects even when the unsubscribe ack never arrives", async () => {
     vi.useFakeTimers();
     try {
