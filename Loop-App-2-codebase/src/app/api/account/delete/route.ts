@@ -40,8 +40,8 @@ type AdminClient = ReturnType<typeof createClient<Database>>;
 
 /**
  * Deletes the user's avatar objects through the Storage API (service role).
- * Deleting storage.objects rows in SQL (tools_delete_user_assets) does NOT
- * remove the underlying objects — they stay publicly reachable at their URL.
+ * Deleting storage.objects rows in SQL is blocked by Supabase
+ * (storage.protect_delete) and does not remove the underlying objects.
  * Objects are named `<userId>-<ts>.<ext>` at the bucket root, with a legacy
  * `<userId>/...` folder shape; both are listed and removed, prefix-checked
  * so another user's objects can never be touched.
@@ -227,6 +227,13 @@ export async function POST(req: NextRequest) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    // 3b. Avatar objects via the Storage API FIRST, before rides or any
+    //     account rows are touched: if listing/removing fails, deletion
+    //     aborts with nothing changed and the user can retry. (SQL must
+    //     never delete storage.objects rows — Supabase blocks it and the
+    //     whole delete rolls back; see migration 20261140.)
+    await deleteAvatarObjects(adminClient, userId);
+
     // 4. Inspect all rides hosted by this user. If this fails we abort before
     //    touching anything: deleting the profile while rides still reference
     //    the creator would orphan them.
@@ -326,13 +333,9 @@ export async function POST(req: NextRequest) {
     assertOk(await adminClient.from("trusted_vehicles").delete().eq("user_id", userId), "remove trusted vehicles");
     assertOk(await adminClient.from("expected_fares").delete().eq("user_id", userId), "remove expected fares");
 
-    // 5b. True erasure, in dependency order:
-    //     - avatar objects via the Storage API first (the SQL scrub below
-    //       deletes storage.objects rows, after which the objects could no
-    //       longer be listed or removed and would stay publicly reachable);
-    //     - the user's id out of every message's reactions map;
-    //     - then the SQL scrub of remaining avatar rows + own message content.
-    await deleteAvatarObjects(adminClient, userId);
+    // 5b. True erasure: avatar objects were already removed via the
+    //     Storage API in step 3b. Now the user's id out of every message's
+    //     reactions map, then the SQL scrub of own message content.
     await scrubReactions(adminClient, userId);
     assertOk(await adminClient.rpc("tools_delete_user_assets", { p_user_id: userId }), "scrub user assets");
 
