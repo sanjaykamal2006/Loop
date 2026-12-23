@@ -133,7 +133,7 @@ describe("ChatListView", () => {
     // …and a location share renders the sender + shared-location form,
     // never the raw maps URL.
     expect(await screen.findByText("Priya: Shared a location")).toBeInTheDocument();
-    expect(screen.queryByText(/maps\.google\.com/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("maps.google.com");
   });
 
   it("marks only the unread stub: brighter border, bold preview, pulse dot", async () => {
