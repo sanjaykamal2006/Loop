@@ -5,19 +5,7 @@ import { logger } from "@/lib/logger";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
-import {
-  MessageSquare,
-  BusFront,
-  Plane,
-  TrainFront,
-  Building2,
-  Flag,
-  GraduationCap,
-  Landmark,
-  Search,
-  X,
-  MapPin,
-} from "lucide-react";
+import { MessageSquare, Search, X, MapPin } from "lucide-react";
 import { fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { startVisibilityPolling } from "@/lib/polling";
 
@@ -116,54 +104,131 @@ function destinationIconKind(dest: string): DestinationIconKind {
   return "flag";
 }
 
+/**
+ * Solid filled destination glyphs, matched to the owner's reference:
+ * a chunky filled train/bus/mall/flag in muted antique gold, with the
+ * windows/lights punched out (even-odd holes) so the textured stub
+ * shows through — not thin outline icons.
+ */
 function DestinationIcon({ dest }: { dest: string }) {
   const kind = destinationIconKind(dest);
-  const props = { size: 34, strokeWidth: 1.7, "aria-hidden": true } as const;
+  const common = {
+    width: 37,
+    height: 44,
+    viewBox: "0 0 48 52",
+    fill: "currentColor",
+    "aria-hidden": true,
+  } as const;
   switch (kind) {
     case "train":
-      return <TrainFront {...props} />;
+      return (
+        <svg {...common}>
+          <path
+            fillRule="evenodd"
+            d="M13 4h22a7 7 0 0 1 7 7v20a7 7 0 0 1-7 7H13a7 7 0 0 1-7-7V11a7 7 0 0 1 7-7Zm3 7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-6a3 3 0 0 0-3-3H16Zm-1 21a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 15 32Zm18 0a2.6 2.6 0 1 0 0-5.2A2.6 2.6 0 0 0 33 32Z"
+          />
+          <path d="M15.5 39.5h4L12 49H7.5l8-9.5Zm17 0h-4L36 49h4.5l-8-9.5Z" />
+          <path d="M14 44.2h20v2.6H14z" />
+        </svg>
+      );
     case "bus":
-      return <BusFront {...props} />;
+      return (
+        <svg {...common}>
+          <path
+            fillRule="evenodd"
+            d="M11 5h26a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V11a6 6 0 0 1 6-6Zm1 7a2.5 2.5 0 0 0-2.5 2.5V21a2.5 2.5 0 0 0 2.5 2.5h10V12H12Zm14 0v11.5h10A2.5 2.5 0 0 0 38.5 21v-6.5A2.5 2.5 0 0 0 36 12H26ZM13 34a2.7 2.7 0 1 0 0-5.4A2.7 2.7 0 0 0 13 34Zm22 0a2.7 2.7 0 1 0 0-5.4A2.7 2.7 0 0 0 35 34Z"
+          />
+          <path d="M10 39h7v6a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-6Zm21 0h7v6a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-6Z" />
+        </svg>
+      );
     case "airport":
-      return <Plane {...props} />;
+      return (
+        <svg {...common} viewBox="0 0 48 48">
+          <path d="M44 25.5v-3L28 12V5.5a2.5 2.5 0 0 0-5 0V12L7 22.5v3l16-4.8v10.6l-4.8 3.2v2.8L24 35.7l5.8 1.6v-2.8L25 31.3V20.7l19 4.8Z" transform="rotate(45 24 24)" />
+        </svg>
+      );
     case "mall":
-      return <Building2 {...props} />;
+      return (
+        <svg {...common}>
+          <path
+            fillRule="evenodd"
+            d="M14 3h20v8h7v36H7V11h7V3Zm4 7v4h4v-4h-4Zm8 0v4h4v-4h-4Zm-14 8v4h4v-4h-4Zm10 0v4h4v-4h-4Zm10 0v4h4v-4h-4ZM12 27v4h4v-4h-4Zm10 0v4h4v-4h-4Zm10 0v4h4v-4h-4ZM19 47V37a5 5 0 0 1 10 0v10h-10Z"
+          />
+        </svg>
+      );
     case "campus":
-      return <GraduationCap {...props} />;
+      return (
+        <svg {...common}>
+          <path d="M24 8 46 18 24 28 2 18 24 8Z" />
+          <path d="M11 23.5V35c0 3.6 5.8 6.5 13 6.5S37 38.6 37 35V23.5L24 29.5 11 23.5Z" />
+          <path d="M43 20h3v13h-3z" />
+          <circle cx="44.5" cy="36.5" r="3" />
+        </svg>
+      );
     case "secretariat":
-      return <Landmark {...props} />;
+      return (
+        <svg {...common}>
+          <path d="M24 4 45 15H3L24 4Z" />
+          <path d="M6 19h36v4H6zM9 26h5v15H9zM17.5 26h5v15h-5zM26 26h5v15h-5zM34.5 26h5v15h-5zM5 44h38v4H5z" />
+        </svg>
+      );
     default:
-      return <Flag {...props} />;
+      return (
+        <svg {...common}>
+          <path d="M10 3h3.5v46H10z" />
+          <path d="M13.5 5c6-3.2 11 2.6 17 0 4-1.7 7.5-1.2 11.5.8v17c-4-2-7.5-2.5-11.5-.8-6 2.6-11-3.2-17 0V5Z" />
+        </svg>
+      );
   }
 }
 
 /**
- * Ticket-stub edge: a bigger semicircular "bite" at mid-height on
- * each side plus micro-serrations (small scallops) running down both
- * edges, cut out with an intersected mask so the page background
- * shows through the perforation. The press glow lives on the wrapper
- * (drop-shadow follows this masked alpha), so it is not clipped here.
+ * Ticket-stub edge, matched to the reference: deep semicircular
+ * scallop bites running down both side edges (not tiny serrations),
+ * cut out with an intersected mask so the page background shows
+ * through. The press glow lives on the wrapper (drop-shadow follows
+ * this masked alpha), so it is not clipped here.
  */
 const STUB_MASK: React.CSSProperties = {
   maskImage: [
-    "radial-gradient(circle 9px at 0 50%, transparent 8px, #000 9px)",
-    "radial-gradient(circle 9px at 100% 50%, transparent 8px, #000 9px)",
-    "radial-gradient(circle 3.4px at 0 7px, transparent 2.8px, #000 3.4px)",
-    "radial-gradient(circle 3.4px at 100% 7px, transparent 2.8px, #000 3.4px)",
+    "radial-gradient(circle 6.5px at 0 10px, transparent 5.9px, #000 6.5px)",
+    "radial-gradient(circle 6.5px at 100% 10px, transparent 5.9px, #000 6.5px)",
   ].join(", "),
-  maskSize: "100% 100%, 100% 100%, 100% 14px, 100% 14px",
-  maskRepeat: "no-repeat, no-repeat, repeat-y, repeat-y",
+  maskSize: "100% 20px, 100% 20px",
+  maskRepeat: "repeat-y, repeat-y",
   maskComposite: "intersect",
   WebkitMaskImage: [
-    "radial-gradient(circle 9px at 0 50%, transparent 8px, #000 9px)",
-    "radial-gradient(circle 9px at 100% 50%, transparent 8px, #000 9px)",
-    "radial-gradient(circle 3.4px at 0 7px, transparent 2.8px, #000 3.4px)",
-    "radial-gradient(circle 3.4px at 100% 7px, transparent 2.8px, #000 3.4px)",
+    "radial-gradient(circle 6.5px at 0 10px, transparent 5.9px, #000 6.5px)",
+    "radial-gradient(circle 6.5px at 100% 10px, transparent 5.9px, #000 6.5px)",
   ].join(", "),
-  WebkitMaskSize: "100% 100%, 100% 100%, 100% 14px, 100% 14px",
-  WebkitMaskRepeat: "no-repeat, no-repeat, repeat-y, repeat-y",
+  WebkitMaskSize: "100% 20px, 100% 20px",
+  WebkitMaskRepeat: "repeat-y, repeat-y",
   WebkitMaskComposite: "source-in",
 };
+
+/**
+ * Matte grain for the stub surface: fine fractal noise over a warm
+ * charcoal gradient with a soft vignette, like the reference's
+ * textured boarding-pass stock (never a flat blue-grey fill).
+ */
+const GRAIN =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E\")";
+
+function stubSurface(isDark: boolean, isPaper: boolean): React.CSSProperties {
+  const base = isPaper
+    ? "linear-gradient(165deg,#FCF7E8 0%,#F6ECD2 55%,#EFE0BC 100%)"
+    : isDark
+    ? "radial-gradient(120% 150% at 50% 0%,#211F1E 0%,#181716 55%,#111110 100%)"
+    : "linear-gradient(165deg,#FFFDF6 0%,#F8F0DC 55%,#F0E3C2 100%)";
+  return {
+    backgroundImage: `${GRAIN}, ${base}`,
+    backgroundSize: "160px 160px, 100% 100%",
+    backgroundBlendMode: isDark && !isPaper ? "overlay, normal" : "multiply, normal",
+  };
+}
+
+/** Reference card typeface: plain bold grotesque, not the display font. */
+const STUB_FONT = "'Helvetica Neue', Arial, 'Segoe UI', sans-serif";
 
 interface RecentMsgData {
   /** Message id of the previewed message. */
@@ -405,7 +470,7 @@ export default function ChatListView() {
   }
 
   return (
-    <div className="space-y-3.5 pt-1">
+    <div className="space-y-[14px] pt-1">
       {/* Search Input Bar (Toggled via Header Search Button) */}
       {isChatSearchOpen && (
         <div className="relative animate-fade-in mb-2">
@@ -471,7 +536,7 @@ export default function ChatListView() {
           <div
             key={loop.id}
             style={{ "--stagger-delay": `${Math.min(idx, 8) * 45}ms` } as React.CSSProperties}
-            className="group animate-card-enter transition-[filter] duration-150 active:[filter:drop-shadow(0_0_16px_rgba(255,197,84,0.45))]"
+            className="group animate-card-enter transition-[filter] duration-150 active:[filter:drop-shadow(0_0_16px_rgba(197,155,67,0.45))]"
           >
             <div
               onClick={openChat}
@@ -485,112 +550,128 @@ export default function ChatListView() {
                   openChat();
                 }
               }}
-              style={STUB_MASK}
-              className={`relative flex h-[112px] cursor-pointer items-stretch overflow-hidden rounded-[14px] transition-transform duration-150 group-active:scale-[0.98] focus-visible:shadow-[inset_0_0_0_2px_rgba(255,197,84,0.9)] ${
+              style={{ ...STUB_MASK, ...stubSurface(isDark, Boolean(isPaper)), fontFamily: STUB_FONT }}
+              className={`relative flex h-[118px] cursor-pointer items-stretch overflow-hidden rounded-[7px] transition-transform duration-150 group-active:scale-[0.98] focus-visible:shadow-[inset_0_0_0_2px_rgba(197,155,67,0.9)] ${
                 isPaper
-                  ? `border-2 bg-[linear-gradient(160deg,#FDFAF0,#F7EFDB)] text-[#2A2420] ${isUnread ? "border-[#B97E10]" : "border-[#2A2420]"}`
+                  ? `border-2 text-[#2A2420] ${isUnread ? "border-[#A97A1F]" : "border-[#2A2420]"}`
                   : isDark
-                  ? `border bg-[linear-gradient(160deg,#26262b,#161619)] text-white ${isUnread ? "border-[#FFC554]/80" : "border-white/[0.14] hover:border-white/25"}`
-                  : `border bg-[linear-gradient(160deg,#FFFDF7,#F4EDDD)] text-[#1C1917] ${isUnread ? "border-[#B97E10]" : "border-[#C9B992] hover:border-[#B39F72]"}`
+                  ? `border text-[#F5F2EA] ${isUnread ? "border-[#C59B43]/80" : "border-white/[0.13] hover:border-white/25"}`
+                  : `border text-[#1C1917] ${isUnread ? "border-[#A97A1F]" : "border-[#C9B992] hover:border-[#B39F72]"}`
               }`}
             >
-              {/* Left stub: destination icon (perforation at ~20%) */}
+              {/* Left stub: filled destination icon, perforation at 19% */}
               <div
                 data-destination-icon={destinationIconKind(loop.destination)}
-                className={`flex w-[20%] shrink-0 items-center justify-center ${
-                  isDark ? "text-[#E9B44C]" : "text-[#8A5A00]"
+                className={`flex w-[19%] shrink-0 items-center justify-center ${
+                  isDark && !isPaper ? "text-[#C59B43]" : "text-[#9A6E1E]"
                 }`}
               >
                 <DestinationIcon dest={loop.destination} />
               </div>
               <div
                 aria-hidden
-                className={`absolute inset-y-2 left-[20%] border-l border-dashed ${
-                  isPaper
-                    ? "border-[#2A2420]/35"
-                    : isDark
-                    ? "border-white/25"
-                    : "border-[#8A5A00]/35"
-                }`}
+                className="absolute inset-y-0 left-[19%] w-px"
+                style={{
+                  backgroundImage: `repeating-linear-gradient(to bottom, ${
+                    isPaper
+                      ? "rgba(42,36,32,0.4)"
+                      : isDark
+                      ? "rgba(255,255,255,0.32)"
+                      : "rgba(138,90,0,0.4)"
+                  } 0 5px, transparent 5px 11px)`,
+                }}
               />
 
-              {/* Centre: destination (2 lines max) + one-line preview */}
-              <div className="flex min-w-0 flex-1 flex-col justify-between py-3 pl-3.5 pr-2">
-                <h3 className={`line-clamp-2 break-words font-extrabold uppercase leading-[1.18] tracking-[0.01em] ${isPaper ? "text-[14px]" : "text-[15px]"}`}>
+              {/* Centre: destination wraps 2 lines like the reference,
+                  preview sits low with clear air between */}
+              <div className="flex min-w-0 flex-1 flex-col justify-between pb-[16px] pl-[19px] pr-2 pt-[18px]">
+                <h3 className="line-clamp-2 break-words text-[15.5px] font-bold uppercase leading-[1.3] tracking-[0.005em]">
                   {loop.destination}
                 </h3>
                 <p
-                  className={`flex min-w-0 items-center gap-1.5 truncate leading-snug ${isPaper ? "text-[11.5px]" : "text-[12.5px]"} ${
+                  className={`flex min-w-0 items-center gap-1.5 truncate text-[13.5px] leading-snug ${
                     isUnread
-                      ? `font-bold ${isDark ? "text-white" : isPaper ? "text-[#2A2420]" : "text-[#1C1917]"}`
-                      : `font-medium ${mutedText}`
+                      ? `font-bold ${isDark && !isPaper ? "text-white" : "text-[#1C1917]"}`
+                      : isDark && !isPaper
+                      ? "font-normal text-[#A8A29A]"
+                      : `font-normal ${mutedText}`
                   }`}
                 >
                   {isUnread && (
                     <span
                       aria-hidden
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full animate-pulse ${isDark ? "bg-[#FFC554]" : "bg-[#B97E10]"}`}
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#C59B43] animate-pulse"
                     />
                   )}
                   {preview.isLocation && (
                     <MapPin
                       size={12}
                       aria-hidden
-                      className={`shrink-0 ${isDark ? "text-[#FFC554]" : "text-[#8A5A00]"}`}
+                      className={`shrink-0 ${isDark && !isPaper ? "text-[#C59B43]" : "text-[#9A6E1E]"}`}
                     />
                   )}
                   <span className="truncate">{preview.text}</span>
                 </p>
               </div>
 
-              {/* Right: tear-off departure calendar */}
-              <div className="flex shrink-0 items-center py-2.5 pr-3">
+              {/* Right: tear-off departure calendar, muted antique gold */}
+              <div className="flex shrink-0 items-center pr-[13px]">
                 <div
                   aria-hidden
-                  className={`relative h-[90px] w-[68px] ${isUnread ? "brightness-110" : ""}`}
+                  className={`relative h-[85px] w-[63px] ${isUnread ? "brightness-110" : ""}`}
                 >
-                  {/* Binding rings */}
-                  <span
-                    className={`absolute -top-[5px] left-[14px] z-10 h-[13px] w-[5px] rounded-full border-2 ${
-                      isDark ? "border-zinc-300 bg-[#161619]" : "border-zinc-500 bg-[#FFFDF7]"
-                    }`}
-                  />
-                  <span
-                    className={`absolute -top-[5px] right-[14px] z-10 h-[13px] w-[5px] rounded-full border-2 ${
-                      isDark ? "border-zinc-300 bg-[#161619]" : "border-zinc-500 bg-[#FFFDF7]"
-                    }`}
-                  />
+                  {/* Small silver binding rings */}
+                  <span className="absolute -top-[6px] left-[13px] z-10 h-[11px] w-[5px] rounded-full bg-[linear-gradient(90deg,#8E8E8E,#E8E8E8_45%,#9A9A9A)] shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
+                  <span className="absolute -top-[6px] right-[13px] z-10 h-[11px] w-[5px] rounded-full bg-[linear-gradient(90deg,#8E8E8E,#E8E8E8_45%,#9A9A9A)] shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
                   <div
-                    className={`flex h-full flex-col overflow-hidden rounded-[10px] ${
+                    style={{
+                      backgroundImage: `${GRAIN}, ${
+                        isDark && !isPaper
+                          ? "linear-gradient(170deg,#20201E,#141413)"
+                          : "linear-gradient(170deg,#FFFDF4,#F7EFDB)"
+                      }`,
+                      backgroundSize: "160px 160px, 100% 100%",
+                      backgroundBlendMode: isDark && !isPaper ? "overlay, normal" : "multiply, normal",
+                    }}
+                    className={`relative flex h-full flex-col overflow-hidden rounded-[9px] ${
                       isPaper
-                        ? `border-2 bg-[#FFFDF4] ${isUnread ? "border-[#B97E10] shadow-[0_0_0_2px_rgba(255,197,84,0.55)]" : "border-[#2A2420]"}`
+                        ? `border-2 ${isUnread ? "border-[#A97A1F] shadow-[0_0_0_2px_rgba(197,155,67,0.5)]" : "border-[#2A2420]"}`
                         : isDark
-                        ? `border bg-[#101012] ${isUnread ? "border-[#FFC554] shadow-[0_0_12px_rgba(255,197,84,0.35)]" : "border-[#E9B44C]/50"}`
-                        : `border bg-[#FFFDF7] ${isUnread ? "border-[#B97E10] shadow-[0_0_10px_rgba(255,197,84,0.5)]" : "border-[#C9A44C]/70"}`
+                        ? `border ${isUnread ? "border-[#D8B67E] shadow-[0_0_12px_rgba(197,155,67,0.35)]" : "border-[#8A6A34]"}`
+                        : `border ${isUnread ? "border-[#A97A1F] shadow-[0_0_10px_rgba(197,155,67,0.45)]" : "border-[#B08A45]"}`
                     }`}
                   >
-                    <div
-                      className={`flex h-[21px] shrink-0 items-center justify-center text-[10.5px] font-black tracking-[0.14em] ${
-                        isUnread ? "bg-[#FFC554] text-black" : "bg-[#D9A441] text-[#241A05]"
-                      }`}
-                    >
+                    <div className="flex h-[22px] shrink-0 items-center justify-center bg-[linear-gradient(180deg,#B08A45,#94702F)] text-[11px] font-bold tracking-[0.1em] text-[#1D180D]">
                       {cal.month}
                     </div>
                     <div
-                      className={`flex flex-1 items-center justify-center text-[30px] font-black leading-none ${
-                        isDark ? "text-[#F3C969]" : "text-[#1C1917]"
+                      className={`flex flex-1 items-center justify-center text-[29px] font-bold leading-none ${
+                        isDark && !isPaper ? "text-[#D8B67E]" : "text-[#7A5510]"
                       }`}
                     >
                       {cal.day}
                     </div>
+                    <div className="relative mx-[7px]">
+                      <div
+                        className={`border-t border-dashed ${
+                          isDark && !isPaper ? "border-[#8A6A34]/70" : "border-[#9A6E1E]/50"
+                        }`}
+                      />
+                      {/* Tear-off side notches */}
+                      <span
+                        className={`absolute -left-[12px] top-1/2 h-[9px] w-[9px] -translate-y-1/2 rounded-full ${
+                          isDark && !isPaper ? "bg-[#1E1E1C]" : "bg-[#F8F0DC]"
+                        }`}
+                      />
+                      <span
+                        className={`absolute -right-[12px] top-1/2 h-[9px] w-[9px] -translate-y-1/2 rounded-full ${
+                          isDark && !isPaper ? "bg-[#1E1E1C]" : "bg-[#F8F0DC]"
+                        }`}
+                      />
+                    </div>
                     <div
-                      className={`mx-1.5 border-t border-dashed ${
-                        isDark ? "border-[#E9B44C]/40" : "border-[#8A5A00]/40"
-                      }`}
-                    />
-                    <div
-                      className={`flex h-[20px] shrink-0 items-center justify-center text-[11px] font-bold tracking-wide ${
-                        isDark ? "text-[#F3C969]" : "text-[#8A5A00]"
+                      className={`flex h-[22px] shrink-0 items-center justify-center text-[11.5px] font-semibold tracking-[0.04em] ${
+                        isDark && !isPaper ? "text-[#D3AF6E]" : "text-[#7A5510]"
                       }`}
                     >
                       {cal.time}
