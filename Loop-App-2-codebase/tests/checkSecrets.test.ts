@@ -72,4 +72,35 @@ describe("check-secrets.cjs", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("ok");
   });
+
+  // C1: realistic generated-secret shapes are identifier-shaped; the old
+  // scanner waved them through as "expressions". Each must now fail.
+  it.each([
+    ["unquoted alphanumeric service-role value", `${"SUPABASE_SERVICE" + "_ROLE_KEY"}=abcDEF1234567890abcDEF1234567890\n`],
+    ["quoted alphanumeric service-role value", `${"SUPABASE_SERVICE" + "_ROLE_KEY"}="abcDEF1234567890abcDEF1234567890"\n`],
+    ["hex cron secret", `${"CLEANUP_CRON" + "_SECRET"}=9f2ac41bd807e6a35c19f04d72b8e51aa63c90d4\n`],
+    ["base64url VAPID private key", `${"VAPID_PRIVATE" + "_KEY"}=fakevalue1234567890abcdef\n`],
+    ["reminders cron secret (generic *_SECRET name)", `${"REMINDERS_CRON" + "_SECRET"}=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6\n`],
+    ["admin reports secret (generic *_SECRET name)", `${"ADMIN_REPORTS" + "_SECRET"}: "x9y8z7w6v5u4t3s2r1q0p9o8n7m6l5k4"\n`],
+    ["supabase sb_secret_ key", `key = ${"sb_" + "secret_"}abcDEF1234567890abcDEF12\n`],
+    ["private key block", `-----BEGIN ${"PRIVATE" + " KEY"}-----\n`],
+  ])("catches %s", (_label, content) => {
+    const dir = makeRepo({ "docs/runbook.md": content });
+    const result = runScanner(dir);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("docs/runbook.md:1");
+  });
+
+  it("still passes code expressions and CI secret references", () => {
+    const dir = makeRepo({
+      "src/config.ts":
+        `const origKey = process.env.${"CRON" + "_SECRET"};\n` +
+        `process.env.${"CRON" + "_SECRET"} = origKey;\n`,
+      "ci.yml":
+        `env:\n  ${"CLEANUP_CRON" + "_SECRET"}: $` + `{{ secrets.CLEANUP_CRON_SECRET }}\n` +
+        `  POSTGRES_PASSWORD: loop_test_password\n`,
+    });
+    const result = runScanner(dir);
+    expect(result.status).toBe(0);
+  });
 });

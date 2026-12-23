@@ -6,7 +6,7 @@ import { useLoop } from "@/lib/LoopContext";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/NativeToast";
 import { compressAvatarImage } from "@/lib/imageOptimization";
-import { parseAvatarObjectPath, invalidateAvatarUrl } from "@/lib/avatarUrl";
+import { parseAvatarObjectPath, invalidateAvatarUrl, clearAvatarImageCaches } from "@/lib/avatarUrl";
 import { sanitizeIndianPhoneNumber } from "@/lib/utils";
 import {
   getNotificationPermission,
@@ -278,12 +278,15 @@ export default function ProfileView() {
 
       const fileName = `${session.user.id}-${Date.now()}.${fileExt}`;
 
-      // 3. Fast background upload with 1-Year Immutable Caching
+      // 3. Upload with a short cache lifetime: the filename is already
+      // versioned per replace (<uid>-<ts>), and a long/immutable cache
+      // would keep a deleted or replaced photo alive on viewer devices
+      // past signed-URL expiry (C2).
       const { error: uploadError } = await supabase.storage
         .from("avatars")
         .upload(fileName, compressedFile, {
           contentType,
-          cacheControl: "31536000, immutable",
+          cacheControl: "300",
           upsert: true,
         });
 
@@ -318,6 +321,7 @@ export default function ProfileView() {
       // not undo the successful update, but it is logged.
       if (previousAvatarPath && previousAvatarPath !== fileName) {
         invalidateAvatarUrl(previousAvatarPath);
+        void clearAvatarImageCaches();
         const { error: removeError } = await supabase.storage
           .from("avatars")
           .remove([previousAvatarPath]);

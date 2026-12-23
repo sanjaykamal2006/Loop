@@ -4,17 +4,19 @@
  *
  * Privacy contract, same shape as the chat ping: the client may only
  * say "I announced an update in loop X". The server verifies from the
- * database that the caller is the ride's host and really posted a
- * recent announcement there, derives recipients (the ride's other
- * members) and fixed copy itself, and never puts announcement text,
- * the host's name, or contact details in the payload. The one detail
- * carried is whether phone sharing was reset — read server-side from
- * the announcement row the host posted (the same line members read in
- * chat), because members must learn their number-sharing consent was
- * switched off without having to open the app first.
+ * database that the caller is the ride's host and a real server event
+ * just happened (DB-stamped host edit / phone-consent reset, or a
+ * DB-validated structured return-trip message — never typed chat text),
+ * derives recipients (the ride's other members) and fixed copy itself,
+ * and never puts announcement text, the host's name, or contact
+ * details in the payload. The one detail carried is whether phone
+ * sharing was reset, read from the DB reset stamp, because members
+ * must learn their number-sharing consent was switched off without
+ * having to open the app first.
  */
 
 import { sanitizePushText, type JoinPushPayload } from "./pushNotifyJoin";
+import { returnTripCard } from "./chatCards";
 
 /** At most one ride-update ping per ride per recipient per this window. */
 export const RIDE_UPDATE_PUSH_CAP_WINDOW_MS = 10 * 60 * 1000;
@@ -45,39 +47,76 @@ export function rideUpdatePushCapKey(loopId: string, recipientId: string): strin
 
 export type RideAnnouncementKind = "update" | "return-trip";
 
-/**
- * Classify a host announcement message. Only the two announcement
- * shapes the app itself posts count — an ordinary chat message from
- * the host is a chat ping, not a ride-update ping. Returns null for
- * anything else. The return-trip shape carries the new ride's id in
- * `[return_loop:<uuid>]`; the caller must still verify that ride
- * exists and belongs to the host before pushing.
- */
-export function classifyRideAnnouncement(
-  content: string | null | undefined
-): { kind: RideAnnouncementKind; returnLoopId: string | null } | null {
-  if (!content) return null;
-  if (content.startsWith("[Update] Ride updated by host")) {
-    return { kind: "update", returnLoopId: null };
-  }
-  const returnMatch = content.match(
-    /^Return trip available! Check it out \[return_loop:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/i
-  );
-  if (returnMatch) {
-    return { kind: "return-trip", returnLoopId: returnMatch[1] };
-  }
-  return null;
-}
+export type RideUpdateEvent =
+  | { kind: "update"; phoneSharingReset: boolean }
+  | { kind: "return-trip"; returnLoopId: string };
 
 /**
- * True when the announcement carries the phone-sharing reset line the
- * edit flow posts when the DB resets consent (route change or earlier
- * departure). Exact-prefix match on the app's own wording.
+ * Decide what (if anything) just happened, from SERVER-generated events
+ * only (B2): `loops.host_edited_at` / `phone_reset_at` are stamped by a
+ * DB trigger on real edits/resets and cannot be written by clients, and
+ * return-trip notices are DB-validated structured messages. A host
+ * typing "[Update] Ride updated by host: Phone sharing reset: …" in
+ * chat produces neither stamp, so it can never trigger this push or
+ * falsely claim consent was reset. Returns the most recent event
+ * inside the recency window, or null.
  */
-export function announcementResetsPhoneSharing(
-  content: string | null | undefined
-): boolean {
-  return Boolean(content && content.includes("Phone sharing reset:"));
+export function resolveRideUpdateEvent(args: {
+  hostEditedAt: string | null | undefined;
+  phoneResetAt: string | null | undefined;
+  returnMessages: readonly {
+    created_at: string | null | undefined;
+    payload: { return_loop_id?: string } | null | undefined;
+  }[];
+  nowMs?: number;
+}): RideUpdateEvent | null {
+  const nowMs = args.nowMs ?? Date.now();
+  const editedMs = args.hostEditedAt
+    ? new Date(args.hostEditedAt).getTime()
+    : NaN;
+  const updateEvent: RideUpdateEvent | null =
+    Number.isFinite(editedMs) &&
+    isRecentRideAnnouncement(args.hostEditedAt, nowMs)
+      ? {
+          kind: "update",
+          // The stamp trigger writes both stamps in the same edit; a
+          // reset from an earlier edit must not be re-claimed by a
+          // later seats-only edit.
+          phoneSharingReset: Boolean(
+            args.phoneResetAt &&
+              Math.abs(new Date(args.phoneResetAt).getTime() - editedMs) <=
+                5000
+          ),
+        }
+      : null;
+
+  let returnEvent: (RideUpdateEvent & { atMs: number }) | null = null;
+  for (const message of args.returnMessages) {
+    const card = returnTripCard({
+      kind: "return_trip",
+      payload: message.payload,
+    });
+    if (!card) continue;
+    if (!isRecentRideAnnouncement(message.created_at, nowMs)) continue;
+    const atMs = new Date(message.created_at as string).getTime();
+    if (!returnEvent || atMs > returnEvent.atMs) {
+      returnEvent = {
+        kind: "return-trip",
+        returnLoopId: card.returnLoopId,
+        atMs,
+      };
+    }
+  }
+
+  if (updateEvent && returnEvent) {
+    return returnEvent.atMs > editedMs
+      ? { kind: "return-trip", returnLoopId: returnEvent.returnLoopId }
+      : updateEvent;
+  }
+  if (returnEvent) {
+    return { kind: "return-trip", returnLoopId: returnEvent.returnLoopId };
+  }
+  return updateEvent;
 }
 
 export function buildRideUpdatePushPayload(args: {

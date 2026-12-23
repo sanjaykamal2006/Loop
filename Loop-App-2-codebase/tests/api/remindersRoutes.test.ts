@@ -235,19 +235,19 @@ describe("POST /api/cron/reminders", () => {
   });
 
   it("rejects a wrong bearer secret", async () => {
-    process.env.REMINDERS_CRON_SECRET = "right-secret";
+    process.env.REMINDERS_CRON_SECRET = "test-right-secret";
     const { POST } = await import("@/app/api/cron/reminders/route");
-    const res = await POST(cronReq("wrong-secret"));
+    const res = await POST(cronReq("test-wrong-secret"));
     expect(res.status).toBe(401);
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 
   it("claims and pushes members + creator only, with honest minutes", async () => {
-    process.env.REMINDERS_CRON_SECRET = "right-secret";
+    process.env.REMINDERS_CRON_SECRET = "test-right-secret";
     fixtures.rides = [dueRide()];
     fixtures.members = [{ loop_id: LOOP_ID, user_id: MEMBER_ID }];
     const { POST } = await import("@/app/api/cron/reminders/route");
-    const res = await POST(cronReq("right-secret"));
+    const res = await POST(cronReq("test-right-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ success: true, rides: 1, claimed: 2 });
@@ -266,12 +266,12 @@ describe("POST /api/cron/reminders", () => {
   });
 
   it("already-claimed members are not pushed again (dedupe)", async () => {
-    process.env.REMINDERS_CRON_SECRET = "right-secret";
+    process.env.REMINDERS_CRON_SECRET = "test-right-secret";
     fixtures.rides = [dueRide()];
     fixtures.members = [{ loop_id: LOOP_ID, user_id: MEMBER_ID }];
     fixtures.alreadyClaimedReminderUsers = new Set([HOST_ID, MEMBER_ID]);
     const { POST } = await import("@/app/api/cron/reminders/route");
-    const res = await POST(cronReq("right-secret"));
+    const res = await POST(cronReq("test-right-secret"));
     const body = await res.json();
     expect(body).toMatchObject({ success: true, claimed: 0, sent: 0 });
     expect(sendPushMock).not.toHaveBeenCalled();
@@ -422,17 +422,11 @@ describe("POST /api/push/notify-route-alert", () => {
     expect(fixtures.alertClaims.map((c) => c.user_id)).toEqual([ALERT_USER_ID]);
   });
 
-  it("an old ride edited into the route triggers via its announcement", async () => {
+  it("an old ride edited into the route triggers via its DB edit stamp", async () => {
     setupAlertFixtures({
       created_at: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
+      host_edited_at: new Date().toISOString(),
     });
-    fixtures.messages = [
-      {
-        id: "m1",
-        content: "[Update] Ride updated by host:\n• Destination: Vijayawada Railway Station",
-        created_at: new Date().toISOString(),
-      },
-    ];
     const { POST } = await import("@/app/api/push/notify-route-alert/route");
     const res = await POST(alertReq());
     expect(res.status).toBe(200);
@@ -440,14 +434,15 @@ describe("POST /api/push/notify-route-alert", () => {
     expect(sendPushMock).toHaveBeenCalledTimes(1);
   });
 
-  it("an old ride with no recent edit announcement cannot be replayed", async () => {
+  it("an old ride with only a forged typed announcement cannot be replayed (B2)", async () => {
     setupAlertFixtures({
       created_at: new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString(),
+      host_edited_at: null,
     });
     fixtures.messages = [
       {
         id: "m1",
-        content: "see you there",
+        content: "[Update] Ride updated by host:\n• Destination: Vijayawada Railway Station",
         created_at: new Date().toISOString(),
       },
     ];

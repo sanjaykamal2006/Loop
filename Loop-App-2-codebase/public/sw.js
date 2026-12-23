@@ -7,7 +7,7 @@
 // return-trip announcements). Payload tags are honoured so repeat
 // pings for one ride replace the previous notification instead of
 // stacking on the lock screen.
-const IMAGE_CACHE_NAME = "loop-images-v4";
+const IMAGE_CACHE_NAME = "loop-images-v5";
 const APP_SHELL_CACHE_NAME = "loop-app-shell-v3";
 const MAX_IMAGE_CACHE_ENTRIES = 80;
 
@@ -58,8 +58,10 @@ self.addEventListener("activate", (event) => {
             .filter(
               (k) =>
                 (k.startsWith("loop-app-shell-") && k !== APP_SHELL_CACHE_NAME) ||
-                k === "loop-images-v1" ||
-                k === "loop-images-v2"
+                // Purge every older image cache: v4 and earlier cached
+                // signed avatar URLs cache-first with no expiry, so a
+                // deleted/replaced/blocked photo kept showing (C2).
+                (k.startsWith("loop-images-") && k !== IMAGE_CACHE_NAME)
             )
             .map((k) => caches.delete(k))
         )
@@ -127,13 +129,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Match Supabase storage avatars or static public images
-  const isAvatar = url.pathname.includes("/storage/v1/object/public/avatars/");
+  // 3. Static public images only, same-origin. Supabase storage objects
+  // (signed/public avatars) are NEVER cached here: they are
+  // privacy-scoped and revocable, and a cache-first copy would keep a
+  // deleted/replaced/blocked photo showing past signed-URL expiry (C2).
+  const isStorageObject = url.pathname.includes("/storage/v1/object/");
   const isStaticImage =
-    url.pathname.match(/\.(png|jpg|jpeg|webp|svg|ico)$/i) ||
-    url.pathname === "/creator.jpg";
+    !isStorageObject &&
+    url.origin === self.location.origin &&
+    (url.pathname.match(/\.(png|jpg|jpeg|webp|svg|ico)$/i) ||
+      url.pathname === "/creator.jpg");
 
-  if (isAvatar || isStaticImage) {
+  if (isStaticImage) {
     event.waitUntil(trimImageCache());
     event.respondWith(
       caches.open(IMAGE_CACHE_NAME).then(async (cache) => {

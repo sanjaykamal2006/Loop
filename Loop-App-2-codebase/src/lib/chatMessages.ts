@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import type { Database } from "@/lib/database.types";
 import type { Message } from "@/lib/types";
 import { fetchDisplayProfiles } from "@/lib/loopDisplay";
+import type { MessageKind, MessagePayload } from "@/lib/chatCards";
 
 type InsertedMessageRow = Database["public"]["Tables"]["messages"]["Row"];
 
@@ -26,6 +27,10 @@ type InsertedMessageRow = Database["public"]["Tables"]["messages"]["Row"];
  * enrichMessageProfiles.
  */
 export const MESSAGE_SELECT_COLUMNS =
+  "id, loop_id, user_id, content, created_at, edited_at, reactions, kind, payload";
+
+/** Pre-20261138 columns; fetch fallbacks use these until the migration lands. */
+export const MESSAGE_SELECT_COLUMNS_LEGACY =
   "id, loop_id, user_id, content, created_at, edited_at, reactions";
 
 /** Attach display name/avatar/college-email tick to message rows. */
@@ -57,18 +62,48 @@ export async function insertChatMessage(opts: {
   /** `user_id` is nullable only for server-side system rows; client callers always send a user. */
   userId: string | null;
   content: string;
+  /**
+   * Structured card kind (20261138). The DB validates the payload
+   * (host-only updates, own reversed return ride, sane pin coords) and
+   * canonicalises content; plain text must not pass a payload.
+   */
+  kind?: MessageKind;
+  payload?: MessagePayload;
 }): Promise<{ data: InsertedMessageRow | null; error: InsertMessageError | null }> {
+  const kind = opts.kind ?? "text";
   const { data, error } = await supabase
     .from("messages")
-    .insert({ loop_id: opts.loopId, user_id: opts.userId, content: opts.content })
-    .select("id, loop_id, user_id, content, created_at, reactions")
+    .insert({
+      loop_id: opts.loopId,
+      user_id: opts.userId,
+      content: opts.content,
+      kind,
+      payload: (opts.payload ?? null) as Database["public"]["Tables"]["messages"]["Insert"]["payload"],
+    })
+    .select("id, loop_id, user_id, content, created_at, reactions, kind, payload")
     .single();
 
-  if (error && data === null) {
-    // Supabase returns `error` with `data: null`; normalize to the shared shape.
-    return { data: null, error: { message: error.message } };
+  if (!error) {
+    return { data: (data as unknown as InsertedMessageRow | null), error: null };
   }
-  return { data: (data as unknown as InsertedMessageRow | null), error: null };
+  // App-first deploy: before 20261138 lands the kind/payload columns do
+  // not exist. Retry as a legacy plain insert so chat/announcements keep
+  // working; cards render as plain text until the migration is applied.
+  if (/kind|payload|schema cache|does not exist/i.test(error.message)) {
+    const legacy = await supabase
+      .from("messages")
+      .insert({ loop_id: opts.loopId, user_id: opts.userId, content: opts.content })
+      .select("id, loop_id, user_id, content, created_at, reactions")
+      .single();
+    if (!legacy.error) {
+      return {
+        data: (legacy.data as unknown as InsertedMessageRow | null),
+        error: null,
+      };
+    }
+    return { data: null, error: { message: legacy.error.message } };
+  }
+  return { data: null, error: { message: error.message } };
 }
 
 /**
@@ -83,9 +118,16 @@ export async function insertChatMessage(opts: {
 export async function postChatAnnouncement(
   loopId: string,
   userId: string,
-  content: string
+  content: string,
+  card?: { kind: MessageKind; payload?: MessagePayload }
 ): Promise<boolean> {
-  const { error } = await insertChatMessage({ loopId, userId, content });
+  const { error } = await insertChatMessage({
+    loopId,
+    userId,
+    content,
+    kind: card?.kind,
+    payload: card?.payload,
+  });
   if (error) {
     logger.warn(`chat announcement could not be posted: ${error.message}`);
     return false;

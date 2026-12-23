@@ -211,7 +211,7 @@ describe("POST /api/push/notify-chat", () => {
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.notified).toBe(true);
+    expect(body).toEqual({ success: true }); // uniform response (B1)
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     const call = sendPushMock.mock.calls[0][0] as {
       userIds: string[];
@@ -240,19 +240,19 @@ describe("POST /api/push/notify-chat", () => {
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.capped).toBe(1);
+    expect(body).toEqual({ success: true }); // uniform response (B1)
     const call = sendPushMock.mock.calls[0][0] as { userIds: string[] };
     expect(call.userIds).toEqual([MEMBER_ID]);
   });
 
-  it("all recipients capped: nothing sent, reason capped", async () => {
+  it("all recipients capped: nothing sent, uniform response", async () => {
     cappedKeys.add(`push-notify-chat:${LOOP_ID}:${HOST_ID}`);
     cappedKeys.add(`push-notify-chat:${LOOP_ID}:${MEMBER_ID}`);
     const { POST } = await import("@/app/api/push/notify-chat/route");
     const res = await POST(req({ loopId: LOOP_ID }));
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body).toMatchObject({ notified: false, reason: "capped", capped: 2 });
+    expect(body).toEqual({ success: true }); // uniform: no block/subscription oracle (B1)
     expect(sendPushMock).not.toHaveBeenCalled();
   });
 

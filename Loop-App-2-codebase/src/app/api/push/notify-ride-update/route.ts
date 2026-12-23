@@ -10,9 +10,8 @@ import {
 } from "@/lib/pushNotifyJoin";
 import { chatPushRecipientIds } from "@/lib/pushNotifyChat";
 import {
-  announcementResetsPhoneSharing,
-  classifyRideAnnouncement,
   isRecentRideAnnouncement,
+  resolveRideUpdateEvent,
 } from "@/lib/pushNotifyRideUpdate";
 import { dispatchRideUpdatePush } from "@/lib/notifyRideUpdate";
 import type { Database } from "@/lib/database.types";
@@ -28,14 +27,17 @@ export const dynamic = "force-dynamic";
  * fabricate an update ping or leak announcement text:
  *   - caller identity from the verified token (never the body),
  *   - caller must be the ride's host,
- *   - caller must actually have posted a host announcement (edit
- *     update or return-trip notice) in this ride within the last
- *     5 minutes (messages.created_at is server-set); a return-trip
- *     notice must name a real, just-created ride hosted by the caller,
+ *   - a real server event must have just happened (B2): the DB stamps
+ *     loops.host_edited_at / phone_reset_at on actual edits/resets
+ *     (clients cannot write them), and return-trip notices are
+ *     DB-validated structured messages naming a real, just-created
+ *     ride hosted by the caller. Typed chat text — including a forged
+ *     "[Update] Ride updated by host: Phone sharing reset:" prefix —
+ *     proves nothing and triggers nothing,
  *   - recipients = the ride's other members, never the host,
  *   - fixed generic copy naming only the destination, plus — when the
- *     announcement carries the phone-sharing reset line — that phone
- *     sharing was reset to off and members must opt in again,
+ *     DB reset stamp is part of this edit — that phone sharing was
+ *     reset to off and members must opt in again,
  *   - capped at one ping per ride per recipient per 10 minutes
  *     (shared rate_limits limiter; see notifyRideUpdate).
  */
@@ -88,31 +90,61 @@ export async function POST(req: NextRequest) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    const [loopRes, membersRes, announcementsRes] = await Promise.all([
+    const [loopRes, membersRes, returnMessagesRes] = await Promise.all([
       adminClient
         .from("loops")
-        .select("id, creator_id, destination, status, expires_at")
+        .select(
+          "id, creator_id, destination, status, expires_at, host_edited_at, phone_reset_at"
+        )
         .eq("id", loopId)
         .maybeSingle(),
       adminClient.from("loop_members").select("user_id").eq("loop_id", loopId),
       adminClient
         .from("messages")
-        .select("id, content, created_at")
+        .select("id, payload, created_at")
         .eq("loop_id", loopId)
         .eq("user_id", user.id)
+        .eq("kind", "return_trip")
         .order("created_at", { ascending: false })
         .limit(5),
     ]);
 
-    if (loopRes.error || membersRes.error || announcementsRes.error) {
+    // App-first deploy: before 20261138 the stamp/kind columns do not
+    // exist. Fall back to the legacy loop shape with no stamps — the
+    // update push simply does not fire until the migration lands
+    // (chat announcements still post), rather than trusting typed text.
+    let loop = loopRes.data as
+      | (NonNullable<typeof loopRes.data> & {
+          host_edited_at?: string | null;
+          phone_reset_at?: string | null;
+        })
+      | null;
+    let loopError = loopRes.error;
+    if (loopError && /host_edited_at|phone_reset_at|schema cache/i.test(loopError.message)) {
+      const legacy = await adminClient
+        .from("loops")
+        .select("id, creator_id, destination, status, expires_at")
+        .eq("id", loopId)
+        .maybeSingle();
+      loop = legacy.data as typeof loop;
+      loopError = legacy.error;
+    }
+    const returnMessages =
+      returnMessagesRes.error &&
+      /kind|payload|schema cache/i.test(returnMessagesRes.error.message)
+        ? []
+        : (returnMessagesRes.data ?? []);
+
+    if (loopError || membersRes.error || (returnMessagesRes.error && returnMessages.length === 0 && !/kind|payload|schema cache/i.test(returnMessagesRes.error.message))) {
       logger.error(
         "push/notify-ride-update: lookup failed:",
-        loopRes.error?.message ?? membersRes.error?.message ?? announcementsRes.error?.message
+        loopError?.message ??
+          membersRes.error?.message ??
+          returnMessagesRes.error?.message
       );
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
 
-    const loop = loopRes.data;
     if (!loop) {
       return NextResponse.json({ error: "Ride not found" }, { status: 404 });
     }
@@ -123,26 +155,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // The ping must follow a real, just-posted host announcement — an
-    // old announcement (or an ordinary chat message) cannot be
-    // replayed to ping members again.
-    const announcement = (announcementsRes.data ?? [])
-      .map((message) => ({
-        message,
-        classified: classifyRideAnnouncement(message.content),
-      }))
-      .find(
-        (entry) =>
-          entry.classified !== null &&
-          isRecentRideAnnouncement(entry.message.created_at)
-      );
-    if (!announcement || !announcement.classified) {
+    const event = resolveRideUpdateEvent({
+      hostEditedAt: loop.host_edited_at,
+      phoneResetAt: loop.phone_reset_at,
+      returnMessages: returnMessages.map((m) => ({
+        created_at: m.created_at,
+        payload: m.payload as { return_loop_id?: string } | null,
+      })),
+    });
+    if (!event) {
       return NextResponse.json(
         { error: "Caller has not just announced an update in this ride" },
         { status: 403 }
       );
     }
-    const { kind, returnLoopId } = announcement.classified;
+    const kind = event.kind;
+    const returnLoopId = event.kind === "return-trip" ? event.returnLoopId : null;
+    const phoneSharingReset =
+      event.kind === "update" ? event.phoneSharingReset : false;
 
     if (kind === "return-trip") {
       // The notice must name a real ride the caller just created —
@@ -172,10 +202,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (!loop.status || !(LIVE_LOOP_STATUSES as readonly string[]).includes(loop.status)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_not_live" });
+      return NextResponse.json({ success: true });
     }
     if (isRideExpired(loop.expires_at)) {
-      return NextResponse.json({ success: true, notified: false, reason: "ride_expired" });
+      return NextResponse.json({ success: true });
     }
 
     const recipientIds = chatPushRecipientIds({
@@ -184,25 +214,19 @@ export async function POST(req: NextRequest) {
       senderId: user.id,
     });
 
-    const result = await dispatchRideUpdatePush({
+    await dispatchRideUpdatePush({
       loopId,
       destination: loop.destination,
       kind,
-      phoneSharingReset:
-        kind === "update" &&
-        announcementResetsPhoneSharing(announcement.message.content),
+      phoneSharingReset,
       recipientIds,
       actorId: user.id,
     });
 
-    return NextResponse.json({
-      success: true,
-      notified: result.notified,
-      ...(result.reason ? { reason: result.reason } : {}),
-      sent: result.sent,
-      failed: result.failed,
-      capped: result.cappedRecipientIds.length,
-    });
+    // Uniform response (B1): counts/reasons would leak block status and
+    // subscription existence to the caller. Same bare success as
+    // notify-route-alert for every non-error outcome.
+    return NextResponse.json({ success: true });
   } catch (err: unknown) {
     logger.error("push/notify-ride-update error:", err instanceof Error ? err.message : String(err));
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

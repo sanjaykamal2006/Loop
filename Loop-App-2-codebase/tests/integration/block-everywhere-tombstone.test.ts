@@ -221,6 +221,13 @@ describe.skipIf(!hasDb)("block everywhere + tombstone trust (20261130)", () => {
         UPDATE public.loop_members SET phone_shared = true
         WHERE loop_id = ${ride} AND user_id = ${host}
       `;
+      // Everyone re-consents with the full cohort present (20261138
+      // pairwise rule: consent given before a member joined does not
+      // reveal to that member until re-affirmed).
+      await tx`
+        UPDATE public.loop_members SET phone_shared = true
+        WHERE loop_id = ${ride}
+      `;
 
       const post = async (author: string, content: string) => {
         await impersonate(tx, author);

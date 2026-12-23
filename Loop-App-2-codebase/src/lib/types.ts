@@ -56,6 +56,9 @@ export interface Message {
   loop_id: string;
   user_id: string;
   content: string;
+  /** DB-validated structured kind (20261138); absent on legacy rows. */
+  kind?: string | null;
+  payload?: { return_loop_id?: string; lat?: number; lng?: number } | null;
   created_at: string;
   edited_at?: string | null;
   reactions?: Record<string, string[]>;

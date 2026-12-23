@@ -111,6 +111,7 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
   loop_members: [
     { name: "joined_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "phone_shared", type: "boolean", nullable: "NO" },
+    { name: "phone_shared_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "loop_id", type: "uuid", nullable: "NO" },
     { name: "user_id", type: "uuid", nullable: "NO" },
   ],
@@ -129,11 +130,13 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "destination", type: "text", nullable: "NO" },
     { name: "expires_at", type: "timestamp with time zone", nullable: "NO" },
     { name: "gender_preference", type: "text", nullable: "NO" },
+    { name: "host_edited_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "id", type: "uuid", nullable: "NO" },
     { name: "is_driver_offering", type: "boolean", nullable: "YES" },
     { name: "is_female_only", type: "boolean", nullable: "YES" },
     { name: "min_departure_time", type: "timestamp with time zone", nullable: "YES" },
     { name: "participants_limit", type: "integer", nullable: "NO" },
+    { name: "phone_reset_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "purpose", type: "text", nullable: "YES" },
     { name: "start_point", type: "text", nullable: "YES" },
     { name: "start_time_type", type: "text", nullable: "YES" },
@@ -147,7 +150,9 @@ const EXPECTED_COLUMNS: Record<string, { name: string; type: string; nullable: s
     { name: "created_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "edited_at", type: "timestamp with time zone", nullable: "YES" },
     { name: "id", type: "uuid", nullable: "NO" },
+    { name: "kind", type: "text", nullable: "NO" },
     { name: "loop_id", type: "uuid", nullable: "YES" },
+    { name: "payload", type: "jsonb", nullable: "YES" },
     { name: "reactions", type: "jsonb", nullable: "YES" },
     { name: "user_id", type: "uuid", nullable: "YES" },
   ],
@@ -762,6 +767,8 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { conname: "check_emergency_contact_name_len", table_name: "emergency_contacts" },
       { conname: "check_emergency_contact_phone_len", table_name: "emergency_contacts" },
       { conname: "messages_content_length", table_name: "messages" },
+      { conname: "messages_kind_check", table_name: "messages" },
+      { conname: "messages_payload_object_check", table_name: "messages" },
       { conname: "check_profiles_bio_len", table_name: "profiles" },
       { conname: "check_profiles_display_name_len", table_name: "profiles" },
       { conname: "check_profiles_gender_valid", table_name: "profiles" },
@@ -931,6 +938,9 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { trigger_name: "trg_restore_driver_phone_history", table_name: "shared_trusted_drivers", function_name: "restore_driver_phone_history" },
       { trigger_name: "trg_guard_terminal_schedule", table_name: "loops", function_name: "guard_terminal_schedule" },
       { trigger_name: "trg_award_terminal_late_point", table_name: "loops", function_name: "award_terminal_late_point" },
+      { trigger_name: "trg_guard_phone_sharing_consent", table_name: "loop_members", function_name: "guard_phone_sharing_consent" },
+      { trigger_name: "trg_stamp_host_edit", table_name: "loops", function_name: "stamp_host_edit" },
+      { trigger_name: "trg_guard_message_kind", table_name: "messages", function_name: "guard_message_kind" },
     ];
 
     expect(triggers.length).toBe(expectedTriggers.length);
@@ -1094,6 +1104,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
       { table_name: "trusted_vehicles", column_name: "created_at", column_default: "now()" },
       { table_name: "trusted_vehicles", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "loop_members", column_name: "phone_shared", column_default: "false" },
+      { table_name: "messages", column_name: "kind", column_default: "'text'::text" },
       { table_name: "shared_driver_reports", column_name: "created_at", column_default: "now()" },
       { table_name: "shared_driver_reports", column_name: "id", column_default: "gen_random_uuid()" },
       { table_name: "shared_driver_votes", column_name: "created_at", column_default: "now()" },
@@ -1519,7 +1530,7 @@ describe.skipIf(!hasDb)("database schema contract", () => {
     });
   }, DB_TIMEOUT_MS);
 
-  it("gates get_loop_contacts: mutual phone_shared consent only (20261121), host included, no join-order/host exception", async () => {
+  it("gates get_loop_contacts: mutual phone_shared consent (20261121+20261138 pairwise), host included", async () => {
     const host = "a1000000-0000-4000-8000-000000000005";
     const p1 = "a1000000-0000-4000-8000-000000000006"; // joined first
     const p2 = "a1000000-0000-4000-8000-000000000007"; // joined after p1

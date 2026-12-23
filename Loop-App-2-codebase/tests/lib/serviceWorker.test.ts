@@ -178,3 +178,90 @@ describe("service worker push", () => {
     expect(options.body).toBe("Open Loop to see the update.");
   });
 });
+
+describe("service worker avatar caching (C2)", () => {
+  function loadWithCaches(cacheKeys: string[]) {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const deleted: string[] = [];
+    const self = {
+      addEventListener: (type: string, cb: (event: unknown) => void) => {
+        listeners[type] = cb;
+      },
+      registration: { scope: SCOPE, showNotification: vi.fn() },
+      clients: {
+        matchAll: vi.fn(async () => []),
+        openWindow: vi.fn(async () => undefined),
+        claim: vi.fn(async () => undefined),
+      },
+      location: { origin: "https://loop.example" },
+      skipWaiting: vi.fn(),
+    };
+    const caches = {
+      open: vi.fn(async () => ({
+        match: vi.fn(async () => undefined),
+        put: vi.fn(async () => undefined),
+        keys: vi.fn(async () => []),
+        delete: vi.fn(async () => true),
+      })),
+      keys: vi.fn(async () => cacheKeys),
+      delete: vi.fn(async (k: string) => {
+        deleted.push(k);
+        return true;
+      }),
+    };
+    const code = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
+    new Function("self", "caches", code)(self, caches);
+    return { listeners, deleted };
+  }
+
+  it("does not intercept signed avatar storage URLs", () => {
+    const { listeners } = loadWithCaches([]);
+    const respondWith = vi.fn();
+    listeners["fetch"]({
+      request: {
+        method: "GET",
+        mode: "no-cors",
+        url: "https://proj.supabase.co/storage/v1/object/sign/avatars/uid-123.webp?token=abc",
+      },
+      respondWith,
+      waitUntil: vi.fn(),
+    });
+    expect(respondWith).not.toHaveBeenCalled();
+  });
+
+  it("does not intercept cross-origin images", () => {
+    const { listeners } = loadWithCaches([]);
+    const respondWith = vi.fn();
+    listeners["fetch"]({
+      request: {
+        method: "GET",
+        mode: "no-cors",
+        url: "https://evil.example/pic.jpg",
+      },
+      respondWith,
+      waitUntil: vi.fn(),
+    });
+    expect(respondWith).not.toHaveBeenCalled();
+  });
+
+  it("activate purges every older image cache", async () => {
+    const { listeners, deleted } = loadWithCaches([
+      "loop-images-v1",
+      "loop-images-v3",
+      "loop-images-v4",
+      "loop-app-shell-v3",
+    ]);
+    let waited: Promise<unknown> | undefined;
+    listeners["activate"]({
+      waitUntil: (p: Promise<unknown>) => {
+        waited = p;
+      },
+    });
+    await waited;
+    expect(deleted.sort()).toEqual([
+      "loop-images-v1",
+      "loop-images-v3",
+      "loop-images-v4",
+    ]);
+  });
+});

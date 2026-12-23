@@ -3,9 +3,9 @@
 import React from "react";
 import { Send, Check, X, Navigation, Map as MapIcon, ChevronRight, Search, Repeat, MoreHorizontal } from "lucide-react";
 import FastAvatar from "@/components/ui/FastAvatar";
-import { getMapsUrlFromMessage } from "@/lib/utils";
+import { locationPinCard, returnTripCard, isHostUpdateCard } from "@/lib/chatCards";
 import { useLoop } from "@/lib/LoopContext";
-import { parseReturnTripMessage, chatDayKey, chatDayLabel } from "./chatUtils";
+import { chatDayKey, chatDayLabel } from "./chatUtils";
 import type { ChatRoom } from "./useChatRoom";
 
 export interface MessageListProps {
@@ -88,8 +88,11 @@ export function MessageList({ room }: MessageListProps) {
       ) : (
         messages.map((msg, idx) => {
           const isMe = msg.user_id === sessionUserId;
-          const mapsUrl = getMapsUrlFromMessage(msg.content);
-          const isLocationMsg = Boolean(mapsUrl);
+          // Cards render only from DB-validated structured kinds; typed
+          // maps URLs / return markers are plain text (B3).
+          const pin = locationPinCard(msg);
+          const mapsUrl = pin?.mapsUrl ?? null;
+          const isLocationMsg = Boolean(pin);
           const showSender = (idx === 0 || messages[idx - 1]?.user_id !== msg.user_id) && !isLocationMsg;
           const isEditing = editingMsgId === msg.id;
           // Optimistic prefixes: "opt-" (useChatRoom), "temp-"/"loc-" (location +
@@ -221,8 +224,8 @@ export function MessageList({ room }: MessageListProps) {
                 >
                   {!mapsUrl ? (
                     (() => {
-                      const returnInfo = parseReturnTripMessage(msg.content);
-                      if (returnInfo.isReturn && returnInfo.returnLoopId) {
+                      const returnInfo = returnTripCard(msg);
+                      if (returnInfo) {
                         return (
                           <div
                             className={`px-4 py-3 text-[13px] font-medium shadow-sm break-words whitespace-pre-wrap ${
@@ -233,7 +236,10 @@ export function MessageList({ room }: MessageListProps) {
                                 : `${cardBg} border ${border} ${text} rounded-[20px] rounded-tl-[4px]`
                             }`}
                           >
-                            <p className="font-semibold leading-relaxed">{returnInfo.displayText}</p>
+                            <p className="font-semibold leading-relaxed">Return trip available! Check it out</p>
+                            <p className="text-[11px] font-medium opacity-80 mt-0.5">
+                              Shared by {senderName}
+                            </p>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -267,6 +273,11 @@ export function MessageList({ room }: MessageListProps) {
                               : `${cardBg} border ${border} ${text} rounded-[18px] rounded-tl-[4px]`
                           }`}
                         >
+                          {isHostUpdateCard(msg) && (
+                            <p className="text-[11px] font-black uppercase tracking-wider opacity-80 mb-1">
+                              Host update · {senderName}
+                            </p>
+                          )}
                           {msg.content}
                         </div>
                       );

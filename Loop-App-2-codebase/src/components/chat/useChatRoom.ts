@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics";
 import { useChatSearch } from "./useChatSearch";
 import { useMessageHoldActions } from "./useMessageHoldActions";
 import { useChatRoster } from "./useChatRoster";
-import { enrichMessageProfiles, insertChatMessage, MESSAGE_SELECT_COLUMNS } from "@/lib/chatMessages";
+import { enrichMessageProfiles, insertChatMessage, MESSAGE_SELECT_COLUMNS, MESSAGE_SELECT_COLUMNS_LEGACY } from "@/lib/chatMessages";
 import { enrichLoopsWithDisplay } from "@/lib/loopDisplay";
 import {
   chatReadOnlyMessage,
@@ -296,6 +296,8 @@ export function useChatRoom({
           created_at:
             row.created_at ?? existing?.created_at ?? new Date().toISOString(),
           edited_at: row.edited_at ?? existing?.edited_at ?? null,
+          kind: row.kind ?? existing?.kind ?? null,
+          payload: row.payload ?? existing?.payload ?? null,
           reactions:
             row.reactions && typeof row.reactions === "object"
               ? row.reactions
@@ -342,7 +344,7 @@ export function useChatRoom({
         const fallbackFetchedAtMs = Date.now();
         const { data: fallbackData } = await supabase
           .from("messages")
-          .select("id, loop_id, user_id, content, created_at, edited_at, reactions")
+          .select(MESSAGE_SELECT_COLUMNS_LEGACY)
           .eq("loop_id", loopId)
           .order("created_at", { ascending: false })
           .limit(PAGE_SIZE);
@@ -622,10 +624,43 @@ export function useChatRoom({
       return;
     }
     if (error) {
-      // Surface it and keep hasMore: a failed page load is not proof that
-      // history is exhausted.
-      logger.error("loadMoreMessages error:", error);
-      toast.error("Couldn't load older messages. Please try again.");
+      // Pre-20261138 the kind/payload columns do not exist yet: retry
+      // with legacy columns before surfacing a failure.
+      const legacy = await supabase
+        .from("messages")
+        .select(MESSAGE_SELECT_COLUMNS_LEGACY)
+        .eq("loop_id", loopId)
+        .or(
+          `created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(PAGE_SIZE);
+      if (legacy.error || !legacy.data) {
+        // Surface it and keep hasMore: a failed page load is not proof
+        // that history is exhausted.
+        logger.error("loadMoreMessages error:", error);
+        toast.error("Couldn't load older messages. Please try again.");
+        setIsLoadingMore(false);
+        return;
+      }
+      const olderMessages = await enrichMessageProfiles(
+        (legacy.data as unknown as Message[]).reverse()
+      );
+      if (currentLoopIdRef.current !== loopId) {
+        setIsLoadingMore(false);
+        return;
+      }
+      setMessages((prev) => {
+        const combined = reconcileFetchedMessages(prev, olderMessages, {
+          pageSize: PAGE_SIZE,
+          fetchedAtMs,
+          olderThan: oldest,
+        });
+        persistMessages(loopId, combined);
+        return combined;
+      });
+      setHasMoreMessages(legacy.data.length === PAGE_SIZE);
       setIsLoadingMore(false);
       return;
     }
@@ -878,6 +913,8 @@ export function useChatRoom({
           loop_id: loopId,
           user_id: session.user.id,
           content,
+          kind: "location_pin",
+          payload: { lat: latitude, lng: longitude },
           created_at: new Date().toISOString(),
           profiles: {
             display_name: profile.display_name || "Me",
@@ -894,6 +931,8 @@ export function useChatRoom({
             loopId,
             userId: session.user.id,
             content,
+            kind: "location_pin",
+            payload: { lat: latitude, lng: longitude },
           });
 
           setIsSharingLocation(false);

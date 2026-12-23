@@ -64,6 +64,11 @@ describe.skipIf(!hasDb)("Fresh security DB fixes (20261127)", () => {
       VALUES (${id}, ${"Fresh User " + n}, ${opts.gender ?? "male"},
               ${opts.regNo ?? null})
     `;
+    // Phone on file: sharing ON requires your own number (20261138).
+    await tx`
+      INSERT INTO public.profile_contacts (user_id, phone_number)
+      VALUES (${id}, ${"98765" + String(10000 + n)})
+    `;
     return id;
   };
 
