@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { MessageSquare, Search, X, MapPin } from "lucide-react";
 import { fetchDisplayProfiles } from "@/lib/loopDisplay";
 import { startVisibilityPolling } from "@/lib/polling";
+import { HandDrawnSearch } from "@/components/ui/HandDrawnIcons";
 
 /**
  * Chat-list preview poll cadence (chat-only realtime): previews used
@@ -143,8 +144,8 @@ function DestinationIcon({ dest }: { dest: string }) {
       );
     case "airport":
       return (
-        <svg {...common} viewBox="0 0 48 48">
-          <path d="M44 25.5v-3L28 12V5.5a2.5 2.5 0 0 0-5 0V12L7 22.5v3l16-4.8v10.6l-4.8 3.2v2.8L24 35.7l5.8 1.6v-2.8L25 31.3V20.7l19 4.8Z" transform="rotate(45 24 24)" />
+        <svg {...common}>
+          <path d="M38.5 11.5L36.8 19 28.6 27.2 32.7 42.8 29.2 46.3 20.5 35.3 16.8 38.5 18.2 46.9 13 44 6 37 3.1 31.8 11.5 33.2 14.7 29.5 3.7 20.8 7.2 17.3 22.8 21.4 31 13.2Z" />
         </svg>
       );
     case "mall":
@@ -290,7 +291,6 @@ export default function ChatListView() {
     setChatSource,
     unreadLoopIds,
     markLoopAsRead,
-    isChatSearchOpen,
   } = useLoop();
   const { isDark, isPaper, border, cardBg, mutedText } = theme;
 
@@ -471,30 +471,54 @@ export default function ChatListView() {
 
   return (
     <div className="space-y-[14px] pt-1">
-      {/* Search Input Bar (Toggled via Header Search Button) */}
-      {isChatSearchOpen && (
-        <div className="relative animate-fade-in mb-2">
-          <Search size={14} className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${mutedText}`} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search conversations..."
-            className={`w-full h-9 pl-9 pr-9 rounded-[16px] ${cardBg} border ${border} text-xs font-bold outline-none ${
-              isDark ? "focus:border-[#FFC554]" : "focus:border-[#8A5A00]"
-            } transition-colors`}
-            autoFocus
-          />
-          {searchQuery && (
+      {/* Search bar — same placement/style as Home: always visible
+          full-width pill under the header, not hidden behind a
+          header icon. */}
+      <div className={`relative w-full min-h-[48px] ${cardBg} rounded-full flex items-center px-3.5 gap-2.5 transition-all ${
+        isPaper
+          ? "border-2 border-[#2A2420] shadow-[2px_2px_0px_#2A2420] focus-within:ring-1 focus-within:ring-[#FFC554]"
+          : `border ${border} shadow-sm ${
+              isDark
+                ? "focus-within:border-[#FFC554]/80 focus-within:ring-1 focus-within:ring-[#FFC554]/30"
+                : "focus-within:border-[#8A5A00]/80 focus-within:ring-1 focus-within:ring-[#8A5A00]/30"
+            }`
+      }`}>
+        {isPaper ? (
+          <HandDrawnSearch size={16} color="#2A2420" className="shrink-0" />
+        ) : (
+          <Search size={16} className={`${isDark ? "text-sky-400" : "text-sky-700"} shrink-0`} />
+        )}
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          aria-label="Search chats"
+          placeholder="Search conversations..."
+          className={`flex-1 min-w-0 bg-transparent text-[13px] font-medium outline-none placeholder:text-xs placeholder:font-normal ${
+            isDark ? "placeholder:text-zinc-400" : "placeholder:text-zinc-600"
+          }`}
+        />
+        {searchQuery.trim() && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+              isPaper
+                ? "text-[#2A2420] bg-[#FFC554] border border-[#2A2420]"
+                : isDark
+                ? "text-[#FFC554] bg-[#FFC554]/10 border border-[#FFC554]/20"
+                : "text-[#8A5A00] bg-[#FFC554]/10 border border-[#8A5A00]/30"
+            }`}>
+              {filteredLoops.length} shown
+            </span>
             <button
               onClick={() => setSearchQuery("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-white/10 flex items-center justify-center text-[10px]"
+              aria-label="Clear search"
+              className="min-w-[44px] min-h-[44px] -my-2 rounded-full bg-white/10 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 active:scale-90 transition-transform"
             >
-              <X size={10} />
+              <X size={12} />
             </button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {/* Empty Search State */}
       {filteredLoops.length === 0 ? (

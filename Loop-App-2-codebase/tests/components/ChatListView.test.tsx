@@ -234,8 +234,13 @@ describe("ChatListView", () => {
     expect(baseContext.setView).toHaveBeenCalledWith("chat");
   });
 
+  it("shows the search bar by default, like Home (no header toggle)", () => {
+    render(<ChatListView />);
+    expect(screen.getByLabelText("Search chats")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search conversations...")).toBeInTheDocument();
+  });
+
   it("shows the no-match state when a search query filters everything out", () => {
-    mockUseLoop.mockReturnValue({ ...baseContext, isChatSearchOpen: true });
     render(<ChatListView />);
     const input = screen.getByPlaceholderText("Search conversations...");
     fireEvent.change(input, { target: { value: "nonexistent-place-xyz" } });
@@ -277,7 +282,6 @@ describe("ChatListView", () => {
   });
 
   it("search matches the sender first name in the preview", async () => {
-    mockUseLoop.mockReturnValue({ ...baseContext, isChatSearchOpen: true });
     render(<ChatListView />);
     expect(await screen.findByText("Alex: Leaving from the main gate now")).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Search conversations..."), {
