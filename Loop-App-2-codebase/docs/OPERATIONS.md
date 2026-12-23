@@ -199,8 +199,10 @@ excluded), `driver_reports`,
 reports aged out — they stay hidden until restored/removed or the
 adder deletes them), `recent_warnings`, `active_sanctions`, and
 `people` (display name/reg-no for everyone named). Reports are
-co-rider-only (both present at departure, 30-day window, undoable);
-5 distinct reporters issue a warning automatically and notify the
+co-rider-only (both present at departure, only once the ride has ended or
+2 hours after departure, up to 30 days after; cancelled/ended-early rides
+never count; undoable);
+5 distinct reporters across at least 3 rides (at most 2 per ride) issue a warning automatically and notify the
 reporters — check `recent_warnings` before deciding on a ban. `limit` defaults to 50, caps at 100 per list; `truncated`
 flags a capped list. Retention is automatic (`purge_old_reports`,
 daily pg_cron where available and via `/api/cleanup`): resolved
@@ -342,7 +344,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (60 migrations in the repo once `20261136`+`20261137` land — latest `20261136`/`20261137` fresh4 fixes, then `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 58 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (62 migrations in the repo — latest `20261139_fresh5.sql`, then `20261138_security7.sql`, `20261136`/`20261137` fresh4, `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 62 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -358,7 +360,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables (count verified after `20261136`+`20261137` on a fresh scratch DB: 29 public tables, RLS 29/29, 62 public policies, 60 migrations) plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables (count verified after `20261139` on a fresh scratch DB: 29 public tables, RLS 29/29, 62 public policies, 62 migrations) plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.

@@ -59,7 +59,7 @@ describe("GuideModal", () => {
   it("opens with a motivating hero and a 3-step Start here, not a bland list", () => {
     render(<GuideModal isOpen onClose={vi.fn()} />);
     expect(screen.getByText(/Don't pay for the whole auto/i)).toBeInTheDocument();
-    expect(screen.getByText(/split the fare instead of paying alone/i)).toBeInTheDocument();
+    expect(screen.getByText(/share the cost instead of paying alone/i)).toBeInTheDocument();
     expect(screen.getByText(/6 AM airport run/i)).toBeInTheDocument();
     expect(screen.getByText("Start here")).toBeInTheDocument();
     expect(screen.getByText("Find or create a ride")).toBeInTheDocument();

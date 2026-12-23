@@ -83,6 +83,13 @@ export function useChatRoom({
     return [];
   });
   const [newMessage, setNewMessage] = useState("");
+  // Composer drafts are per-ride: text typed in one ride's chat must
+  // never appear (or be sent) in another ride's composer.
+  const draftsRef = useRef<Map<string, string>>(new Map());
+  const newMessageRef = useRef("");
+  useEffect(() => {
+    newMessageRef.current = newMessage;
+  }, [newMessage]);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isSharingLocation, setIsSharingLocation] = useState(false);
@@ -174,6 +181,19 @@ export function useChatRoom({
   // (location pins included) alive forever.
   const applyFetchedPage = useCallback(
     (loopId: string, page: Message[], pageRowCount: number, fetchedAtMs: number) => {
+      // Late page for a ride the user already left: cache it under its
+      // own ride only; never paint it over the current chat.
+      if (currentLoopIdRef.current && currentLoopIdRef.current !== loopId) {
+        const cached = messageCache.get(loopId) ?? [];
+        persistMessages(
+          loopId,
+          reconcileFetchedMessages(cached, page, {
+            pageSize: PAGE_SIZE,
+            fetchedAtMs,
+          })
+        );
+        return;
+      }
       setMessages((prev) => {
         // Only merge when the on-screen messages belong to this loop.
         const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
@@ -390,7 +410,11 @@ export function useChatRoom({
     }
     if (!selectedLoop?.id) return;
     if (currentLoopIdRef.current !== selectedLoop.id) {
+      const prevLoopId = currentLoopIdRef.current;
+      if (prevLoopId) draftsRef.current.set(prevLoopId, newMessageRef.current);
       currentLoopIdRef.current = selectedLoop.id;
+      setNewMessage(draftsRef.current.get(selectedLoop.id) ?? "");
+      setHasMoreMessages(false);
       const cached = messageCache.get(selectedLoop.id);
       if (cached) {
         setMessages(cached);
@@ -652,6 +676,7 @@ export function useChatRoom({
         return;
       }
       setMessages((prev) => {
+        if (prev.length > 0 && prev[0].loop_id !== loopId) return prev;
         const combined = reconcileFetchedMessages(prev, olderMessages, {
           pageSize: PAGE_SIZE,
           fetchedAtMs,
@@ -671,6 +696,7 @@ export function useChatRoom({
         return;
       }
       setMessages((prev) => {
+        if (prev.length > 0 && prev[0].loop_id !== loopId) return prev;
         // Reconcile deletions inside the older window this page covered,
         // and persist to localStorage too (memory-only left deleted
         // rows to resurrect from the stored cache on reload).
@@ -687,6 +713,7 @@ export function useChatRoom({
       // Short/empty older page: everything older than the cursor that
       // is still on screen was deleted; reconcile it away.
       setMessages((prev) => {
+        if (prev.length > 0 && prev[0].loop_id !== loopId) return prev;
         const combined = reconcileFetchedMessages(prev, [], {
           pageSize: PAGE_SIZE,
           fetchedAtMs,
@@ -702,7 +729,15 @@ export function useChatRoom({
 
   // ---------- Optimistic message plumbing (shared by text + location sends) ----------
   const appendOptimisticMessage = useCallback((m: Message) => {
-    setMessages((prev) => [...prev, m]);
+    setMessages((prev) => {
+      // Never append one ride's optimistic row onto another ride's
+      // screen (e.g. a location callback landing after a switch).
+      if (prev.length > 0 && prev[0].loop_id !== m.loop_id) return prev;
+      if (currentLoopIdRef.current && currentLoopIdRef.current !== m.loop_id) {
+        return prev;
+      }
+      return [...prev, m];
+    });
   }, []);
 
   const revertOptimisticMessage = useCallback((tempId: string) => {
@@ -714,9 +749,19 @@ export function useChatRoom({
   const settleOptimisticMessage = useCallback(
     (tempId: string, realMsg: Message, loopId: string) => {
       setMessages((prev) => {
+        const sameLoop = prev.length === 0 || prev[0].loop_id === loopId;
+        if (!sameLoop || currentLoopIdRef.current !== loopId) {
+          // Settled after a ride switch: update ONLY the origin
+          // ride's cache. Persisting the on-screen (other ride's)
+          // messages under loopId poisoned that cache (FRESH5 B3).
+          const cached = messageCache.get(loopId) ?? [];
+          const next = cached.some((m) => m.id === tempId)
+            ? cached.map((m) => (m.id === tempId ? realMsg : m))
+            : [...cached, realMsg];
+          persistMessages(loopId, next);
+          return prev;
+        }
         const next = prev.map((m) => (m.id === tempId ? realMsg : m));
-        // Per-user scoped cache key (persistMessages) — never the raw
-        // unscoped loop id, which leaked chat bytes across accounts.
         persistMessages(loopId, next);
         return next;
       });
@@ -802,7 +847,25 @@ export function useChatRoom({
         toast.error(error.message || "Message failed to send");
       }
       revertOptimisticMessage(tempId);
-      setNewMessage(textToSend);
+      if (currentLoopIdRef.current === loopId) {
+        setNewMessage(textToSend);
+      } else {
+        // Failed after a switch: stash the draft on its own ride,
+        // never into the composer now on screen.
+        draftsRef.current.set(loopId, textToSend);
+      }
+      return;
+    }
+    if (!data) {
+      // Neither row nor error: never leave a forever-temp row with
+      // the draft lost.
+      toast.error("Message failed to send");
+      revertOptimisticMessage(tempId);
+      if (currentLoopIdRef.current === loopId) {
+        setNewMessage(textToSend);
+      } else {
+        draftsRef.current.set(loopId, textToSend);
+      }
       return;
     }
     if (data) {
@@ -844,6 +907,7 @@ export function useChatRoom({
       toast.error(chatReadOnly || "Failed to edit message — chat may have closed (1 day after departure, or the ride was cancelled).");
     } else {
       const editedAt = new Date().toISOString();
+      const editLoopId = selectedLoop?.id;
       const applyEdit = (list: Message[]) =>
         list.map((m) =>
           m.id === editingMsgId
@@ -851,8 +915,11 @@ export function useChatRoom({
             : m
         );
       setMessages((prev) => {
+        if (!editLoopId || (prev.length > 0 && prev[0].loop_id !== editLoopId)) {
+          return prev;
+        }
         const next = applyEdit(prev);
-        if (selectedLoop?.id) persistMessages(selectedLoop.id, next);
+        persistMessages(editLoopId, next);
         return next;
       });
       setEditingMsgId(null);
@@ -861,6 +928,8 @@ export function useChatRoom({
   };
 
   const deleteMessage = async (messageId: string) => {
+    const deleteLoopId =
+      messages.find((m) => m.id === messageId)?.loop_id ?? selectedLoop?.id;
     try {
       const { data, error } = await supabase.from("messages").delete().eq("id", messageId).select("id");
 
@@ -871,8 +940,8 @@ export function useChatRoom({
         logger.warn("No message was deleted in database");
         toast.error("Failed to delete message");
       } else {
-        if (selectedLoop?.id) {
-          purgeMessage(selectedLoop.id, messageId);
+        if (deleteLoopId) {
+          purgeMessage(deleteLoopId, messageId);
         } else {
           setMessages((prev) => removeMessageById(prev, messageId));
         }
@@ -903,6 +972,13 @@ export function useChatRoom({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const loopId = selectedLoop.id;
+        if (currentLoopIdRef.current !== loopId) {
+          // Switched rides while GPS was resolving: do not send a
+          // location pin into either ride from a stale press.
+          setIsSharingLocation(false);
+          toast.info("Location share cancelled — you switched rides.");
+          return;
+        }
         const { latitude, longitude } = pos.coords;
         const mapsUrl = `https://maps.google.com/maps?q=${latitude},${longitude}`;
         const content = `Location shared: ${mapsUrl}`;

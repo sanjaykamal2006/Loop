@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { logger } from "@/lib/logger";
 import { toast } from "@/components/ui/NativeToast";
@@ -27,8 +27,26 @@ export function useChatRoster({
   userLoops,
   setView,
 }: UseChatRosterOptions) {
-  const [members, setMembers] = useState<LoopMember[]>([]);
+  // Tagged by ride (FRESH5 major 5): the previous ride's roster must
+  // never render in the next ride's chat, and a late roster response
+  // for the old ride must never overwrite the new one.
+  const [membersState, setMembersState] = useState<{
+    loopId: string | null;
+    list: LoopMember[];
+  }>({ loopId: null, list: [] });
+  const members =
+    membersState.loopId === selectedLoop?.id ? membersState.list : [];
+  const setMembers = useCallback(
+    (list: LoopMember[]) =>
+      setMembersState({ loopId: selectedLoop?.id ?? null, list }),
+    [selectedLoop?.id]
+  );
   const [selectedUser, setSelectedUser] = useState<UserProfileData | null>(null);
+  const selectedLoopIdRef = useRef<string | null>(selectedLoop?.id ?? null);
+  useEffect(() => {
+    selectedLoopIdRef.current = selectedLoop?.id ?? null;
+    setSelectedUser(null);
+  }, [selectedLoop?.id]);
 
   const fetchMembers = useCallback(
     async (loopId: string) => {
@@ -37,6 +55,7 @@ export function useChatRoster({
         // profile fields; direct loop_members/profiles reads are
         // member-scoped at the table level.
         const roster = await fetchLoopRoster(loopId);
+        if (selectedLoopIdRef.current !== loopId) return;
         if (!roster) {
           logger.warn("fetchMembers roster query failed");
           return;
@@ -45,8 +64,8 @@ export function useChatRoster({
         const rawMemberRows = roster;
         const userIds = Array.from(new Set(rawMemberRows.map((r) => r.user_id)));
 
-        if (!selectedLoop) return;
-        const isCreator = selectedLoop.creator_id === session?.user?.id || userLoops.includes(selectedLoop.id);
+        if (!selectedLoop || selectedLoop.id !== loopId) return;
+        const isCreator = selectedLoop.creator_id === session?.user?.id || userLoops.includes(loopId);
         // Membership from the DB rows just fetched — not the local joined
         // list, which is stale exactly when it matters (host just removed
         // this user; realtime/poll lands here first).
@@ -125,7 +144,8 @@ export function useChatRoster({
           };
         });
 
-        setMembers(formatted);
+        if (selectedLoopIdRef.current !== loopId) return;
+        setMembersState({ loopId, list: formatted });
       } catch (e) {
         logger.error("fetchMembers error:", e);
       }

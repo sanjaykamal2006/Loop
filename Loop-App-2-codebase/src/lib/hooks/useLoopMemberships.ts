@@ -81,6 +81,14 @@ export function useLoopMemberships({
 
   const lastFetchMembershipsTimeRef = useRef<number>(0);
   const isFetchingMembershipsRef = useRef<boolean>(false);
+  // A forced refresh (e.g. right after a waitlist claim) that arrives
+  // while an older fetch is in flight must not be dropped: the older
+  // fetch may have read membership before the claim committed and
+  // would overwrite joined state with the stale list.
+  const pendingForceMembershipsRef = useRef<boolean>(false);
+  const fetchUserMembershipsRef = useRef<(force?: boolean) => Promise<void>>(
+    async () => {}
+  );
 
   const fetchUserMemberships = useCallback(
     async (force = false) => {
@@ -88,7 +96,10 @@ export function useLoopMemberships({
       if (!force && now - lastFetchMembershipsTimeRef.current < 15000) {
         return;
       }
-      if (isFetchingMembershipsRef.current) return;
+      if (isFetchingMembershipsRef.current) {
+        if (force) pendingForceMembershipsRef.current = true;
+        return;
+      }
       isFetchingMembershipsRef.current = true;
       lastFetchMembershipsTimeRef.current = now;
 
@@ -120,10 +131,17 @@ export function useLoopMemberships({
         logger.warn("Error fetching memberships:", err);
       } finally {
         isFetchingMembershipsRef.current = false;
+        if (pendingForceMembershipsRef.current) {
+          pendingForceMembershipsRef.current = false;
+          void fetchUserMembershipsRef.current(true);
+        }
       }
     },
     [session.user.id]
   );
+  useEffect(() => {
+    fetchUserMembershipsRef.current = fetchUserMemberships;
+  }, [fetchUserMemberships]);
 
   const joinLoop = useCallback(
     async (loop: Loop, profileOverride?: Partial<Profile>) => {

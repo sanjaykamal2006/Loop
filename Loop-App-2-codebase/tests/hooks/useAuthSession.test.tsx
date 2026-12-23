@@ -70,7 +70,7 @@ describe("useAuthSession", () => {
     localStorage.clear();
     queries = [];
     profileResponse = { data: serverProfile, error: null };
-    contactResponse = { data: { phone_number: "9876543210" }, error: null };
+    contactResponse = { data: { phone_number: "9812345670" }, error: null };
     upsertResponse = { error: null };
     mocks.from.mockImplementation(makeQuery);
     mocks.signOut.mockResolvedValue({ error: null });
@@ -104,7 +104,7 @@ describe("useAuthSession", () => {
 
     expect(result.current.isProfileLoaded).toBe(true);
     expect(result.current.profile.display_name).toBe("Server User");
-    expect(result.current.profile.phone_number).toBe("9876543210");
+    expect(result.current.profile.phone_number).toBe("9812345670");
     expect(result.current.profile.is_student_verified).toBe(true);
     expect(localStorage.getItem("loop_profile_user-1")).toContain("Server User");
     expect(mocks.preloadAvatars).toHaveBeenCalledWith([serverProfile.avatar_url]);
@@ -135,17 +135,17 @@ describe("useAuthSession", () => {
     await act(async () => {
       ok = await result.current.updateProfile({
         display_name: "New Name",
-        phone_number: "+91 98765 43210",
+        phone_number: "+91 98123 45670",
       });
     });
 
     expect(ok).toBe(true);
     expect(result.current.profile.display_name).toBe("New Name");
-    expect(result.current.profile.phone_number).toBe("+91 98765 43210");
+    expect(result.current.profile.phone_number).toBe("+91 98123 45670");
     expect(localStorage.getItem("loop_profile_user-1")).toContain("New Name");
     expect(upsertCalls("profile_contacts")[0]?.[0]).toMatchObject({
       user_id: "user-1",
-      phone_number: "9876543210",
+      phone_number: "9812345670",
     });
     expect(mocks.toastSuccess).toHaveBeenCalled();
   });
@@ -204,7 +204,7 @@ describe("useAuthSession", () => {
     await act(async () => {
       await result.current.fetchProfile();
     });
-    expect(result.current.profile.phone_number).toBe("9876543210");
+    expect(result.current.profile.phone_number).toBe("9812345670");
     queries = [];
 
     await act(async () => {
@@ -215,7 +215,7 @@ describe("useAuthSession", () => {
       .filter((entry) => entry.table === "profile_contacts")
       .flatMap((entry) => entry.q.delete.mock.calls);
     expect(contactDeletes).toEqual([]);
-    expect(result.current.profile.phone_number).toBe("9876543210");
+    expect(result.current.profile.phone_number).toBe("9812345670");
 
     queries = [];
     await act(async () => {

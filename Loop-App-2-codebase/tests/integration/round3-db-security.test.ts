@@ -300,7 +300,7 @@ describe.skipIf(!hasDb)("Round-3 DB/security hardening (20261118)", () => {
         `;
         await tx`
           INSERT INTO public.profile_contacts (user_id, phone_number) VALUES
-            (${phoneHost}, '9876543210'), (${phoneRider}, '9876543211')
+            (${phoneHost}, '9812345670'), (${phoneRider}, '9812345671')
         `;
         await impersonate(phoneRider);
         const farContacts = await tx`

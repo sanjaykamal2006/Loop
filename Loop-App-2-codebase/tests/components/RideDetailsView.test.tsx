@@ -26,6 +26,8 @@ const db = vi.hoisted(() => ({
   banned: [] as unknown[],
   deleteRows: [{ user_id: 'passenger-1' }] as unknown[],
   loopRow: null as unknown,
+  waitlistStatus: null as unknown,
+  membersByLoop: null as null | Record<string, unknown[]>,
 }));
 
 vi.mock('@/components/ui/NativeToast', () => ({
@@ -68,9 +70,17 @@ vi.mock('@/lib/supabase', () => ({
     removeChannel: vi.fn(),
     // Display RPCs (20261119): roster + banned display fields.
     rpc: vi.fn(async (name: string, args: any) => {
+      if (name === 'get_waitlist_status') {
+        return { data: db.waitlistStatus ? [db.waitlistStatus] : [], error: null };
+      }
+      if (name === 'claim_waitlist_seat') {
+        return { data: true, error: null };
+      }
       if (name === 'get_loop_roster') {
+        const rosterMembers =
+          (db.membersByLoop?.[args.p_loop_id as string] as any[]) ?? (db.members as any[]);
         return {
-          data: (db.members as any[]).map((m) => ({
+          data: rosterMembers.map((m) => ({
             user_id: m.user_id,
             display_name: m.profiles?.display_name ?? null,
             avatar_url: m.profiles?.avatar_url ?? null,
@@ -132,6 +142,7 @@ const defaultContext = {
   setSelectedLoop: vi.fn(),
   setView: vi.fn(),
   fetchLoops: vi.fn(),
+  fetchUserMemberships: vi.fn(async () => {}),
   setChatSource: vi.fn(),
   setCreatePrefill: vi.fn(),
   triggerSos: vi.fn(),
@@ -153,6 +164,8 @@ describe('RideDetailsView Component', () => {
     db.banned = [];
     db.deleteRows = [{ user_id: 'passenger-1' }];
     db.loopRow = { ...mockLoop };
+    db.waitlistStatus = null;
+    db.membersByLoop = null;
     mockUseLoop.mockReturnValue(defaultContext);
   });
 
@@ -402,6 +415,81 @@ describe('RideDetailsView Component', () => {
       db.members = db.members.slice(0, 2);
       vi.useRealTimers();
     }
+  });
+
+  it('waitlist claim refreshes membership immediately (FRESH5 B1)', async () => {
+    db.waitlistStatus = {
+      my_status: 'offered',
+      my_position: 1,
+      offer_expires_at: new Date(Date.now() + 600000).toISOString(),
+      queue_count: 1,
+      is_full: true,
+    };
+    const ctx = {
+      ...defaultContext,
+      session: { user: { id: 'passenger-9' } },
+      profile: { display_name: 'Waiter', reg_no: '24BCI0009', gender: 'female' },
+      userJoinedLoops: [],
+      userLoops: [],
+      fetchUserMemberships: vi.fn(async () => {}),
+    };
+    mockUseLoop.mockReturnValue(ctx);
+    await act(async () => {
+      render(<RideDetailsView />);
+    });
+    const claimBtn = await screen.findByRole('button', { name: /claim seat/i });
+    await act(async () => {
+      fireEvent.click(claimBtn);
+    });
+    await waitFor(() =>
+      expect(ctx.fetchUserMemberships).toHaveBeenCalledWith(true)
+    );
+  });
+
+  it('switching rides never shows the previous roster or waitlist (FRESH5 B2)', async () => {
+    db.waitlistStatus = {
+      my_status: 'offered',
+      my_position: 1,
+      offer_expires_at: new Date(Date.now() + 600000).toISOString(),
+      queue_count: 1,
+      is_full: true,
+    };
+    db.membersByLoop = {
+      'loop-100': db.members,
+      'loop-200': [
+        {
+          user_id: 'user-other-host',
+          profiles: { display_name: 'Other Host', reg_no: '24BCI0010', gender: 'female' },
+        },
+      ],
+    };
+    const { rerender } = render(<RideDetailsView />);
+    await waitFor(() =>
+      expect(screen.getByText('Passenger One')).toBeInTheDocument()
+    );
+    const loop200 = {
+      ...mockLoop,
+      id: 'loop-200',
+      creator_id: 'user-other-host',
+      destination: 'Mangalagiri',
+      member_count: 1,
+    };
+    db.waitlistStatus = null;
+    db.loopRow = { ...loop200 };
+    mockUseLoop.mockReturnValue({
+      ...defaultContext,
+      selectedLoop: loop200,
+      userJoinedLoops: [],
+      userLoops: [],
+    });
+    await act(async () => {
+      rerender(<RideDetailsView />);
+    });
+    await waitFor(() =>
+      expect(screen.getByText('Other Host')).toBeInTheDocument()
+    );
+    expect(screen.queryByText('Passenger One')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /claim seat/i })).not.toBeInTheDocument();
   });
 
   it('poll clears the selection when the ride row is gone (deleted)', async () => {

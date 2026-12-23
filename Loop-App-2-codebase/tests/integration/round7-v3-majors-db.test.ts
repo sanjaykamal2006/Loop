@@ -119,7 +119,7 @@ describe.skipIf(!hasDb)("V3 majors DB fixes (20261125/20261126)", () => {
         `;
         await tx`
           INSERT INTO public.profile_contacts (user_id, phone_number) VALUES
-            (${host}, '9876543210'), (${rider}, '9876543211')
+            (${host}, '9812345670'), (${rider}, '9812345671')
         `;
         await tx`
           UPDATE public.loop_members SET phone_shared = true

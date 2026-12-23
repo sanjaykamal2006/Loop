@@ -21,6 +21,7 @@ import { toast } from "@/components/ui/NativeToast";
 import { useModalA11y } from "@/lib/hooks/useModalA11y";
 import ModalPortal from "@/components/ui/ModalPortal";
 import { PHONE_PLACEHOLDER } from "@/lib/phoneSharing";
+import { PHONE_UNVERIFIED_NOTE } from "@/lib/phoneNumber";
 import { getNameInitials } from "@/lib/nameInitials";
 import TrustActions from "./TrustActions";
 
@@ -219,6 +220,7 @@ export default function UserProfileModal({
         {/* Direct Contact for Confirmed Ride Co-Members */}
         {!isMe && (
           hasPhone ? (
+            <div className="w-full space-y-1.5">
             <div className="w-full flex gap-2">
               <a
                 href={getWhatsAppUrl({
@@ -237,6 +239,8 @@ export default function UserProfileModal({
                 <Phone size={15} strokeWidth={2.5} />
                 <span>Call</span>
               </a>
+            </div>
+            <p className={`text-[10px] font-medium text-center ${mutedText}`}>{PHONE_UNVERIFIED_NOTE}</p>
             </div>
           ) : (
             <div className={`w-full py-2.5 px-3.5 rounded-2xl ${

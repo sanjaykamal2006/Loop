@@ -7,6 +7,7 @@ import { toast } from "@/components/ui/NativeToast";
 import type { Loop, LoopMember, Profile, ThemeClasses } from "@/lib/types";
 import type { UserProfileData } from "@/components/sections/UserProfileModal";
 import { phonePlaceholderText } from "@/lib/phoneSharing";
+import { PHONE_UNVERIFIED_NOTE } from "@/lib/phoneNumber";
 
 interface PassengerListProps {
   loop: Loop;
@@ -288,6 +289,13 @@ export function PassengerList({
       {rosterPlaceholder && (
         <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
           {rosterPlaceholder}
+        </p>
+      )}
+      {loopMembers.some(
+        (m) => m.user_id !== sessionUserId && m.profiles?.phone_number
+      ) && (
+        <p className={`text-[11px] font-medium leading-relaxed ${mutedText}`}>
+          {PHONE_UNVERIFIED_NOTE}
         </p>
       )}
     </div>

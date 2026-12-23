@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "@/components/ui/NativeToast";
 import { compressAvatarImage } from "@/lib/imageOptimization";
 import { parseAvatarObjectPath, invalidateAvatarUrl, clearAvatarImageCaches } from "@/lib/avatarUrl";
-import { sanitizeIndianPhoneNumber } from "@/lib/utils";
+import { indianMobileError, normalizeIndianMobile } from "@/lib/phoneNumber";
 import {
   getNotificationPermission,
   getNotificationState,
@@ -236,10 +236,9 @@ export default function ProfileView() {
     if (!tempName.trim()) return toast.error("Display name cannot be empty");
     if (!tempRegNo.trim()) return toast.error("Registration number cannot be empty");
 
-    const cleanPhone = sanitizeIndianPhoneNumber(tempPhone);
-    if (cleanPhone && cleanPhone.length !== 10) {
-      return toast.error("Please enter a valid 10-digit phone number");
-    }
+    const phoneError = indianMobileError(tempPhone);
+    if (phoneError) return toast.error(phoneError);
+    const cleanPhone = normalizeIndianMobile(tempPhone) ?? "";
 
     const success = await updateProfile({
       display_name: tempName.trim(),

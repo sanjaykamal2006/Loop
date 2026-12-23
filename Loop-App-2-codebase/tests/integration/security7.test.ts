@@ -176,8 +176,8 @@ describe.skipIf(!hasDb)("security round bypasses (20261138)", () => {
 
   it("A2: late joiner cannot harvest numbers; re-consent unlocks pairwise", async () => {
     await rollback(async (tx) => {
-      const host = await makeUser(tx, 11, "9876543210");
-      const member = await makeUser(tx, 12, "9876543211");
+      const host = await makeUser(tx, 11, "9812345670");
+      const member = await makeUser(tx, 12, "9812345671");
       const attacker = await makeUser(tx, 13); // no phone on file
       // Departure in 1h: reveal window already open.
       const ride = await makeLoop(tx, host, { depMins: 60 });
@@ -212,7 +212,7 @@ describe.skipIf(!hasDb)("security round bypasses (20261138)", () => {
       // Attacker adds a number and shares — still cannot see the cohort
       // that consented before they joined, on either read path.
       await tx`INSERT INTO public.profile_contacts (user_id, phone_number)
-               VALUES (${attacker}, '9876543212')`;
+               VALUES (${attacker}, '9812345672')`;
       await impersonate(tx, attacker);
       await tx`SELECT public.set_loop_phone_sharing(${ride}, true)`;
       await clearAuth(tx);

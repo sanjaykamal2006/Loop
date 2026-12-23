@@ -83,7 +83,7 @@ const defaultContext = {
     reg_no: '24MIC7130',
     gender: 'male',
     bio: 'CS Student',
-    phone_number: '9876543210',
+    phone_number: '9812345670',
     is_student_verified: true,
     avatar_url: null,
   },
@@ -118,7 +118,7 @@ describe('ProfileView Component', () => {
     expect(screen.getByText('Sanjay Kamal S')).toBeInTheDocument();
     expect(screen.getByText('24MIC7130')).toBeInTheDocument();
     expect(screen.getByText('sanjay.24mic7130@vitapstudent.ac.in')).toBeInTheDocument();
-    expect(screen.getByText('+91 98765 43210')).toBeInTheDocument();
+    expect(screen.getByText('+91 98123 45670')).toBeInTheDocument();
     // Badge has no literal quotes; avatar initials match the name
     // (Sanjay Kamal S -> SS), not the first two letters of one word.
     expect(screen.queryByText('Institutional email')).not.toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('ProfileView Component', () => {
         display_name: 'Sanjay K',
         reg_no: '24MIC7130',
         bio: 'CS Student',
-        phone_number: '9876543210',
+        phone_number: '9812345670',
       });
     });
   });
@@ -239,7 +239,7 @@ describe('ProfileView Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /edit profile/i }));
     expect(screen.getByText('Edit Details')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Female' })).not.toBeInTheDocument();
-    expect(screen.queryByText('+91 98765 43210')).not.toBeInTheDocument();
+    expect(screen.queryByText('+91 98123 45670')).not.toBeInTheDocument();
   });
 
   it('locks gender while in an active female-only ride', () => {
@@ -315,7 +315,7 @@ describe('ProfileView Component', () => {
     // The word "Phone" sits beside the icon (not icon-only).
     const phoneWord = screen.getByText('Phone');
     expect(phoneWord.className).not.toContain('sr-only');
-    const number = screen.getByText('+91 98765 43210');
+    const number = screen.getByText('+91 98123 45670');
     expect(number.className).toContain('truncate');
     expect(screen.getByRole('button', { name: /remove phone number/i })).toBeInTheDocument();
     expect(screen.queryByText('For WhatsApp & calls when shared')).not.toBeInTheDocument();

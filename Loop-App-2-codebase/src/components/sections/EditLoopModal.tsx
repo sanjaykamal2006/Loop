@@ -444,6 +444,14 @@ export default function EditLoopModal({
                   Gender is self-reported, editable in Profile, shown to co-riders, and not verified by Loop.
                 </p>
               )}
+              {!loop.is_female_only && isFemaleOnly && (currentMemberCount || 1) > 1 && (
+                <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1">
+                  Members already joined: this can only switch on if every
+                  joined member self-reported as female. Saving will be
+                  refused otherwise — remove them first or create a new
+                  female-only ride.
+                </p>
+              )}
               {loop.is_female_only && (currentMemberCount || 1) > 1 && (
                 <p className="text-[9px] text-pink-400 font-medium leading-tight mt-1">
                   Locked on: members joined this ride as female-only, so it can&apos;t be switched off.
