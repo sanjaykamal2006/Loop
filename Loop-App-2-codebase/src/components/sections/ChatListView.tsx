@@ -143,9 +143,12 @@ function DestinationIcon({ dest }: { dest: string }) {
         </svg>
       );
     case "airport":
+      // Owner's reference silhouette, redrawn as our own path: top-down
+      // plane flying to the top-right — rounded nose, swept wings with
+      // twin engine bumps on each leading edge, blunt tail fins.
       return (
-        <svg {...common}>
-          <path d="M38.5 11.5L36.8 19 28.6 27.2 32.7 42.8 29.2 46.3 20.5 35.3 16.8 38.5 18.2 46.9 13 44 6 37 3.1 31.8 11.5 33.2 14.7 29.5 3.7 20.8 7.2 17.3 22.8 21.4 31 13.2Z" />
+        <svg width={44} height={44} viewBox="0 0 48 48" fill="currentColor" aria-hidden>
+          <path d="M34 14.2 41.8 7.6c1.6-1 3.6-.9 4.4.6.8 1.6-.2 3.6-2 5L36 18.6l-.2 3.8 2.6-1.1.3 2.5-2.8 1.1-.1 3 2.6-1 .2 2.4-2.9 1.2-.5 6.7L32 41.8l-2.8-17.2-13.9 9-1.6 3.2-3.1 4-.2-8-7.2-2.2 2-3.2 8.4.2L23 18.9 9 11.6l5-4.8 7.8 3.1 1.8-1.6 1.6 1.3-1 1.7 3.6 1 1.7-1.5 1.5 1.3-1 1.6Z" />
         </svg>
       );
     case "mall":
