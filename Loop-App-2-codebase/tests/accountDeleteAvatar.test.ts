@@ -36,9 +36,9 @@ describe("account delete avatar handling (20261140)", () => {
     expect(route).toMatch(/account-delete:remove-avatar-objects/);
   });
 
-  it("migration count is 63", () => {
+  it("migration count is 64", () => {
     const files = readdirSync(join(root, "supabase/migrations")).filter((f) => f.endsWith(".sql"));
-    expect(files.length).toBe(63);
-    expect(files.sort().at(-1)).toBe("20261140_delete_avatar_trigger.sql");
+    expect(files.length).toBe(64);
+    expect(files.sort().at(-1)).toBe("20261141_advisor_anon_revoke.sql");
   });
 });

@@ -344,7 +344,7 @@ Dependabot opens pull requests for npm and GitHub Actions updates. Security upda
 
 ## 6a. Migration Ledger
 
-Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (63 migrations in the repo — latest `20261140_delete_avatar_trigger.sql`, then `20261139_fresh5.sql`, `20261138_security7.sql`, `20261136`/`20261137` fresh4, `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 63 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
+Every schema change is tracked in the production ledger table `supabase_migrations.schema_migrations` (64 migrations in the repo — latest `20261141_advisor_anon_revoke.sql`, then `20261140_delete_avatar_trigger.sql`, `20261139_fresh5.sql`, `20261138_security7.sql`, `20261136`/`20261137` fresh4, `20261133_profile_privacy_pii.sql`, `20261134_participation_trust.sql`, `20261135_waitlist_chat.sql`, no `20261131`; verify the production ledger matches before quoting 64 as applied — any migration not yet in the ledger must be applied and recorded after merge, see the migration steps above). To inspect or extend it:
 
 ```bash
 # What is recorded?
@@ -360,7 +360,7 @@ psql "$DATABASE_URL" -c "select version, name, statements_executed from supabase
 1. **Dump.** From any machine with `psql`/`pg_dump` 17:
    `pg_dump "$DATABASE_URL" --schema=public --format=custom --file=loop-prod-YYYYMMDD.dump`
    (plus `--schema=supabase_migrations` for the ledger).
-2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables (count verified after `20261139` on a fresh scratch DB: 29 public tables, RLS 29/29, 62 public policies; 63 migrations after `20261140`) plus the ledger must appear.
+2. **Verify.** `pg_restore --list loop-prod-YYYYMMDD.dump | findstr /C:"TABLE DATA" ` — all 29 public tables (count verified after `20261139` on a fresh scratch DB: 29 public tables, RLS 29/29, 62 public policies; 64 migrations after `20261141`) plus the ledger must appear.
 3. **Restore drill.** Spin up a scratch database (a local `postgres:17` container or the `embedded-postgres` npm package), restore with
    `pg_restore --clean --if-exists -d "$SCRATCH_URL" loop-prod-YYYYMMDD.dump`, then run
    `TEST_DATABASE_URL="$SCRATCH_URL" npm run test:db` — all DB contract tests must pass against the restored data.

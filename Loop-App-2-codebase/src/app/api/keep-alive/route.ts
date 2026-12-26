@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
 import { logger } from '@/lib/logger';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
 
@@ -38,9 +39,20 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // Least-privilege check: public.health_check() RPC
-    // Tests database connectivity without querying sensitive user/ride tables
-    const rpcResult = await withUpstreamTimeout(supabase.rpc('health_check'));
+    // health_check() is service-role only (20261141); this route is
+    // server-side, so call it with the service key, never anon.
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceKey) {
+      return NextResponse.json(
+        { status: 'unhealthy', message: 'Database health check failed' },
+        { status: 503 }
+      );
+    }
+    const admin = createClient<Database>(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const rpcResult = await withUpstreamTimeout(admin.rpc('health_check'));
     if (rpcResult === TIMEOUT) {
       return NextResponse.json(
         { status: 'unhealthy', message: 'Database health check timed out' },
@@ -68,7 +80,7 @@ export async function GET(request: NextRequest) {
 
     // No fallback ping: an anon SELECT on loops can never succeed under RLS
     // (live rides are signed-in-only), so the old fallback only masked the
-    // real failure. health_check() is anon-executable by design; if it does
+    // real failure. health_check() is service-role only; if it does
     // not report healthy, say so without leaking internal details.
     return NextResponse.json(
       {

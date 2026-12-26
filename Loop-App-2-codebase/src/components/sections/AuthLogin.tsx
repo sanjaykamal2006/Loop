@@ -17,6 +17,7 @@ import { classifyLoginError, loginErrorMessage } from "@/lib/authErrors";
 import { AuthOtpView } from "@/components/auth/AuthOtpView";
 import { AuthResetPasswordView } from "@/components/auth/AuthResetPasswordView";
 import { authReturnUrl } from "@/lib/rideLink";
+import { isLeakedPassword, LEAKED_PASSWORD_MESSAGE } from "@/lib/leakedPassword";
 
 interface AuthLoginProps {
   initialPasswordReset?: boolean;
@@ -112,6 +113,9 @@ export default function AuthLogin({
         }
         toast.success("Welcome back!");
       } else {
+        if (await isLeakedPassword(password)) {
+          throw new Error(LEAKED_PASSWORD_MESSAGE);
+        }
         const parsed = parseStudentEmail(email);
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -155,6 +159,9 @@ export default function AuthLogin({
     }
     setIsLoading(true);
     try {
+      if (await isLeakedPassword(password)) {
+        throw new Error(LEAKED_PASSWORD_MESSAGE);
+      }
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       toast.success("Password updated successfully!");
