@@ -114,12 +114,19 @@ describe("API Routes Test Suite", () => {
   });
 
   describe("GET /api/keep-alive", () => {
+    const mockHealthRpc = async (impl: any) => {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "mock_service_key";
+      const { createClient } = await import("@supabase/supabase-js");
+      vi.mocked(createClient).mockImplementation(
+        (() => ({ rpc: vi.fn(impl) })) as any
+      );
+    };
     it("returns 200 with healthy status on successful rpc ping", async () => {
-      const { supabase } = await import("@/lib/supabase");
-      vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      await mockHealthRpc(() => Promise.resolve({
         data: { status: "healthy" },
         error: null,
-      } as any);
+      }));
 
       const { GET } = await import("@/app/api/keep-alive/route");
       const res = await GET(new NextRequest("http://localhost/api/keep-alive"));
@@ -131,11 +138,10 @@ describe("API Routes Test Suite", () => {
     });
 
     it("returns 503 if rpc fails (no anon loops fallback: RLS can never allow it)", async () => {
-      const { supabase } = await import("@/lib/supabase");
-      vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      await mockHealthRpc(() => Promise.resolve({
         data: null,
-        error: { message: "RPC not found" } as any,
-      } as any);
+        error: { message: "RPC not found" },
+      }));
 
       const { GET } = await import("@/app/api/keep-alive/route");
       const res = await GET(new NextRequest("http://localhost/api/keep-alive"));
@@ -146,11 +152,10 @@ describe("API Routes Test Suite", () => {
     });
 
     it("returns 503 when the rpc health check fails", async () => {
-      const { supabase } = await import("@/lib/supabase");
-      vi.mocked(supabase.rpc).mockResolvedValueOnce({
+      await mockHealthRpc(() => Promise.resolve({
         data: null,
-        error: { message: "RPC failed" } as any,
-      } as any);
+        error: { message: "RPC failed" },
+      }));
       const { GET } = await import("@/app/api/keep-alive/route");
       const res = await GET(new NextRequest("http://localhost/api/keep-alive"));
       const body = await res.json();
@@ -161,8 +166,7 @@ describe("API Routes Test Suite", () => {
     });
 
     it("returns 500 when keep-alive throws an unhandled exception", async () => {
-      const { supabase } = await import("@/lib/supabase");
-      vi.mocked(supabase.rpc).mockImplementationOnce(() => {
+      await mockHealthRpc(() => {
         throw new Error("Fatal socket crash");
       });
 
@@ -178,10 +182,7 @@ describe("API Routes Test Suite", () => {
     it("fails fast with 503 when the upstream ping hangs", async () => {
       vi.useFakeTimers();
       try {
-        const { supabase } = await import("@/lib/supabase");
-        vi.mocked(supabase.rpc).mockReturnValueOnce(
-          new Promise(() => {}) as any
-        );
+        await mockHealthRpc(() => new Promise(() => {}));
 
         const { GET } = await import("@/app/api/keep-alive/route");
         const pending = GET(new NextRequest("http://localhost/api/keep-alive"));
